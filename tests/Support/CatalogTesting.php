@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\Catalog\CatalogOperationRefused;
+use App\Services\Catalog\ProviderManager;
 use App\Services\Catalog\ServiceManager;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,11 @@ trait CatalogTesting
     protected function manager(): ServiceManager
     {
         return $this->app->make(ServiceManager::class);
+    }
+
+    protected function providers(): ProviderManager
+    {
+        return $this->app->make(ProviderManager::class);
     }
 
     protected function admin(): User
@@ -76,6 +82,20 @@ trait CatalogTesting
         return [
             'services' => DB::table('services')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
             'audit_logs' => DB::table('audit_logs')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+        ];
+    }
+
+    /**
+     * The catalog snapshot plus profiles, links and accounts (B3).
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    protected function fullSnapshot(): array
+    {
+        return $this->catalogSnapshot() + [
+            'service_providers' => DB::table('service_providers')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+            'service_eligibilities' => DB::table('service_eligibilities')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+            'users' => DB::table('users')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
         ];
     }
 

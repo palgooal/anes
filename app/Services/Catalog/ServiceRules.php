@@ -25,6 +25,10 @@ class ServiceRules
 
     public const DURATION_STEP = 5;
 
+    public const SPECIALIZATION_MIN = 3;
+
+    public const SPECIALIZATION_MAX = 150;
+
     public const REASON_MIN = 10;
 
     public const REASON_MAX = 500;
@@ -111,6 +115,31 @@ class ServiceRules
 
         if ($validator->fails()) {
             throw CatalogOperationRefused::because('reason', $validator->errors()->first('reason'));
+        }
+
+        return $trimmed;
+    }
+
+    /**
+     * A provider's specialization (SVC-DEC-02): 3 to 150 characters, trimmed.
+     *
+     * @throws CatalogOperationRefused
+     */
+    public function specialization(mixed $specialization): string
+    {
+        $trimmed = self::trimmed($specialization);
+
+        $validator = Validator::make(['specialization' => $trimmed], [
+            'specialization' => ['required', 'string', 'min:'.self::SPECIALIZATION_MIN, 'max:'.self::SPECIALIZATION_MAX],
+        ], [
+            'specialization.required' => 'اكتب التخصص.',
+            'specialization.string' => 'اكتب التخصص.',
+            'specialization.min' => 'التخصص 3 أحرف على الأقل.',
+            'specialization.max' => 'التخصص 150 حرفًا على الأكثر.',
+        ]);
+
+        if ($validator->fails()) {
+            throw CatalogOperationRefused::because('specialization', $validator->errors()->first('specialization'));
         }
 
         return $trimmed;

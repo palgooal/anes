@@ -39,4 +39,29 @@ class CatalogGuard
 
         return $fresh;
     }
+
+    /**
+     * Lock the acting account and another account together, in ascending id
+     * (the approved lock order), and check the actor. The other account is
+     * returned as read under lock, or null when it no longer exists.
+     *
+     * @return array{0: User, 1: User|null}
+     */
+    public function lockActorAndAccount(User $actor, int $accountId): array
+    {
+        $rows = User::query()
+            ->whereKey(array_unique([$actor->getKey(), $accountId]))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $fresh = $rows->get($actor->getKey());
+
+        if ($fresh === null || Gate::forUser($fresh)->denies('manage-services')) {
+            throw CatalogOperationRefused::notAuthorized();
+        }
+
+        return [$fresh, $rows->get($accountId)];
+    }
 }
