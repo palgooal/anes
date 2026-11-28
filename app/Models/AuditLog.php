@@ -7,6 +7,7 @@ use App\AuditSubject;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -20,6 +21,25 @@ use LogicException;
 class AuditLog extends Model
 {
     public const UPDATED_AT = null;
+
+    /**
+     * Fields whose old and new values may be recorded, per subject (SVC-BR-61).
+     * Anything else is refused: the default is to record nothing.
+     *
+     * @var array<string, list<string>>
+     */
+    public const ALLOWED_FIELDS = [
+        'service' => ['name', 'description', 'duration_minutes', 'supports_remote', 'supports_in_person', 'is_active', 'sort_order', 'order'],
+        'service_provider' => ['user_id', 'specialization'],
+        'service_eligibility' => ['service_id', 'service_provider_id'],
+    ];
+
+    /**
+     * Actions that must carry a reason, and the only ones that may (SVC-BR-65).
+     *
+     * @var list<AuditAction>
+     */
+    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked];
 
     /**
      * Get the attributes that should be cast.
@@ -41,6 +61,60 @@ class AuditLog extends Model
     {
         static::updating(fn () => throw new LogicException('Audit log entries cannot be changed.'));
         static::deleting(fn () => throw new LogicException('Audit log entries cannot be deleted.'));
+    }
+
+    /**
+     * Record an operation inside its own transaction (ANIS-DEV-DEC-006). If the
+     * entry cannot be written the exception propagates and the whole operation
+     * rolls back. $changes maps allow-listed fields to ['old' => ..., 'new' => ...],
+     * taken from the rows read under lock. No IP address or user agent is kept.
+     *
+     * @param  array<string, array{old: mixed, new: mixed}>|null  $changes
+     */
+    public static function record(
+        User $actor,
+        AuditAction $action,
+        AuditSubject $subject,
+        int $subjectId,
+        ?array $changes = null,
+        ?string $reason = null,
+    ): self {
+        if (DB::transactionLevel() < 1) {
+            throw new LogicException('An audit entry must be recorded inside the transaction of its operation.');
+        }
+
+        foreach ($changes ?? [] as $field => $values) {
+            if (! in_array($field, self::ALLOWED_FIELDS[$subject->value], true)) {
+                throw new LogicException("The field \"{$field}\" may not be recorded in the audit log.");
+            }
+
+            if (! is_array($values) || array_keys($values) !== ['old', 'new']) {
+                throw new LogicException("The change of \"{$field}\" must hold exactly an old and a new value.");
+            }
+        }
+
+        $needsReason = in_array($action, self::REASON_REQUIRED, true);
+
+        if ($needsReason !== ($reason !== null && $reason !== '')) {
+            throw new LogicException($needsReason ? 'This action needs a reason.' : 'This action does not take a reason.');
+        }
+
+        $entry = static::create([
+            'actor_id' => $actor->getKey(),
+            'action' => $action,
+            'subject_type' => $subject,
+            'subject_id' => $subjectId,
+            'changes' => $changes === [] ? null : $changes,
+            'reason' => $reason,
+            'created_at' => now(),
+        ]);
+
+        // A cancelled save leaves no exception: check that the row exists.
+        if (! $entry->exists || $entry->getKey() === null) {
+            throw new LogicException('The audit entry was not written.');
+        }
+
+        return $entry;
     }
 
     /**
