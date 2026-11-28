@@ -70,6 +70,19 @@ enum UserRole: string
     }
 
     /**
+     * Whether an account with this role may hold a service provider profile
+     * (SVC-DEC-03): guides and fiqh consultants only. Medical is excluded for now,
+     * Legal waits for the wills service, and Admin and beneficiaries never qualify.
+     */
+    public function canProvideServices(): bool
+    {
+        return match ($this) {
+            self::Guide, self::Fiqh => true,
+            default => false,
+        };
+    }
+
+    /**
      * @return list<self>
      */
     public static function beneficiaries(): array

@@ -75,6 +75,9 @@ class AppServiceProvider extends ServiceProvider
         /** WhatsApp Cloud API settings: a separate permission, held by administrators for now (REQ-WA-40). */
         Gate::define('manage-whatsapp', fn (User $user): bool => $user->role === UserRole::Admin);
 
+        /** Services and service providers (ANIS-DEV-DEC-004): an active administrator; writes re-check it under lock. */
+        Gate::define('manage-services', fn (User $user): bool => $user->role === UserRole::Admin && $user->isActive());
+
         View::share('waNumber', config('services.whatsapp.number'));
     }
 }

@@ -1,0 +1,14 @@
+<?php
+
+namespace App;
+
+/**
+ * What an audit log entry is about. Stored as a plain string, not as an
+ * Eloquent morph type, so the application's morph map is left untouched.
+ */
+enum AuditSubject: string
+{
+    case Service = 'service';
+    case ServiceProvider = 'service_provider';
+    case ServiceEligibility = 'service_eligibility';
+}

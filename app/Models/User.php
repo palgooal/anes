@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -46,6 +47,16 @@ class User extends Authenticatable
     public function patient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'patient_id');
+    }
+
+    /**
+     * The service provider profile of this account, if one was created (ANIS-DEV-DEC-003).
+     *
+     * @return HasOne<ServiceProvider, $this>
+     */
+    public function serviceProvider(): HasOne
+    {
+        return $this->hasOne(ServiceProvider::class);
     }
 
     /**
