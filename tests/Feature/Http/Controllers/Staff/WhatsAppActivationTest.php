@@ -149,6 +149,7 @@ class WhatsAppActivationTest extends TestCase
         $this->assertNotEmpty($audit->changes['activation_id']);
         $this->assertSame(0, WhatsAppSettingsAudit::where('action', WhatsAppAuditAction::ActivationRefused)->count());
         $this->assertNoSecretIn(json_encode($audit->getAttributes()));
+        $this->assertNoSecretIn($this->decodedAudit($audit));
 
         // The checks ran in this attempt, with no transaction open while Meta was called (AC-WA-48).
         $this->assertCount(3, $this->metaCalls);
@@ -434,7 +435,9 @@ class WhatsAppActivationTest extends TestCase
         return [
             'missing' => [null],
             'spaces only' => ['     '],
-            'too short' => ['abc'],
+            // ASCII letters outside 0-9a-f: the leak check below cannot match inside the random
+            // activation_id (a UUID), and the text stays literal in the stored JSON (no \u escaping).
+            'too short' => ['xyz'],
             'too long' => [str_repeat('م', 501)],
             'two lines' => ["ملف التحقق\nNO-117"],
             'the stored production token' => ['المرجع '.self::PRODUCTION_TOKEN],
@@ -475,7 +478,42 @@ class WhatsAppActivationTest extends TestCase
 
         if (is_string($reference) && trim($reference) !== '') {
             $this->assertStringNotContainsString(trim($reference), json_encode($refusal->getAttributes(), JSON_UNESCAPED_UNICODE));
+            // The stored JSON escapes non-ASCII text (\u0645...): search the decoded content too.
+            $this->assertStringNotContainsString(trim($reference), $this->decodedAudit($refusal));
         }
+    }
+
+    public function test_the_leak_check_searches_the_decoded_audit_content(): void
+    {
+        $audit = WhatsAppSettingsAudit::record(WhatsAppAuditAction::ActivationRefused, null, null, [
+            'reason' => 'reference_invalid',
+            'note' => 'ملف التحقق',
+            'nested' => json_encode(['inner' => 'مستند الملكية']),
+            'lines' => "ملف التحقق\nNO-117",
+            'list' => ['level' => ['deep' => 'Latin-NO-117']],
+        ]);
+
+        // The raw attributes hold escaped text: a plain search misses the Arabic.
+        $raw = json_encode($audit->getAttributes(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('ملف التحقق', $raw);
+        $this->assertStringContainsString('\\u0645', $raw);
+
+        $decoded = $this->decodedAudit($audit);
+        $this->assertStringContainsString('ملف التحقق', $decoded);
+        $this->assertStringContainsString('مستند الملكية', $decoded, 'A JSON string nested in changes is decoded too.');
+        $this->assertStringContainsString('Latin-NO-117', $decoded);
+        $this->assertStringContainsString("ملف التحقق\nNO-117", $decoded, 'A multi-line text keeps its real line break.');
+        $this->assertStringContainsString('reference_invalid', $decoded);
+    }
+
+    public function test_the_leak_check_does_not_hide_invalid_stored_json(): void
+    {
+        $audit = WhatsAppSettingsAudit::record(WhatsAppAuditAction::ActivationRefused, null, null, ['reason' => 'reference_invalid']);
+        $audit->setRawAttributes([...$audit->getAttributes(), 'changes' => '{"reason": "reference_invalid"'], true);
+
+        $this->expectException(\JsonException::class);
+
+        $this->decodedAudit($audit);
     }
 
     public function test_an_ordinary_reference_is_accepted_and_escaped_on_display(): void
@@ -969,6 +1007,7 @@ class WhatsAppActivationTest extends TestCase
         $this->assertSame($reason, $refusal->changes['reason']);
         $this->assertArrayNotHasKey('reference', $refusal->changes);
         $this->assertNoSecretIn(json_encode($refusal->getAttributes()));
+        $this->assertNoSecretIn($this->decodedAudit($refusal));
 
         return $refusal;
     }
@@ -976,6 +1015,55 @@ class WhatsAppActivationTest extends TestCase
     private function sameAsActivated(WhatsAppSetting $setting): bool
     {
         return $setting->isDatabaseSource() && $setting->mode === WhatsAppMode::Production;
+    }
+
+    /**
+     * Every text of the stored audit entry, decoded, one per line: the column
+     * values, and every key and value inside "changes" (a JSON string nested in it
+     * is decoded too). The stored JSON escapes non-ASCII text and control characters
+     * (\u0645, \n), which a search of the raw JSON would miss. Invalid stored JSON
+     * throws (JsonException): it is never treated as "no leak".
+     */
+    private function decodedAudit(WhatsAppSettingsAudit $audit): string
+    {
+        $texts = [];
+
+        foreach ($audit->getAttributes() as $column => $value) {
+            if ($column === 'changes' && is_string($value)) {
+                $this->collectTexts(json_decode($value, true, 512, JSON_THROW_ON_ERROR), $texts);
+            } else {
+                $this->collectTexts($value, $texts);
+            }
+        }
+
+        return implode("\n", $texts);
+    }
+
+    /**
+     * @param  list<string>  $texts
+     */
+    private function collectTexts(mixed $value, array &$texts): void
+    {
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $texts[] = (string) $key;
+                $this->collectTexts($item, $texts);
+            }
+
+            return;
+        }
+
+        if ($value === null) {
+            return;
+        }
+
+        $text = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+        $texts[] = $text;
+
+        // Only a string that is a JSON object or array is decoded; any other text stays as it is.
+        if (is_string($value) && in_array(ltrim($value)[0] ?? '', ['{', '['], true) && json_validate($value)) {
+            $this->collectTexts(json_decode($value, true, 512, JSON_THROW_ON_ERROR), $texts);
+        }
     }
 
     private function assertNoSecretIn(string $text): void
