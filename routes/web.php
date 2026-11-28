@@ -7,6 +7,11 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\StaffLoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Staff\Catalog\ServiceController;
+use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
+use App\Http\Controllers\Staff\Catalog\ServiceOrderController;
+use App\Http\Controllers\Staff\Catalog\ServiceProviderController;
+use App\Http\Controllers\Staff\Catalog\ServiceStatusController;
 use App\Http\Controllers\Staff\TeamController;
 use App\Http\Controllers\Staff\TeamMemberStatusController;
 use App\Http\Controllers\Staff\WhatsAppSettingsController;
@@ -73,6 +78,33 @@ Route::prefix('staff')->middleware(['auth', 'role:staff', 'can:manage-team'])->g
     Route::post('/team', [TeamController::class, 'store'])->name('staff.team.store');
     Route::delete('/team/{member}', [TeamController::class, 'destroy'])->name('staff.team.destroy');
     Route::patch('/team/{member}/status', [TeamMemberStatusController::class, 'update'])->name('staff.team.status');
+});
+
+/*
+| Administration: services, service provider profiles and eligibility
+| (docs/03-design/ANIS-SERVICES-002.md 6). Every route, reading or writing, needs an
+| active administrator; writes re-check it under lock. There is no delete route for
+| services or profiles, and no public or API route to the catalog.
+*/
+Route::prefix('staff')->middleware(['auth', 'role:staff', 'can:manage-services'])->group(function () {
+    Route::get('/services', [ServiceController::class, 'index'])->name('staff.services.index');
+    Route::get('/services/create', [ServiceController::class, 'create'])->name('staff.services.create');
+    Route::post('/services', [ServiceController::class, 'store'])->name('staff.services.store');
+    Route::get('/services/{service}', [ServiceController::class, 'show'])->name('staff.services.show');
+    Route::get('/services/{service}/edit', [ServiceController::class, 'edit'])->name('staff.services.edit');
+    Route::put('/services/{service}', [ServiceController::class, 'update'])->name('staff.services.update');
+    Route::post('/services/{service}/activate', [ServiceStatusController::class, 'activate'])->name('staff.services.activate');
+    Route::post('/services/{service}/deactivate', [ServiceStatusController::class, 'deactivate'])->name('staff.services.deactivate');
+    Route::post('/services/{service}/move', ServiceOrderController::class)->name('staff.services.move');
+
+    Route::get('/providers', [ServiceProviderController::class, 'index'])->name('staff.providers.index');
+    Route::get('/providers/create', [ServiceProviderController::class, 'create'])->name('staff.providers.create');
+    Route::post('/providers', [ServiceProviderController::class, 'store'])->name('staff.providers.store');
+    Route::get('/providers/{provider}', [ServiceProviderController::class, 'show'])->name('staff.providers.show');
+    Route::put('/providers/{provider}', [ServiceProviderController::class, 'update'])->name('staff.providers.update');
+
+    Route::post('/eligibilities', [ServiceEligibilityController::class, 'store'])->name('staff.eligibilities.store');
+    Route::delete('/services/{service}/providers/{provider}', [ServiceEligibilityController::class, 'destroy'])->name('staff.eligibilities.destroy');
 });
 
 /*

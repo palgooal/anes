@@ -53,13 +53,7 @@ class ServiceRules
             'supports_in_person' => $data['supports_in_person'] ?? null,
         ];
 
-        $validator = Validator::make($input, [
-            'name' => ['required', 'string', 'min:'.self::NAME_MIN, 'max:'.self::NAME_MAX],
-            'description' => ['required', 'string', 'min:'.self::DESCRIPTION_MIN, 'max:'.self::DESCRIPTION_MAX],
-            'duration_minutes' => ['required', 'integer', 'between:'.self::DURATION_MIN.','.self::DURATION_MAX, 'multiple_of:'.self::DURATION_STEP],
-            'supports_remote' => ['required', 'boolean'],
-            'supports_in_person' => ['required', 'boolean'],
-        ], self::messages());
+        $validator = Validator::make($input, self::serviceFieldRules(), self::messages());
 
         if ($validator->fails()) {
             throw new CatalogOperationRefused(array_map(fn (array $messages) => $messages[0], $validator->errors()->toArray()));
@@ -104,14 +98,7 @@ class ServiceRules
     {
         $trimmed = self::trimmed($reason);
 
-        $validator = Validator::make(['reason' => $trimmed], [
-            'reason' => ['required', 'string', 'min:'.self::REASON_MIN, 'max:'.self::REASON_MAX],
-        ], [
-            'reason.required' => $required,
-            'reason.string' => $required,
-            'reason.min' => 'السبب بين 10 و500 حرف.',
-            'reason.max' => 'السبب بين 10 و500 حرف.',
-        ]);
+        $validator = Validator::make(['reason' => $trimmed], self::reasonRules(), self::reasonMessages($required));
 
         if ($validator->fails()) {
             throw CatalogOperationRefused::because('reason', $validator->errors()->first('reason'));
@@ -129,14 +116,7 @@ class ServiceRules
     {
         $trimmed = self::trimmed($specialization);
 
-        $validator = Validator::make(['specialization' => $trimmed], [
-            'specialization' => ['required', 'string', 'min:'.self::SPECIALIZATION_MIN, 'max:'.self::SPECIALIZATION_MAX],
-        ], [
-            'specialization.required' => 'اكتب التخصص.',
-            'specialization.string' => 'اكتب التخصص.',
-            'specialization.min' => 'التخصص 3 أحرف على الأقل.',
-            'specialization.max' => 'التخصص 150 حرفًا على الأكثر.',
-        ]);
+        $validator = Validator::make(['specialization' => $trimmed], self::specializationRules(), self::specializationMessages());
 
         if ($validator->fails()) {
             throw CatalogOperationRefused::because('specialization', $validator->errors()->first('specialization'));
@@ -148,6 +128,72 @@ class ServiceRules
     public static function inPersonEnabled(): bool
     {
         return (bool) config('services_catalog.in_person_enabled');
+    }
+
+    /**
+     * Rules of the five service fields, applied to trimmed values.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function serviceFieldRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'min:'.self::NAME_MIN, 'max:'.self::NAME_MAX],
+            'description' => ['required', 'string', 'min:'.self::DESCRIPTION_MIN, 'max:'.self::DESCRIPTION_MAX],
+            'duration_minutes' => ['required', 'integer', 'between:'.self::DURATION_MIN.','.self::DURATION_MAX, 'multiple_of:'.self::DURATION_STEP],
+            'supports_remote' => ['required', 'boolean'],
+            'supports_in_person' => ['required', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function specializationRules(): array
+    {
+        return ['specialization' => ['required', 'string', 'min:'.self::SPECIALIZATION_MIN, 'max:'.self::SPECIALIZATION_MAX]];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function specializationMessages(): array
+    {
+        return [
+            'specialization.required' => 'اكتب التخصص.',
+            'specialization.string' => 'اكتب التخصص.',
+            'specialization.min' => 'التخصص 3 أحرف على الأقل.',
+            'specialization.max' => 'التخصص 150 حرفًا على الأكثر.',
+        ];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function reasonRules(): array
+    {
+        return ['reason' => ['required', 'string', 'min:'.self::REASON_MIN, 'max:'.self::REASON_MAX]];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function reasonMessages(string $required = 'اكتب السبب.'): array
+    {
+        return [
+            'reason.required' => $required,
+            'reason.string' => $required,
+            'reason.min' => 'السبب بين 10 و500 حرف.',
+            'reason.max' => 'السبب بين 10 و500 حرف.',
+        ];
+    }
+
+    /**
+     * Trim a string with the same Unicode whitespace rule as service names.
+     */
+    public static function trim(mixed $value): mixed
+    {
+        return self::trimmed($value);
     }
 
     /**
