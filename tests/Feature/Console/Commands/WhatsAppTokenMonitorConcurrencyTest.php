@@ -64,6 +64,9 @@ class WhatsAppTokenMonitorConcurrencyTest extends TestCase
             $config['password'],
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
         );
+        // Same session time zone as every application connection (T02-01a), so the
+        // literal timestamps written here mean what the application would mean.
+        $this->other->exec("SET time_zone = '".($config['timezone'] ?? '+00:00')."'");
     }
 
     public function test_a_newer_result_committed_elsewhere_is_never_overwritten(): void

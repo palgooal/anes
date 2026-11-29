@@ -41,7 +41,8 @@ try {
     $spec = json_decode($argv[1] ?? '', true, flags: JSON_THROW_ON_ERROR);
 
     if (isset($spec['lock_wait_timeout'])) {
-        DB::statement('SET SESSION innodb_lock_wait_timeout = '.(int) $spec['lock_wait_timeout']);
+        // The catalog sets its own session lock wait (T02-01a): use its setting.
+        config(['services_catalog.lock_wait_seconds' => (int) $spec['lock_wait_timeout']]);
     }
 
     // Connect first, then wait for the start signal, so every worker starts together.

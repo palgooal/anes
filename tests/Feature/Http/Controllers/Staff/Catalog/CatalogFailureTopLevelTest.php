@@ -112,11 +112,13 @@ class CatalogFailureTopLevelTest extends TestCase
         $before = $this->state();
 
         // An independent connection holds a locking read on the whole audit table, so
-        // the operation's audit insert waits. The 1 s wait applies to this test's
-        // session only; the operation retries (3 attempts), then gives up.
+        // the operation's audit insert waits. The catalog's own lock wait (T02-01a) is
+        // shortened to 1 s for this test; the operation retries (3 attempts), then
+        // gives up, and the session's previous value is back afterwards.
         $this->other()->beginTransaction();
         $this->other()->query('SELECT * FROM audit_logs FOR UPDATE')->fetchAll();
-        DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+        config(['services_catalog.lock_wait_seconds' => 1]);
+        DB::statement('SET SESSION innodb_lock_wait_timeout = 37');
         Log::spy();
 
         $started = microtime(true);
@@ -128,6 +130,8 @@ class CatalogFailureTopLevelTest extends TestCase
 
         $this->other()->rollBack();
         $this->assertGreaterThanOrEqual(2.5, $elapsed, 'Three real lock waits of about 1 s each.');
+        $this->assertLessThan(20, $elapsed);
+        $this->assertSame(37, (int) DB::selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS s')->s, 'The session value is back.');
         $this->assertClosed();
         $this->assertSame($before, $this->state());
         Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context) => $context['failure'] === 'lock_wait_timeout'
@@ -146,7 +150,7 @@ class CatalogFailureTopLevelTest extends TestCase
         $this->other()->beginTransaction();
         $this->other()->query('SELECT * FROM audit_logs FOR UPDATE')->fetchAll();
         $victim = (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-        DB::statement('SET SESSION innodb_lock_wait_timeout = 5');
+        $this->assertSame(5, config('services_catalog.lock_wait_seconds'), 'The default catalog lock wait.');
 
         $killer = $this->killAfter($victim, 1.0);
         $started = microtime(true);
@@ -208,6 +212,62 @@ class CatalogFailureTopLevelTest extends TestCase
             ->assertDontSee(CatalogFailureMessages::SAVE_FAILED);
 
         Event::forget(TransactionCommitting::class);
+    }
+
+    public function test_a_failed_lock_wait_restore_closes_the_connection_after_success(): void
+    {
+        $this->needsMariaDb();
+        DB::statement('SET SESSION innodb_lock_wait_timeout = 37');
+        $this->throwOnRestore();
+
+        $service = $this->manager()->create($this->admin, $this->serviceData(['name' => 'خدمة بعد فشل الاستعادة (تجريبي)']));
+
+        $this->assertTrue($service->exists, 'The committed operation keeps its result.');
+        $this->assertNull(DB::connection()->getRawPdo(), 'The connection with the catalog value was closed.');
+        $this->assertFreshSession();
+    }
+
+    public function test_a_failed_lock_wait_restore_closes_the_connection_and_keeps_the_original_exception(): void
+    {
+        $this->needsMariaDb();
+        DB::statement('SET SESSION innodb_lock_wait_timeout = 37');
+        $original = new QueryException(DB::getDefaultConnection(), 'insert into audit_logs', [], $this->operationalFailure());
+        DB::connection()->beforeExecuting(function (string $query) use ($original) {
+            if (str_starts_with($query, 'insert into `audit_logs`')) {
+                throw $original;
+            }
+        });
+        $this->throwOnRestore();
+
+        try {
+            $this->manager()->create($this->admin, $this->serviceData(['name' => 'خدمة لن تُحفظ (تجريبي)']));
+            $this->fail('The failure was not raised.');
+        } catch (QueryException $caught) {
+            $this->assertSame($original, $caught);
+        }
+
+        $this->assertNull(DB::connection()->getRawPdo());
+        $this->assertFreshSession();
+        $this->assertSame(0, Service::query()->where('name', 'خدمة لن تُحفظ (تجريبي)')->count());
+    }
+
+    private function throwOnRestore(): void
+    {
+        DB::connection()->beforeExecuting(function (string $query) {
+            if ($query === 'SET SESSION innodb_lock_wait_timeout = 37') {
+                throw new \RuntimeException('restore failed');
+            }
+        });
+    }
+
+    /** A new connection: the server's default lock wait and the configured UTC session. */
+    private function assertFreshSession(): void
+    {
+        $row = DB::selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS session_wait, @@GLOBAL.innodb_lock_wait_timeout AS global_wait, @@SESSION.time_zone AS zone');
+
+        $this->assertSame((int) $row->global_wait, (int) $row->session_wait);
+        $this->assertNotSame(5, (int) $row->session_wait);
+        $this->assertSame('+00:00', $row->zone);
     }
 
     // --- Helpers ---------------------------------------------------------------------------

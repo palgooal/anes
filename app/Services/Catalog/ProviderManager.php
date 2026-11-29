@@ -9,6 +9,7 @@ use App\Models\Service;
 use App\Models\ServiceEligibility;
 use App\Models\ServiceProvider;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -45,7 +46,7 @@ class ProviderManager
     {
         $specialization = $this->rules->specialization($specialization);
 
-        return $this->guardingUnique('service_providers', 'user_id', 'user_id', self::DUPLICATE_PROFILE, fn () => DB::transaction(function () use ($actor, $account, $specialization) {
+        return $this->guardingUnique('service_providers', 'user_id', 'user_id', self::DUPLICATE_PROFILE, fn () => $this->transaction(function () use ($actor, $account, $specialization) {
             [$actor, $account] = $this->guard->lockActorAndAccount($actor, $account->getKey());
             $this->assertCanProvide($account, 'user_id', 'لا يمكن إنشاء ملف لحساب غير نشط.');
 
@@ -63,7 +64,7 @@ class ProviderManager
             ]);
 
             return $profile;
-        }, self::ATTEMPTS));
+        }));
     }
 
     /**
@@ -74,7 +75,7 @@ class ProviderManager
     {
         $specialization = $this->rules->specialization($specialization);
 
-        return DB::transaction(function () use ($actor, $profile, $specialization) {
+        return $this->transaction(function () use ($actor, $profile, $specialization) {
             $actor = $this->guard->lockActor($actor);
             $locked = $this->lockProfile($profile);
             $before = $locked->specialization;
@@ -91,7 +92,7 @@ class ProviderManager
             ]);
 
             return $locked;
-        }, self::ATTEMPTS);
+        });
     }
 
     /**
@@ -100,7 +101,7 @@ class ProviderManager
      */
     public function grant(User $actor, Service $service, ServiceProvider $profile): ServiceEligibility
     {
-        return $this->guardingUnique('service_eligibilities', 'service_provider_id', 'service_provider_id', self::DUPLICATE_LINK, fn () => DB::transaction(function () use ($actor, $service, $profile) {
+        return $this->guardingUnique('service_eligibilities', 'service_provider_id', 'service_provider_id', self::DUPLICATE_LINK, fn () => $this->transaction(function () use ($actor, $service, $profile) {
             // user_id never changes after creation, so it can locate the account to lock.
             $accountId = (int) ServiceProvider::query()->whereKey($profile->getKey())->value('user_id');
             [$actor, $account] = $this->guard->lockActorAndAccount($actor, $accountId);
@@ -127,7 +128,7 @@ class ProviderManager
             ]);
 
             return $link;
-        }, self::ATTEMPTS));
+        }));
     }
 
     /**
@@ -139,7 +140,7 @@ class ProviderManager
     {
         $reason = $this->rules->reason($reason, 'اكتب سبب الإزالة.');
 
-        DB::transaction(function () use ($actor, $service, $profile, $reason) {
+        $this->transaction(function () use ($actor, $service, $profile, $reason) {
             $actor = $this->guard->lockActor($actor);
             $lockedService = $this->lockService($service);
             $locked = $this->lockProfile($profile);
@@ -157,7 +158,7 @@ class ProviderManager
                 'service_id' => ['old' => $lockedService->id, 'new' => null],
                 'service_provider_id' => ['old' => $locked->id, 'new' => null],
             ], $reason);
-        }, self::ATTEMPTS);
+        });
     }
 
     /**
@@ -233,5 +234,19 @@ class ProviderManager
 
             throw $exception;
         }
+    }
+
+    /**
+     * The operation's transaction, retried on deadlock or lock wait timeout, under the
+     * catalog's short lock wait (T02-01a, CatalogGuard::withLockWait).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    private function transaction(Closure $callback): mixed
+    {
+        return $this->guard->withLockWait(fn () => DB::transaction($callback, self::ATTEMPTS));
     }
 }

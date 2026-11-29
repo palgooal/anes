@@ -7,6 +7,7 @@ use App\AuditSubject;
 use App\Models\AuditLog;
 use App\Models\Service;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -41,7 +42,7 @@ class ServiceManager
     {
         $values = $this->rules->service($data);
 
-        return $this->guardingNames(fn () => DB::transaction(function () use ($actor, $values) {
+        return $this->guardingNames(fn () => $this->transaction(function () use ($actor, $values) {
             $this->guard->lockCatalog();
             $actor = $this->guard->lockActor($actor);
             $this->assertNameIsFree($values['name']);
@@ -56,7 +57,7 @@ class ServiceManager
             ));
 
             return $service;
-        }, self::ATTEMPTS));
+        }));
     }
 
     /**
@@ -69,7 +70,7 @@ class ServiceManager
     {
         $values = $this->rules->service($data);
 
-        return $this->guardingNames(fn () => DB::transaction(function () use ($actor, $service, $values) {
+        return $this->guardingNames(fn () => $this->transaction(function () use ($actor, $service, $values) {
             $actor = $this->guard->lockActor($actor);
             $locked = $this->lockService($service);
 
@@ -92,7 +93,7 @@ class ServiceManager
             ));
 
             return $locked;
-        }, self::ATTEMPTS));
+        }));
     }
 
     /**
@@ -101,7 +102,7 @@ class ServiceManager
      */
     public function activate(User $actor, Service $service): Service
     {
-        return DB::transaction(function () use ($actor, $service) {
+        return $this->transaction(function () use ($actor, $service) {
             $actor = $this->guard->lockActor($actor);
             $locked = $this->lockService($service);
 
@@ -114,7 +115,7 @@ class ServiceManager
             $this->switchStatus($actor, $locked, true, AuditAction::ServiceActivated);
 
             return $locked;
-        }, self::ATTEMPTS);
+        });
     }
 
     /**
@@ -125,7 +126,7 @@ class ServiceManager
     {
         $reason = $this->rules->reason($reason, 'اكتب سبب الإيقاف.');
 
-        return DB::transaction(function () use ($actor, $service, $reason) {
+        return $this->transaction(function () use ($actor, $service, $reason) {
             $actor = $this->guard->lockActor($actor);
             $locked = $this->lockService($service);
 
@@ -136,7 +137,7 @@ class ServiceManager
             $this->switchStatus($actor, $locked, false, AuditAction::ServiceDeactivated, $reason);
 
             return $locked;
-        }, self::ATTEMPTS);
+        });
     }
 
     /**
@@ -149,7 +150,7 @@ class ServiceManager
             throw CatalogOperationRefused::because('direction', 'اتجاه النقل غير صحيح.');
         }
 
-        return DB::transaction(function () use ($actor, $service, $direction) {
+        return $this->transaction(function () use ($actor, $service, $direction) {
             $this->guard->lockCatalog();
             $actor = $this->guard->lockActor($actor);
 
@@ -184,7 +185,7 @@ class ServiceManager
             ]);
 
             return $moved->refresh();
-        }, self::ATTEMPTS);
+        });
     }
 
     private function switchStatus(User $actor, Service $service, bool $active, AuditAction $action, ?string $reason = null): void
@@ -305,5 +306,19 @@ class ServiceManager
 
             throw $exception;
         }
+    }
+
+    /**
+     * The operation's transaction, retried on deadlock or lock wait timeout, under the
+     * catalog's short lock wait (T02-01a, CatalogGuard::withLockWait).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    private function transaction(Closure $callback): mixed
+    {
+        return $this->guard->withLockWait(fn () => DB::transaction($callback, self::ATTEMPTS));
     }
 }
