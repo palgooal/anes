@@ -69,7 +69,12 @@ class CatalogMigrationsTest extends TestCase
     public function test_the_suite_database_is_not_the_migrated_file(): void
     {
         $this->assertNotSame(self::CONNECTION, DB::getDefaultConnection());
-        $this->assertSame(':memory:', config('database.connections.'.DB::getDefaultConnection().'.database'));
+        $database = (string) config('database.connections.'.DB::getDefaultConnection().'.database');
+
+        // In memory on SQLite; on an isolated MariaDB run, a temporary anes_tmp_* database.
+        DB::connection()->getDriverName() === 'sqlite'
+            ? $this->assertSame(':memory:', $database)
+            : $this->assertMatchesRegularExpression('/^anes_tmp_[a-z0-9_]+$/', $database);
     }
 
     private function assertTables(bool $present): void

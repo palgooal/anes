@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Seeders;
 
+use App\Models\Service;
 use App\Models\User;
 use App\Models\WhatsAppSetting;
 use App\UserRole;
@@ -277,6 +278,115 @@ class DemoDataSeederTest extends TestCase
             $this->assertSame(0, $this->demoUsers());
             $this->assertSame(0, $this->suiteUsers());
         }
+    }
+
+    // --- Demo services, profiles and links (SVC-FR-100, SVC-BR-80, design 8) -------------------
+
+    public function test_seeds_the_demo_services_profiles_and_links(): void
+    {
+        $this->seed(DemoDataSeederOnFile::class);
+
+        $services = $this->demo('select name, name_key, duration_minutes, supports_remote, supports_in_person, is_active, sort_order from services order by sort_order');
+        $this->assertSame(DemoDataSeeder::serviceNames(), array_column($services, 'name'));
+
+        foreach ($services as $position => $service) {
+            $this->assertStringEndsWith('(تجريبي)', $service['name']);
+            $this->assertSame(Service::nameKey($service['name']), $service['name_key']);
+            $this->assertSame([1, 0], [(int) $service['supports_remote'], (int) $service['supports_in_person']], 'Remote only.');
+            $this->assertSame($position + 1, (int) $service['sort_order']);
+            $this->assertTrue((int) $service['duration_minutes'] >= 15 && (int) $service['duration_minutes'] <= 240 && (int) $service['duration_minutes'] % 5 === 0);
+        }
+
+        $this->assertSame([1, 1, 0], array_map(fn ($service) => (int) $service['is_active'], $services), 'Two active, one inactive.');
+
+        $this->assertEqualsCanonicalizing([
+            ['guide@anis-demo.test', 'جلسة دعم روحي (تجريبي)'],
+            ['guide@anis-demo.test', 'جلسة مواجهة الخبر السيئ (تجريبي)'],
+            ['fiqh@anis-demo.test', 'استشارة فقهية (تجريبي)'],
+        ], $this->demoLinks());
+        $this->assertSame(['fiqh@anis-demo.test', 'guide@anis-demo.test'], array_column($this->demo('select users.email from service_providers join users on users.id = service_providers.user_id order by users.email'), 'email'));
+
+        $this->assertSame(0, $this->demoCount('audit_logs'), 'Seeding is not an administrative operation.');
+        $this->assertSame(0, DB::connection($this->suiteConnection)->table('services')->count(), 'The suite database must stay untouched.');
+    }
+
+    public function test_seeding_twice_restores_the_demo_catalog_without_duplicates(): void
+    {
+        $this->seed(DemoDataSeederOnFile::class);
+        $before = $this->demo('select id, name, sort_order from services order by id');
+
+        // Changes made through the dashboard between two runs.
+        $db = new PDO('sqlite:'.$this->demoFile);
+        $db->exec("update services set is_active = 0, duration_minutes = 90 where name_key = '".Service::nameKey('جلسة دعم روحي (تجريبي)')."'");
+        $db->exec("insert into services (name, name_key, description, duration_minutes, supports_remote, supports_in_person, is_active, sort_order, created_at, updated_at) values ('خدمة أضافها المدير (تجريبي)', '".Service::nameKey('خدمة أضافها المدير (تجريبي)')."', 'وصف', 30, 1, 0, 0, 4, '2026-01-01 00:00:00', '2026-01-01 00:00:00')");
+        $db->exec('delete from service_eligibilities where id = (select min(id) from service_eligibilities)');
+        unset($db);
+
+        $this->seed(DemoDataSeederOnFile::class);
+
+        $after = $this->demo('select id, name, sort_order from services order by id');
+        $this->assertSame($before, array_slice($after, 0, 3), 'Same rows, same positions.');
+        $this->assertSame(['خدمة أضافها المدير (تجريبي)', 4], [$after[3]['name'], (int) $after[3]['sort_order']], 'Other services are left alone.');
+        $this->assertSame([1, 45], array_map('intval', array_values($this->demo("select is_active, duration_minutes from services where name = 'جلسة دعم روحي (تجريبي)'")[0])));
+        $this->assertSame(2, $this->demoCount('service_providers'));
+        $this->assertCount(3, $this->demoLinks());
+        $this->assertSame(0, $this->demoCount('audit_logs'));
+        $this->assertSame(9, $this->demoUsers());
+    }
+
+    public function test_a_refused_run_writes_no_service(): void
+    {
+        $this->setVariable(DemoSeedGuard::OPT_IN, null);
+
+        $this->assertRefused('opt-in');
+        $this->assertSame(0, $this->demoCount('services'));
+        $this->assertSame(0, $this->demoCount('service_providers'));
+    }
+
+    public function test_a_failure_while_seeding_the_catalog_rolls_everything_back(): void
+    {
+        DB::connection(self::DEMO)->beforeExecuting(function (string $query) {
+            if (str_contains($query, 'insert into "service_eligibilities"')) {
+                throw new RuntimeException('Simulated failure.');
+            }
+        });
+
+        try {
+            $this->seed(DemoDataSeederOnFile::class);
+            $this->fail('The simulated failure was not raised.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Simulated failure.', $exception->getMessage());
+        }
+
+        foreach (['users', 'services', 'service_providers', 'service_eligibilities', 'audit_logs'] as $table) {
+            $this->assertSame(0, $this->demoCount($table), "{$table} was rolled back.");
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function demo(string $sql): array
+    {
+        return (new PDO('sqlite:'.$this->demoFile))->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function demoCount(string $table): int
+    {
+        return (int) $this->demo("select count(*) as n from {$table}")[0]['n'];
+    }
+
+    /**
+     * @return list<array{0: string, 1: string}>
+     */
+    private function demoLinks(): array
+    {
+        return array_map(fn ($row) => [$row['email'], $row['name']], $this->demo(
+            'select users.email, services.name from service_eligibilities
+             join services on services.id = service_eligibilities.service_id
+             join service_providers on service_providers.id = service_eligibilities.service_provider_id
+             join users on users.id = service_providers.user_id'
+        ));
     }
 
     private function assertRefused(string $reason, bool $checkDemo = true, int $expectedDemoUsers = 0): void

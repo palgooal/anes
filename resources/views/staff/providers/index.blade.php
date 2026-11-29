@@ -14,7 +14,7 @@
 
   <section class="list" aria-label="ملفات مقدمي الخدمة">
     @forelse ($profiles as $profile)
-      <article class="item" style="--c: {{ $profile->user->role->accentColor() }}" aria-labelledby="p{{ $profile->id }}" data-profile="{{ $profile->id }}">
+      <article class="item" style="--c: {{ $profile->isAssignable() ? $profile->user->role->accentColor() : 'var(--line)' }}" aria-labelledby="p{{ $profile->id }}" data-profile="{{ $profile->id }}">
         <div class="col-span-full grid gap-1">
           <div class="sec-h">
             <h4 id="p{{ $profile->id }}"><a href="{{ route('staff.providers.show', $profile) }}">{{ $profile->user->name }}</a> <span class="pill">{{ $profile->user->role->label() }}</span></h4>

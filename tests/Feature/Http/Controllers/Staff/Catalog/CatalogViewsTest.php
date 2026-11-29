@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http\Controllers\Staff\Catalog;
 
+use App\Http\Controllers\Staff\Catalog\CatalogFailureMessages;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
@@ -361,26 +362,27 @@ class CatalogViewsTest extends TestCase
         }
     }
 
-    public function test_a_missing_lock_row_fails_without_writing_or_details(): void
+    public function test_a_missing_lock_row_still_stops_the_operation_in_the_business_layer(): void
     {
         DB::table('catalog_locks')->delete();
-        $this->withoutExceptionHandling();
 
         try {
-            $this->actingAs($this->admin)->post(route('staff.services.store'), $this->serviceData());
+            $this->manager()->create($this->admin, $this->serviceData());
             $this->fail('A service was created without the catalog lock.');
         } catch (CatalogLockUnavailable) {
             $this->assertSame(0, Service::query()->count());
         }
     }
 
-    public function test_a_missing_lock_row_shows_a_generic_server_error(): void
+    public function test_a_missing_lock_row_shows_an_arabic_message_without_details(): void
     {
         DB::table('catalog_locks')->delete();
         config(['app.debug' => false]);
 
-        $this->actingAs($this->admin)->post(route('staff.services.store'), $this->serviceData())
-            ->assertStatus(500)
+        $this->actingAs($this->admin)->from(route('staff.services.create'))->followingRedirects()
+            ->post(route('staff.services.store'), $this->serviceData())
+            ->assertOk()
+            ->assertSee(CatalogFailureMessages::CATALOG_NOT_READY)
             ->assertDontSee('catalog_locks')
             ->assertDontSee('CatalogLockUnavailable');
 
@@ -516,5 +518,28 @@ class CatalogViewsTest extends TestCase
             $this->assertStringNotContainsString($reason, $part);
             $this->assertStringNotContainsString('aria-invalid', $part);
         }
+    }
+
+    public function test_a_provider_that_cannot_be_linked_has_a_grey_card_border_in_the_catalog_only(): void
+    {
+        // REV-B6-04: the card border keeps the role colour while the profile can be
+        // linked, and turns grey when it cannot. The team page keeps the role colour.
+        $service = $this->createService($this->admin);
+        $active = $this->providers()->createProfile($this->admin, User::factory()->create(['name' => 'مرشد مفعّل']), 'إرشاد');
+        $suspended = $this->providers()->createProfile($this->admin, User::factory()->create(['name' => 'مرشد موقوف']), 'إرشاد');
+        $this->providers()->grant($this->admin, $service, $active);
+        $this->providers()->grant($this->admin, $service, $suspended);
+        DB::table('users')->where('id', $suspended->user_id)->update(['status' => 'suspended']);
+
+        $border = fn (string $html, string $attribute, int $id): string => preg_match('#<article class="item" style="--c: ([^"]+)"[^>]*'.$attribute.'="'.$id.'"#', $html, $match) ? $match[1] : 'missing';
+
+        foreach ([[route('staff.providers.index'), 'data-profile'], [route('staff.services.show', $service), 'data-linked']] as [$url, $attribute]) {
+            $html = $this->actingAs($this->admin)->get($url)->assertOk()->getContent();
+            $this->assertSame(UserRole::Guide->accentColor(), $border($html, $attribute, $active->id), $url);
+            $this->assertSame('var(--line)', $border($html, $attribute, $suspended->id), $url);
+        }
+
+        $team = $this->actingAs($this->admin)->get(route('staff.team'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<article class="item" style="--c: '.preg_quote(UserRole::Guide->accentColor(), '#').'" aria-labelledby="m'.$suspended->user_id.'"#', $team, 'The team page is unchanged.');
     }
 }

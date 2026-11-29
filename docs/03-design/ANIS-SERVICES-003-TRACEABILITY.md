@@ -1,0 +1,415 @@
+# ANIS-SERVICES-003 — مصفوفة تتبع التنفيذ (B1 إلى B6)
+
+| البند | القيمة |
+|---|---|
+| المسار | `docs/03-design/ANIS-SERVICES-003-TRACEABILITY.md` |
+| الإصدار | 0.4.0 |
+| التاريخ | 2026-11-29 |
+| الحالة | Draft — Pending Owner Review |
+| المتطلبات | ANIS-SERVICES-001 الإصدار 1.0.0 (172 بندًا: 36 FR، و61 BR، و40 AC، و16 ERR، و7 FUT، و6 ASM، و6 Q) |
+| التصميم | ANIS-SERVICES-002 الإصدار 1.0.0 |
+| الكود | `6ce3007` (B5) مع تعديلات B6 وB6.7 وB6.8، قبل الالتزام |
+
+> **حدود هذه الوثيقة:** تربط كل بند بالتنفيذ والاختبارات التي تثبته. لا تغيّر أي متطلب ولا قرار، ولا تعتمد شيئًا.
+> اختبارات التزامن (CC) تعمل على MariaDB 10.11 معزولة فقط، وتُتخطى على SQLite. محرك الإنتاج وإصداره غير متحقق منهما (T02-01).
+> **التجربة اليدوية (UAT-01 إلى UAT-35)** نفّذها صاحب المشروع على قاعدة `anis` المحلية واعتمد انتهاءها في 2026-11-29 دون مشكلات وظيفية مانعة (القسم 8).
+> **الإغلاق التقني لـ B6** اعتمده صاحب المشروع في 2026-11-30 بعد نتائج Windows (القسم 11). هذا اعتماد داخلي لأغراض التطوير، لا اعتماد الجمعية، والبنود المؤجلة والمخاطر المحالة باقية كما هي.
+
+---
+
+## 1. الاصطلاحات
+
+**الحالة:**
+
+| الرمز | المعنى |
+|---|---|
+| ✅ | منفّذ ومثبت باختبار آلي |
+| ✅م | منفّذ، ومثبت بالمراجعة أو الفحص البصري، لا باختبار آلي مستقل |
+| ⏳ | مؤجل عمدًا بنص المتطلب أو القرار، مع المرحلة المحددة |
+| 📋 | ضبط إجرائي، لا تقني (قائمة فحص الإطلاق أو الإجراءات) |
+| ⚠️ | فجوة مثبتة بين المتطلب والتنفيذ |
+| — | بند مرجعي (افتراض أو سؤال) |
+
+**رموز الاختبارات** (المسار `tests/Feature/...`):
+
+| الرمز | الملف | الدفعة |
+|---|---|---|
+| CS | `Catalog/CatalogSchemaTest` | B1 |
+| CM | `Catalog/CatalogMigrationsTest` | B1 |
+| SM | `Catalog/ServiceModelTest` | B1 |
+| PM | `Catalog/ServiceProviderModelTest` | B1 |
+| AM | `Catalog/AuditLogModelTest` | B1 |
+| CA | `Catalog/CatalogAuthorizationTest` | B1 |
+| SW | `Catalog/ServiceManagerWriteTest` | B2 |
+| SS | `Catalog/ServiceManagerStatusTest` | B2 |
+| SO | `Catalog/ServiceManagerOrderTest` | B2 |
+| SA | `Catalog/ServiceManagerAuthorizationTest` | B2 |
+| AR | `Catalog/AuditLogRecordTest` | B2 |
+| AS | `Catalog/ActiveServicesTest` | B2 |
+| PP | `Catalog/ProviderProfileTest` | B3 |
+| PE | `Catalog/ProviderEligibilityTest` | B3 |
+| PA | `Catalog/ProviderManagerAuthorizationTest` | B3 |
+| RT | `Http/Controllers/Staff/Catalog/CatalogRoutesTest` | B4 |
+| SH | `Http/Controllers/Staff/Catalog/ServiceHttpTest` | B4 |
+| PH | `Http/Controllers/Staff/Catalog/ProviderHttpTest` | B4، وB6 |
+| VW | `Http/Controllers/Staff/Catalog/CatalogViewsTest` | B5 |
+| DS | `Seeders/DemoDataSeederTest` | ANIS-SEC-01، وB6 |
+| DB | `Seeders/DatabaseSeederTest` | ANIS-SEC-01 |
+| CC | `Catalog/CatalogConcurrencyTest` (MariaDB فقط) | B6 |
+| CF | `Http/Controllers/Staff/Catalog/CatalogFailureTest` (داخل معاملة الاختبار) | B6.7، وB6.8 |
+| CT | `Http/Controllers/Staff/Catalog/CatalogFailureTopLevelTest` (معاملة رئيسية حقيقية، دون معاملة اختبار خارجية) | B6.8 |
+| OF | `Catalog/OperationalFailureTest` | B6.8 |
+| UAT | التجربة اليدوية لصاحب المشروع على `anis` المحلية (القسم 8) | B6 |
+
+---
+
+## 2. الملخص
+
+| الفئة | العدد | ✅ | ✅م | ⏳ | 📋 | ⚠️ | — |
+|---|---|---|---|---|---|---|---|
+| FR | 36 | 35 | 0 | 1 | 0 | 0 | 0 |
+| BR | 61 | 55 | 3 | 1 | 2 | 0 | 0 |
+| AC | 40 | 39 | 1 | 0 | 0 | 0 | 0 |
+| ERR | 16 | 16 | 0 | 0 | 0 | 0 | 0 |
+| FUT | 7 | 0 | 0 | 7 | 0 | 0 | 0 |
+| ASM | 6 | 3 | 0 | 2 | 0 | 0 | 1 |
+| Q | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
+| **المجموع** | **172** | **148** | **4** | **11** | **2** | **0** | **7** |
+
+حُسبت الأعداد آليًا من جداول هذه الوثيقة، وطوبقت مع قائمة المعرّفات في ANIS-SERVICES-001 (172 بندًا، لا ناقص ولا زائد). البند ذو الحالتين يُحسب بحالته الأولى: SVC-FR-92 (المصدر منفّذ، والربط بالقنوات مؤجل)، وSVC-BR-81 (منفّذ تقنيًا، وإدخال بيانات الإطلاق إجرائي).
+
+**لا فجوة مثبتة مفتوحة.** أُغلقت في B6.7 الفجوة الوحيدة SVC-ERR-16 (القسم 4)، ومعها رسالة غياب قفل الكتالوج. **بند ما قبل الإطلاق المفتوح:** SVC-FR-93.
+**الثغرة المغلقة في B6:** SVC-BR-30 وSVC-AC-19 لم يكن لهما اختبار مباشر، فأُضيف في PH.
+
+---
+
+## 3. المتطلبات الوظيفية وقواعد الأعمال
+
+### 3.1 القائمة والإنشاء والتعديل (الأقسام 3 إلى 5)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-BR-00 | ✅ | `ActiveServices` مصدر واحد مستقل عن القناة. لا كود خاص بقناة في `app/Services/Catalog` | AS، ومراجعة الكود (AC-33) |
+| SVC-FR-01 | ✅ | `ServiceController@index` | VW، SH |
+| SVC-FR-02 | ✅ | قائمة الخدمات: الاسم والمدة والطرق والحالة والترتيب وعدد المقدمين | VW `the_list_shows_status_duration_methods_order_and_counts` |
+| SVC-FR-03 | ✅ | `Service::ordered()` | SM، VW |
+| SVC-FR-04 | ✅ | تصفية الكل/المفعّلة/الموقوفة | SH `the_list_filters_by_status_and_escapes_names` |
+| SVC-FR-05 | ✅ | حالة فارغة مع «إضافة خدمة» | VW `empty_lists_have_an_empty_state` |
+| SVC-FR-06 | ✅ | `staff/services/show` | VW |
+| SVC-FR-10 | ✅ | `ServiceManager::create` | SW، SH |
+| SVC-FR-11 | ✅ | الإنشاء موقوف دائمًا | SW `a_new_service_is_inactive_placed_last_and_audited` |
+| SVC-FR-12 | ✅ | `nextPosition()` تحت قفل الكتالوج | SW، SO، CC |
+| SVC-FR-13 | ✅ | `ServiceManager::update` | SW، SH |
+| SVC-FR-14 | ✅ | التعديل لا يمس الحالة ولا الترتيب | SW `an_edit_never_touches_the_status_order_or_key` |
+| SVC-FR-15 | ✅ | Form Requests، والأخطاء بالعربية، والاحتفاظ بالمدخلات | SH، VW `a_refused_form_shows_the_field_errors_and_keeps_the_input` |
+| SVC-FR-16 | ✅ | لا مسار حذف ولا عملية حذف | RT، SS `there_is_no_delete_operation` |
+| SVC-BR-01 | ✅ | لا حقول تصنيف أو تجميع في المخطط | CS `the_catalog_tables_have_the_designed_columns` |
+| SVC-BR-02 | ✅ | لا جداول ولا حقول لأنواع الجلسات أو الموضوعات | CS |
+| SVC-BR-03 | ✅ | `ServiceRules::deliveryMethods` | SW، SH `unchecked_checkboxes_mean_not_allowed` |
+| SVC-BR-08 | ✅ | تنبيه المنع بجانب الوصف والتخصص والأسباب | VW |
+| SVC-BR-09 | ✅م | لا كشف آلي، والقيود محصورة في SVC-DEC-02 | مراجعة الكود |
+
+### 3.2 المدة وطرق التقديم والتفعيل (الأقسام 6 و7)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-BR-04 | ✅ | `config/services_catalog.php`، الإعداد معطّل افتراضيًا ولا يُغيَّر من اللوحة | CA `in_person_delivery_is_disabled_by_default`، SW، SH |
+| SVC-FR-20 | ✅ | الخيار معطّل في النموذج مع الإيضاح، والخادم هو الحاسم | VW، SH |
+| SVC-BR-05 | ✅ | نتيجة BR-03 مع BR-04 | SW |
+| SVC-BR-06 | ✅ | لا حقل لوسيلة الاتصال | CS |
+| SVC-BR-07 | ⏳ | لا حجوزات في المرحلة 1. التنبيه منفّذ (FR-21) | المرحلة 3 (FUT-02 و03) |
+| SVC-FR-21 | ✅ | تنبيه في نموذج التعديل | VW `the_edit_form_is_filled_and_warns_that_changes_apply_to_later_bookings` |
+| SVC-FR-30 | ✅ | `activate` مع `data-confirm` | SS، VW |
+| SVC-BR-10 | ✅ | إعادة فحص طرق التقديم عند التفعيل | SS `a_service_stored_with_in_person_cannot_be_activated_while_it_is_disabled` |
+| SVC-BR-11 | ✅ | لا شرط مقدم مؤهل، ورسالة «التفعيل لا يعني الحجز» | SS `a_service_without_providers_can_be_activated`، VW |
+| SVC-FR-31 | ✅ | `deactivate` بسبب إلزامي وتأكيد | SS، VW |
+| SVC-BR-12 | ✅ | الموقوفة لا تظهر في المصدر الموحد. شق الحجز مؤجل (FUT-01) | AS `a_deactivated_service_leaves_the_list` |
+| SVC-BR-13 | ✅ | الإيقاف لا يمس الروابط ولا البيانات | SS `deactivating_needs_a_reason_and_keeps_data_and_links` |
+| SVC-BR-14 | ✅ | لا سبب للتفعيل، ولا استعادة لأي أثر | AR `a_reason_is_required_exactly_for_deactivation_and_removal` |
+| SVC-BR-15 | 📋 | ضبط إجرائي: النظام لا يملك قائمة الاعتماد | قائمة فحص الإطلاق |
+| SVC-BR-16 | ✅ | رفض تكرار الحالة دون سجل | SS `repeating_the_current_status_is_refused_without_an_audit_entry`، CC |
+
+### 3.3 الترتيب (القسم 8)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-FR-40 | ✅ | `move` (أعلى/أسفل) | SO، SH `moving_through_http`، VW |
+| SVC-BR-20 | ✅ | ترتيب واحد يشمل الموقوفة | SO `inactive_services_keep_their_place_in_the_single_order`، AS |
+| SVC-BR-21 | ✅ | الترتيب ثم تاريخ الإنشاء ثم المعرّف | AS `ties_in_position_are_ordered_by_creation_then_id`، SM |
+| SVC-BR-22 | ✅ | سجل واحد بالترتيب السابق والجديد | SO `moving_swaps_with_the_neighbour_and_records_the_whole_order`، CC |
+
+### 3.4 ملفات مقدمي الخدمة (القسم 9)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-FR-50 | ✅ | `ProviderManager::createProfile` | PP، PH |
+| SVC-BR-30 | ✅ | لا إنشاء تلقائي. **أُضيف اختبار مباشر في B6** | PH `test_creating_or_activating_an_account_creates_no_profile`، CS |
+| SVC-BR-31 | ✅ | حساب نشط، ودور مسموح، ولا ملف سابق، يُفحص تحت القفل | PP، CC |
+| SVC-BR-32 | ✅ | `UserRole::canProvideServices()`: مرشد وفقيه فقط | CA، PP `other_roles_and_inactive_accounts_are_refused` |
+| SVC-BR-33 | ✅ | `unique(user_id)` | CS، PP، CC |
+| SVC-FR-51 | ✅ | حقل التخصص | PP، VW |
+| SVC-BR-34 | ✅ | التخصص لا يمنح أهلية | PP `editing_changes_the_specialization_only_and_records_old_and_new`، VW |
+| SVC-FR-52 | ✅ | `updateSpecialization` | PP، PH |
+| SVC-FR-53 | ✅ | قائمة الملفات: الاسم والدور والحالة والتخصص والعدد. الحد الجانبي بلون الدور للقابل للربط، ورمادي لغيره (REV-B6-04) | VW، PH `the_read_pages_list_only_what_can_be_linked` |
+| SVC-BR-35 | ✅ | لا حالة للملف، والمرجع حالة الحساب | PM `assignability_follows_the_account_status_and_role` |
+| SVC-BR-36 | ✅ | الإيقاف يبقي الملف والروابط، والعرض يميّزه | PM، PE `suspending_the_account_keeps_its_links`، VW |
+| SVC-FR-54 | ✅ | لا حذف للملف | PP `there_is_no_profile_delete_operation`، RT |
+| SVC-BR-37 | ✅ | المفتاح الأجنبي `restrict`، ومسار الحذف للطلبات المعلّقة فقط | CS `an_account_with_a_provider_profile_cannot_be_deleted` |
+| SVC-BR-38 | ✅ | لا مسار تسجيل لمقدمي الخدمة في الوحدة | RT `there_is_no_other_catalog_route_and_no_delete_route_for_services_or_profiles` |
+
+### 3.5 روابط الأهلية (القسم 10)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-FR-60 | ✅ | `grant` من صفحة الخدمة وصفحة الملف | PE، PH `granting_and_revoking_from_either_page` |
+| SVC-BR-40 | ✅ | الشروط تُفحص تحت القفل | PE، CC |
+| SVC-BR-41 | ✅ | الربط بخدمة موقوفة جائز | PE `a_link_can_be_granted_for_an_inactive_service_and_is_audited` |
+| SVC-BR-42 | ✅ | الرابط لا يفعّل الخدمة ولا يسند | PE `a_link_does_not_activate_the_service_or_make_it_listed`. الإسناد مؤجل (FUT-05) |
+| SVC-FR-61 | ✅ | `revoke` بسبب إلزامي وتأكيد | PE، VW |
+| SVC-BR-43 | ✅ | الإزالة لا تمس الحساب ولا الملف ولا الروابط الأخرى | PE `revoking_removes_the_link_only_and_keeps_its_identity_in_the_audit` |
+| SVC-BR-44 | ✅ | إعادة الربط تُسجَّل رابطًا جديدًا | PE `a_revoked_link_can_be_granted_again_as_a_new_link` |
+| SVC-FR-62 | ✅ | العرض في الصفحتين مع حالة كل خدمة | VW |
+| SVC-FR-63 | ✅ | قائمة الاختيار تقتصر على الملفات المؤهلة | VW `the_grant_form_offers_only_linkable_profiles_or_explains_why_not`، PH |
+
+### 3.6 الصلاحيات والتحقق والتزامن (القسم 11)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-FR-70 | ✅ | البوابة `manage-services`: مدير نظام نشط | CA `only_an_active_admin_may_manage_services` |
+| SVC-FR-71 | ✅ | `can:manage-services` على المسارات، وإعادة الفحص في الطبقة | RT، SA، PA |
+| SVC-FR-72 | ✅ | `auth` و`role:staff` | RT `guests_are_sent_to_the_staff_login`، `beneficiaries_are_sent_to_their_portal`، `inactive_admins_are_signed_out_and_change_nothing` |
+| SVC-BR-50 | ✅ | لا صلاحية أخرى تفتح الوحدة | CA `the_existing_gates_keep_their_rules`، RT |
+| SVC-BR-51 | ✅ | لا مسار لمقدم الخدمة لتعديل ملفه | RT |
+| SVC-BR-52 | ✅ | إعادة القراءة تحت القفل | SA، PA، PP `the_account_is_checked_as_stored_not_as_loaded`، CC (6 و7) |
+| SVC-BR-53 | ✅ | الأدوار دون تغيير | CA `the_roles_are_unchanged` |
+| SVC-BR-54 | ✅ | `unique(name_key)` وتحويل الخسارة إلى ERR-02 | SW، CC (2): بالتزامن وعبر الفهرس الفريد |
+| SVC-BR-55 | ✅ | `unique(user_id)` | PP، CC (4) |
+| SVC-BR-56 | ✅ | `unique(service_id, service_provider_id)` | PE، CC (5) |
+| SVC-BR-57 | ✅ | قفل `catalog_locks` وإعادة الترقيم | SO، CC (1 و3)، والفحص العكسي: إزالة القفل تُفشل CC |
+| SVC-BR-58 | ✅ | القيم السابقة من الصف المقفل | SW `old_values_come_from_the_database_not_from_a_stale_instance`، CC (8) |
+| SVC-BR-59 | ✅ | إعادة فحص كل الشروط داخل المعاملة | SA، PA، PE، CC (6 و7) |
+| SVC-BR-69 | ✅ | يُحفظ الأخير، وكل تعديل يُسجَّل بقيمه الفعلية | CC `simultaneous_edits_record_a_consistent_chain_of_values` |
+
+### 3.7 سجل التدقيق (القسم 12)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-FR-80 | ✅ | `AuditLog::record` في العمليات التسع | SW، SS، SO، PP، PE |
+| SVC-BR-60 | ✅ | الحقول المطلوبة | AM، CS |
+| SVC-BR-61 | ✅ | `ALLOWED_FIELDS` | AR `fields_outside_the_allow_list_are_refused` |
+| SVC-BR-62 | ✅ | لا عنوان IP ولا بيانات متصفح | CS `the_audit_log_keeps_no_ip_address_or_user_agent` |
+| SVC-BR-63 | ✅ | التسجيل داخل معاملة العملية | SW، SS، SO، PP، PE، CC (9): فشل حقيقي على المحرك |
+| SVC-BR-64 | ✅ | منع التعديل والحذف على مستوى النموذج | AM |
+| SVC-BR-65 | ✅ | السبب في الإيقاف والإزالة فقط | AR |
+| SVC-BR-66 | ✅ | المرفوض لا يُسجَّل | SS، SO، CC |
+| SVC-BR-67 | ✅ | لا واجهة لعرض السجل | RT |
+| SVC-BR-68 | ✅م | جدول مستقل، وجدول واتساب لم يُمس | مراجعة الكود، CS |
+
+### 3.8 المصدر الموحد والبيانات التجريبية (الأقسام 13 و17)
+
+| المعرّف | الحالة | التنفيذ | الدليل |
+|---|---|---|---|
+| SVC-FR-90 | ✅ | `ActiveServices` | AS |
+| SVC-FR-91 | ✅ | المعرّف والاسم والوصف بترتيب العرض | AS `only_active_services_in_display_order_with_three_fields` |
+| SVC-BR-70 | ✅ | لا بيانات مقدمين ولا أسباب، ولا مسار عام | AS `the_source_does_not_load_providers_or_other_columns`، RT `no_public_or_api_route_exposes_the_catalog` |
+| SVC-BR-71 | ✅ | قائمة فارغة دون خطأ | AS `an_empty_catalog_gives_an_empty_list` |
+| SVC-BR-72 | ✅م | لا منطق حجز في الوحدة | مراجعة الكود |
+| SVC-FR-92 | ✅ / ⏳ | المصدر منفّذ ومختبَر. ربط الموقع مؤجل لمرحلة الحجز أو مهمة معتمدة، وواتساب بعد ANIS-CR-003 | AS |
+| SVC-FR-93 | ⏳ | **بند إلزامي قبل الإطلاق، مفتوح.** أُزيل محرر الخدمات من `dashboard.js` في B5، لكن قوائم ثابتة باقية: نصوص الخدمات في `site.js`، وأسماء خدمات في بيانات الطلبات التجريبية في `dashboard.js` | قائمة فحص الإطلاق |
+| SVC-FR-100 | ✅ | `DemoDataSeeder::seedCatalog()` بعد الحارس وداخل معاملته | DS (B6) |
+| SVC-BR-80 | ✅ | الأسماء الثلاثة تحمل «(تجريبي)» | DS `test_seeds_the_demo_services_profiles_and_links` |
+| SVC-BR-81 | ✅ / 📋 | لا بيانات خدمات في أي Migration أو `DatabaseSeeder` | CS `the_migration_creates_one_lock_row_and_no_service_data`، DB. إدخال بيانات الإطلاق إجرائي |
+| SVC-BR-82 | ✅ | `DatabaseSeeder` فارغة | DB |
+| SVC-BR-83 | 📋 | بند في قائمة فحص الإطلاق | — |
+
+---
+
+## 4. حالات الخطأ (القسم 15)
+
+| المعرّف | الحالة | الدليل |
+|---|---|---|
+| SVC-ERR-01 | ✅ | SW `invalid_data_is_refused_and_nothing_is_written`، SH |
+| SVC-ERR-02 | ✅ | SW، SH `a_name_equal_after_normalisation_is_refused_without_database_details`، CC |
+| SVC-ERR-03 | ✅ | SW `values_at_the_limits_are_accepted`، SH |
+| SVC-ERR-04 | ✅ | SW، SH |
+| SVC-ERR-05 | ✅ | SW، SH (طلب مباشر) |
+| SVC-ERR-06 | ✅ | SS، PE `revoking_needs_a_valid_reason` |
+| SVC-ERR-07 | ✅ | SS `repeating_the_current_status_is_refused_without_an_audit_entry` |
+| SVC-ERR-08 | ✅ | PP، CC |
+| SVC-ERR-09 | ✅ | PP، PH، CC |
+| SVC-ERR-10 | ✅ | PP، PH، CC |
+| SVC-ERR-11 | ✅ | PE، CC |
+| SVC-ERR-12 | ✅ | PE `granting_is_refused_once_the_account_no_longer_qualifies`، PH، CC |
+| SVC-ERR-13 | ✅ | CS (`restrict`). `TeamController@destroy` يحذف المعلّق فقط، والحالة لا تعود معلّقة |
+| SVC-ERR-14 | ✅ | RT `staff_without_the_permission_get_403_even_with_invalid_input`، SA، PA |
+| SVC-ERR-15 | ✅ | RT `unknown_ids_give_404`، PE `a_deleted_service_or_profile_is_refused` |
+| SVC-ERR-16 | ✅ | **أُغلقت في B6.7، وضُيّقت في B6.8 (REV-B6-02).** `HandlesCatalogRefusals` يعرض «تعذّر حفظ العملية، حاول مرة أخرى.» مع المدخلات، **فقط** عند عطل تشغيلي معروف بحسب رمز المشغّل (`OperationalFailure`: انتظار قفل، Deadlock، انقطاع اتصال، امتلاء التخزين أو وضع القراءة فقط)، وبشرط أن تكون النتيجة معلومة: الخطأ صادر من استعلام لا من COMMIT، والمستوى عاد كما كان، ولا معاملة مفتوحة على الاتصال. أخطاء البيانات والسلامة والصياغة والأخطاء البرمجية، وفشل COMMIT، وانقطاع الاتصال الذي يمنع التراجع من جهة العميل: كلها تبقى 500. السجل: الصنف والرموز ونوع الاستعلام والجدول من المعرّفات فقط، وموضع الخطأ، واسم العملية، دون SQL أو قيم. الدليل: OF (32)، وCF، وCT على SQLite وMariaDB (العمليات التسع بمعاملة رئيسية حقيقية والتحقق من اتصال مستقل على MariaDB، وانتهاء مهلة قفل حقيقي، وقتل الاتصال الحقيقي، وفشل COMMIT)، وCC (9)، وفحوص عكسية (6 حالات) |
+| غياب قفل الكتالوج (REV-TD-01) | ✅ | **أُغلقت في B6.7.** رسالة «تعذّر تنفيذ العملية لأن إعداد الكتالوج غير مكتمل…» مع رفض العملية (Fail Closed) وتسجيل `critical`. العمليات التي لا تحتاج القفل غير متأثرة. الدليل: CF، VW |
+
+---
+
+## 5. معايير القبول (القسم 18)
+
+| المعرّف | الحالة | الدليل |
+|---|---|---|
+| SVC-AC-01 | ✅ | VW، SH |
+| SVC-AC-02 | ✅ | SW، SH `creating_a_service_redirects_to_it_and_audits_once` |
+| SVC-AC-03 | ✅ | SH، VW |
+| SVC-AC-04 | ✅ | SW `a_name_equal_after_normalisation_is_refused`، SM |
+| SVC-AC-05 | ✅ | SW، SH |
+| SVC-AC-06 | ✅ | SW، SH |
+| SVC-AC-07 | ✅ | SH (`supports_in_person=1` بطلب مباشر) |
+| SVC-AC-08 | ✅ | SW `an_edit_records_only_the_changed_fields_with_the_stored_old_values` |
+| SVC-AC-09 | ✅ | SS |
+| SVC-AC-10 | ✅ | SS، SH |
+| SVC-AC-11 | ✅ | SS |
+| SVC-AC-12 | ✅ | SS |
+| SVC-AC-13 | ✅ | SO |
+| SVC-AC-14 | ✅ | RT، SS، PP، VW `no_screen_offers_deleting_a_service_or_a_profile` |
+| SVC-AC-15 | ✅ | PP، PH |
+| SVC-AC-16 | ✅ | PP، PH (مزود بيانات بالأدوار) |
+| SVC-AC-17 | ✅ | PP |
+| SVC-AC-18 | ✅ | PP، PH |
+| SVC-AC-19 | ✅ | CS، **PH (B6)** |
+| SVC-AC-20 | ✅ | PE |
+| SVC-AC-21 | ✅ | PE، PH، CC |
+| SVC-AC-22 | ✅ | PE، PH |
+| SVC-AC-23 | ✅ | PE |
+| SVC-AC-24 | ✅ | PE، PM، VW (العبارة المعتمدة «غير مؤهل للإسناد»، والحد الرمادي في شاشات الكتالوج، REV-B6-04) |
+| SVC-AC-25 | ✅ | CS |
+| SVC-AC-26 | ✅ | RT |
+| SVC-AC-27 | ✅ | SW، SS، SO، PP، PE، CC (9) |
+| SVC-AC-28 | ✅ | AR، AM، CS |
+| SVC-AC-29 | ✅ | AS |
+| SVC-AC-30 | ✅ | AS |
+| SVC-AC-31 | ✅ | DS، DB |
+| SVC-AC-32 | ✅م | الفحص البصري في B5 عند 320 و375 و390 و768 و1280، وفحص صاحب المشروع على الجوال (UAT)، وواجهات مخصصة دون لوحات جاهزة |
+| SVC-AC-33 | ✅ | مراجعة الكود في B6: لا شرط ولا نص خاص بقناة، ولا منطق حجز في `app/Services/Catalog`، وAS |
+| SVC-AC-34 | ✅ | CC `simultaneous_creations_with_the_same_name_keep_one`، و`a_rename_losing_on_the_unique_index_is_a_refusal` |
+| SVC-AC-35 | ✅ | CC `simultaneous_profiles_for_one_account_keep_one` |
+| SVC-AC-36 | ✅ | CC `simultaneous_identical_links_keep_one` (رابط واحد وسجل واحد) |
+| SVC-AC-37 | ✅ | SO، CC (1 و3) |
+| SVC-AC-38 | ✅ | SW، CC (8) |
+| SVC-AC-39 | ✅ | SS `the_status_is_read_from_the_database_not_from_the_instance`، PE، CC (6 و7) |
+| SVC-AC-40 | ✅ | VW، CS |
+
+---
+
+## 6. المؤجلات والافتراضات والأسئلة
+
+| المعرّف | الحالة | المرحلة أو الوضع |
+|---|---|---|
+| SVC-FUT-01 إلى 07 | ⏳ | مرحلة الحجز والإسناد (المرحلة 3). لا يُبنى منها شيء الآن |
+| SVC-ASM-01 | ✅ | لا حذف (RT، SS، PP) |
+| SVC-ASM-02 | ✅ | SS |
+| SVC-ASM-03 | ⏳ | مرحلة الحجز |
+| SVC-ASM-04 | ⏳ | مرحلة الواجهات |
+| SVC-ASM-05 | ✅ | CC |
+| SVC-ASM-06 | — | معلّق (DR-08) |
+| SVC-Q-01 و02 و03 و05 | — | محسومة في الوثيقة |
+| SVC-Q-04 | — | معلّق (DR-08) |
+| SVC-Q-06 | — | يُتحقق منه في ANIS-WA-FLOWS-001 |
+
+---
+
+## 7. حالات التزامن التسع (REV-TD-04) على MariaDB
+
+البيئة: MariaDB 10.11.14، InnoDB، REPEATABLE-READ، المنطقة الزمنية UTC. خادم مؤقت في مساحة العمل السحابية دون شبكة، وقاعدة `anes_tmp_b6`، ومستخدم صلاحياته على `anes\_tmp\_%` فقط، تحت `TestDatabaseGuard` دون تعديله. كل عملية في عملية PHP مستقلة باتصالها الخاص (`tests/Support/catalog-race-worker.php`).
+
+| # | الحالة | الاختبار في CC |
+|---|---|---|
+| 1 | إنشاء خدمتين والجدول فارغ | `two_creations_on_an_empty_catalog_wait_for_the_catalog_lock`، `simultaneous_creations_keep_the_order_contiguous` |
+| 2 | أسماء متطابقة بعد التطبيع | `simultaneous_creations_with_the_same_name_keep_one`، `a_rename_losing_on_the_unique_index_is_a_refusal` |
+| 3 | الإنشاء وإعادة الترتيب معًا | `creating_and_reordering_together_keep_one_consistent_order` (إعادة تشغيل السجل) |
+| 4 | ملفان للحساب نفسه | `simultaneous_profiles_for_one_account_keep_one`، `a_profile_created_elsewhere_while_waiting_is_seen_under_lock` |
+| 5 | رابطا أهلية متطابقان | `simultaneous_identical_links_keep_one`، `a_link_created_elsewhere_while_waiting_is_seen_under_lock` |
+| 6 | حساب المقدّم يُوقف أو يتغير دوره | `a_provider_suspended_during_a_grant_is_refused`، `a_role_changed_during_profile_creation_is_refused`، `a_change_rolled_back_elsewhere_does_not_refuse` |
+| 7 | المدير يُوقف أو يتغير دوره | `an_administrator_suspended_during_an_operation_is_refused`، `an_administrator_whose_role_changes_during_a_creation_is_refused` |
+| 8 | دقة القيم السابقة والجديدة | `simultaneous_edits_record_a_consistent_chain_of_values` |
+| 9 | الرجوع عند فشل التدقيق | `a_failed_audit_write_rolls_the_whole_operation_back` (فشل حقيقي على المحرك: انتهاء مهلة القفل عند إدراج السجل) |
+| — | ترتيب الأقفال | `mixed_simultaneous_operations_cause_no_deadlock` (عدّاد `Innodb_deadlocks` لم يتغير) |
+
+**الفحص العكسي:** كل خلل مفتعل جعل الاختبارات المعنية تفشل، ثم أُعيد الكود الأصلي:
+- إزالة قفل الكتالوج من الإنشاء.
+- الوثوق بنسخة المنفّذ المحمّلة في الطلب بدل إعادة قراءتها.
+- إزالة فحص الرابط المكرر وتحويل خطأ الفهرس.
+- قراءة حساب المقدّم دون قفل.
+
+---
+
+## 8. التجربة اليدوية (UAT) ومراجعة سجل التدقيق
+
+**التجربة اليدوية:** نفّذها صاحب المشروع على قاعدة `anis` المحلية (UAT-01 إلى UAT-35)، واعتمد انتهاءها دون مشكلات وظيفية مانعة. شملت:
+- إنشاء الخدمات وتعديلها وتفعيلها وإيقافها وترتيبها.
+- إنشاء ملفات المقدمين وتعديل التخصص، والربط والإزالة وإعادة الربط من الواجهتين.
+- استقلال حالة الخدمة عن حالة حساب المقدّم.
+- عزل أخطاء نماذج الإزالة.
+- منع المرشد من `/staff/services` و`/staff/providers` (403).
+- التوافق مع الجوال.
+
+هذه النتائج منقولة من اعتماد صاحب المشروع، ولم يُشغَّل أي اختبار آلي على `anis`.
+
+**مراجعة سجل التدقيق (2026-11-29)** بالقراءة فقط: الاستعلام `storage/app/private/uat-audit/uat-audit-review.sql` في معاملة READ ONLY، دون أعمدة البريد أو الهاتف أو كلمة المرور. نفّذه صاحب المشروع على MySQL 8.4.3، وحُللت مخرجاته العشرة:
+
+| الفحص | النتيجة |
+|---|---|
+| المهاجرات وصف القفل وأعمدة السجل | المهاجرات الخمس مطبقة، وصف `services` موجود، ولا عمود IP أو متصفح |
+| تسلسل القيم | السجلات الـ20 أُعيد تشغيلها: كل «سابق» يساوي «اللاحق» قبله، والأخير يطابق الجداول (الخدمتان والملفان والروابط 1 و3 و5)، وطوابع الوقت تطابق `created_at` و`updated_at` بالثانية |
+| قواعد مثبتة بالبيانات | الإيقاف يبقي الروابط (BR-13)، والربط بخدمة موقوفة (BR-41)، وإعادة الربط رابطًا جديدًا (BR-44)، وحذف صف الرابط عند الإزالة (TD-02)، وتسجيل المتغير فقط (AC-08) |
+| الأسباب | في الإيقافين والإزالتين فقط، ولا بيانات شخصية |
+| الحقول والبيانات الحساسة | ضمن القائمة المسموحة، ولا هواتف أو بريد أو أرقام هوية |
+| دور المنفّذ وحالة حساب المقدّم **وقت** العملية | **غير مثبتين من البيانات:** السجل لا يحفظهما، والقيم المعروضة حالية. الدليل قاعدة يفرضها الكود (إعادة القراءة تحت القفل قبل الكتابة: SA وPA وCC 6 و7) |
+| غياب سجلات للعمليات المرفوضة | **مؤشر قوي، لا إثبات بأثر رجعي:** كل سجل يفسّره تغيير ناجح، ولا تكرار أو سجل بلا أثر. الإثبات المباشر في الاختبارات الآلية |
+| ملاحظة | في السجل 12 حُفظ تخصص بنص سبب الإزالة السابق، وصُحّح بعد 70 ثانية (السجل 13). إدخال UAT لا خلل، ولا محتوى حساسًا |
+
+---
+
+## 9. ملاحظات REV-B6 (B6.8)
+
+| الملاحظة | النتيجة |
+|---|---|
+| REV-B6-01: إثبات التراجع | لا يُكتفى بعودة المستوى. CT يعمل بمعاملة رئيسية حقيقية دون معاملة اختبار خارجية، ويقرأ البيانات بعد الفشل: من اتصال مستقل على MariaDB، ومن الاتصال الوحيد على SQLite (قاعدة في الذاكرة لا تقبل اتصالًا ثانيًا) بعد التحقق من المستوى 0 وعدم وجود معاملة مفتوحة |
+| REV-B6-02: نطاق الالتقاط | ضُيّق إلى الأعطال التشغيلية برمز المشغّل (`OperationalFailure`). روجعت مكاشفات Laravel 13.42 (`ConcurrencyErrorDetector` و`LostConnectionDetector`): تبقى لإعادة المحاولة، ولا تُستخدم للتصنيف لأنها تطابق نص رسالة يتضمن القيم المربوطة، وتشمل أخطاء إعداد الاتصال. نتيجة COMMIT غير المعلومة لا تُعرض كـ«لم يُحفظ» |
+| REV-B6-03: انتهاء مهلة القفل عبر HTTP | مختبَر فعليًا على MariaDB: اتصال مستقل يحتجز قفلًا، ومهلة 1 ثانية لجلسة الاختبار فقط، و3 محاولات، ثم الرسالة دون حفظ شيء |
+| REV-B6-04: الحد الجانبي | الخيار (أ): رمادي لغير القابل للربط، ولون الدور للقابل له، في قائمة الملفات وصفحة الخدمة فقط. صفحة الفريق ومنطق الأهلية دون تغيير. VW وفحص بصري |
+
+---
+
+## 10. مخاطر محالة إلى T02-01 (فحص بيئة الإنتاج قبل النشر)
+
+لا توجد وثيقة مستقلة لـ T02-01 في المستودع بعد، فتُسجَّل هنا لتُنقل إليها. **لم يُغيَّر أي إعداد تشغيل أو إنتاج.**
+
+| الخطر | الوصف | المطلوب في T02-01 |
+|---|---|---|
+| مهلة انتظار القفل وعدد المحاولات | كل عملية تُعاد حتى 3 مرات، والمهلة الافتراضية لانتظار القفل في MySQL وMariaDB 50 ثانية. حد تنفيذ PHP (30 ثانية) يُحسب على Windows بالوقت الفعلي، ومهلة خادم الويب قد تقطع الطلب قبل ظهور ERR-16. البيانات تبقى سليمة لأن قطع الاتصال يتراجع | تحديد مهلة القفل وعدد المحاولات وحدود التنفيذ في الإنتاج |
+| المنطقة الزمنية | `anis` المحلية تعمل بتوقيت UTC+2 (SYSTEM)، والتطبيق يكتب UTC، واتصال قاعدة البيانات لا يحدد منطقة. أعمدة `TIMESTAMP` تتأثر بالتوقيت الصيفي وبتغيير منطقة الخادم. هو سبب فشل `WebhookConcurrencyTest` على خادم غير UTC | توحيد منطقة الاتصال على `+00:00` أو التحقق من منطقة الخادم |
+| محرك الإنتاج وإصداره | اختبارات التزامن على MariaDB 10.11، والتجربة المحلية على MySQL 8.4.3، ومحرك الإنتاج غير متحقق منه | تحديد المحرك والإصدار، وإعادة اختبارات CC وCT عليه أو على مماثل |
+
+---
+
+## 11. النتائج النهائية والإغلاق التقني (2026-11-30)
+
+| البيئة | الإجمالي | ناجح | متجاوز | فاشل | التحققات | المصدر |
+|---|---|---|---|---|---|---|
+| Linux، SQLite في الذاكرة | 1306 | 1266 | 40 | 0 | 8824 | تشغيل المطوّر |
+| Linux، MariaDB 10.11 معزولة | 1306 | 1302 | 4 | 0 | 9165 | تشغيل المطوّر |
+| Windows، SQLite في الذاكرة | 1306 | 1265 | 41 | 0 | 8822 | تشغيل صاحب المشروع (128.73 ثانية) |
+| Windows، `tests/Feature/Http/Controllers/Staff/Catalog` | 128 | 121 | 7 | 0 | 1489 | تشغيل صاحب المشروع |
+| Pint | — | ناجح | — | — | — | Linux وWindows |
+
+- **المتجاوزات على SQLite:** اختبارات التزامن (17) واختبارات MariaDB الأخرى، تُتخطى عمدًا.
+- **المتجاوزات على MariaDB الأربعة:** خاصة بـ SQLite.
+- **المتجاوز الإضافي على Windows:** فرق منصة قائم منذ B5.
+- **أثناء التحقق على Windows:** فشل اختبار `test_the_handling_is_limited_to_the_catalog_controllers` بسبب فواصل المسارات، فأُصلح بتوحيدها دون إضعاف المقارنة. أُضيف `test_paths_are_compared_the_same_way_on_windows_and_linux`، وثبت بفحص عكسي أن استخدام الـ Trait خارج Catalog ما زال يُفشل الاختبار.
+- **الحالة:** B6 مغلقة تقنيًا باعتماد صاحب المشروع. البنود المؤجلة (القسم 6، وSVC-FR-93) والمخاطر المحالة إلى T02-01 (القسم 10) دون تغيير.
+
+---
+
+## 12. سجل التغييرات
+
+| الإصدار | التاريخ | الحالة | التغيير |
+|---|---|---|---|
+| 0.1.0 | 2026-11-29 | Draft — Pending Owner Review | الإصدار الأول ضمن B6 |
+| 0.2.0 | 2026-11-29 | Draft — Pending Owner Review | B6.7: نتائج UAT، وإغلاق SVC-ERR-16 ورسالة غياب القفل، وإضافة CF |
+| 0.3.0 | 2026-11-29 | Draft — Pending Owner Review | B6.8: نتائج مراجعة سجل التدقيق، وREV-B6-01 إلى 04، وإضافة CT وOF، ومخاطر T02-01 |
+| 0.4.0 | 2026-11-30 | Draft — Pending Owner Review | النتائج النهائية على Linux وWindows، وإصلاح توافق المسارات، وتسجيل الإغلاق التقني لـ B6 |

@@ -78,7 +78,7 @@
 
       <div class="list">
         @forelse ($providers as $profile)
-          <article class="item" style="--c: {{ $profile->user->role->accentColor() }}" aria-labelledby="p{{ $profile->id }}" data-linked="{{ $profile->id }}">
+          <article class="item" style="--c: {{ $profile->isAssignable() ? $profile->user->role->accentColor() : 'var(--line)' }}" aria-labelledby="p{{ $profile->id }}" data-linked="{{ $profile->id }}">
             <div class="col-span-full grid gap-1">
               <div class="sec-h">
                 <h4 id="p{{ $profile->id }}"><a href="{{ route('staff.providers.show', $profile) }}">{{ $profile->user->name }}</a> <span class="pill">{{ $profile->user->role->label() }}</span></h4>

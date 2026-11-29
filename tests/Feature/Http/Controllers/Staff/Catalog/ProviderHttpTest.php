@@ -10,6 +10,7 @@ use App\Models\User;
 use App\UserRole;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CatalogTesting;
 use Tests\TestCase;
@@ -242,5 +243,24 @@ class ProviderHttpTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('staff.providers.index'))->assertOk()
             ->assertSee('غير مؤهل للإسناد');
+    }
+
+    public function test_creating_or_activating_an_account_creates_no_profile(): void
+    {
+        // SVC-BR-30, SVC-AC-19: a profile is only ever created explicitly.
+        Notification::fake();
+        $this->actingAs($this->admin)->post(route('staff.team.store'), [
+            'name' => 'مرشد جديد',
+            'role' => UserRole::Guide->value,
+            'email' => 'new-guide@example.com',
+            'phone' => '0577770001',
+        ])->assertRedirect(route('staff.team'));
+
+        $applicant = User::factory()->pending()->create(['password' => null]);
+        $this->actingAs($this->admin)->from(route('staff.team'))->patch(route('staff.team.status', $applicant), ['status' => 'active'])
+            ->assertRedirect(route('staff.team'));
+
+        $this->assertSame(0, ServiceProvider::query()->count());
+        $this->assertSame(0, AuditLog::query()->count());
     }
 }
