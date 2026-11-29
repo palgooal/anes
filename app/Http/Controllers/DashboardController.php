@@ -40,6 +40,8 @@ class DashboardController extends Controller
                 'teamUrl' => $user->can('manage-team') ? route('staff.team') : null,
                 // REQ-WA-43: the WhatsApp settings tab, only for whoever holds the permission.
                 'whatsappUrl' => $user->can('manage-whatsapp') ? route('staff.whatsapp') : null,
+                // ANIS-SERVICES-001: the services tab, only for whoever holds the permission.
+                'servicesUrl' => $user->can('manage-services') ? route('staff.services.index') : null,
                 'pendingCount' => $user->can('manage-team')
                     ? User::staff()->where('status', AccountStatus::Pending)->count()
                     : 0,

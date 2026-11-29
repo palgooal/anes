@@ -4,7 +4,7 @@
     $user = auth()->user();
 
     /*
-     * Administration tabs. "team" is a Blade page; the others are still
+     * Administration tabs. "team" and "svc" are Blade pages; the others are still
      * rendered by resources/js/dashboard.js and open there (?tab=key).
      */
     $tabs = [
@@ -12,9 +12,13 @@
         ['key' => 'req', 'label' => 'الطلبات الواردة', 'url' => route('staff.dashboard', ['tab' => 'req'])],
         ['key' => 'team', 'label' => 'الفريق', 'url' => route('staff.team'), 'badge' => $pendingCount],
         ['key' => 'bene', 'label' => 'المستفيدون', 'url' => route('staff.dashboard', ['tab' => 'bene'])],
-        ['key' => 'svc', 'label' => 'الخدمات والمحتوى', 'url' => route('staff.dashboard', ['tab' => 'svc'])],
         ['key' => 'msgs', 'label' => 'الرسائل', 'url' => route('staff.dashboard', ['tab' => 'msgs'])],
     ];
+
+    // ANIS-SERVICES-001: only for whoever holds the manage-services permission (TD-03).
+    if ($user->can('manage-services')) {
+        array_splice($tabs, 4, 0, [['key' => 'svc', 'label' => 'الخدمات ومقدمو الخدمة', 'url' => route('staff.services.index')]]);
+    }
 
     // REQ-WA-43: only for whoever holds the WhatsApp settings permission.
     if ($user->can('manage-whatsapp')) {
@@ -38,7 +42,7 @@
 <header class="top"><div class="wrap bar">
   <a class="brand no-underline" href="{{ route('staff.dashboard') }}">
     <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="var(--role)"/><path d="M11 32V19a9 9 0 0 1 18 0v13z" fill="#fff"/><path d="M15 32V20a5 5 0 0 1 10 0v12z" fill="var(--role)"/><circle cx="20" cy="23" r="2.4" fill="var(--sun)"/></svg>
-    <span>خدمة الدعم والمساندة في الرعاية التلطيفية<small>لوحة الإدارة</small></span>
+    <span>خدمة الدعم والمساندة لمرضى الرعاية التلطيفية<small>لوحة الإدارة</small></span>
   </a>
   <div class="ub">
     <span class="who">{{ $user->name }} · {{ $user->role->label() }}</span>

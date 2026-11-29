@@ -69,8 +69,8 @@ var CFG={
    desc:'صفحتك الخاصة: مواعيدك، ومقاييسك، وخطة متابعتك، واشتراكاتك في زاد المريض، وأسئلتك الفقهية، ورسائلك. ويدخل المرافق برقمه ليتابع المريض.',
    feat:['مواعيدي وروابط الجلسات','المقاييس المطلوبة مني','خطة متابعة جلستي','ختمتي وبرنامج الباقيات الصالحات','أسئلتي الفقهية وردودها'],login:'otp'},
  admin:{title:'لوحة الإدارة',label:'لوحة الإدارة',color:'var(--ink)',who:'مدير النظام (حساب تجريبي)',
-   desc:'لوحة الإدارة بكل الصلاحيات: الطلبات الواردة وتوزيعها، والفريق والمستفيدون، والخدمات والمحتوى، والإحصاءات، والرسائل.',
-   feat:['إحصاءات الخدمة','توزيع الطلبات الواردة من واتساب','اعتماد حسابات المرشدين والمستشارين','تعديل الخدمات والمحتوى','مراسلة الفريق والمستفيدين'],login:'email',email:'admin@demo.sa'}
+   desc:'لوحة الإدارة بكل الصلاحيات: الطلبات الواردة وتوزيعها، والفريق والمستفيدون، والخدمات ومقدمو الخدمة، والإحصاءات، والرسائل.',
+   feat:['إحصاءات الخدمة','توزيع الطلبات الواردة من واتساب','اعتماد حسابات المرشدين والمستشارين','إدارة الخدمات ومقدمي الخدمة','مراسلة الفريق والمستفيدين'],login:'email',email:'admin@demo.sa'}
 };
 var C=CFG[ROLE];
 document.documentElement.style.setProperty('--role',C.color);
@@ -377,7 +377,6 @@ var AREQ=[
  {name:'سليمان أحمد',kind:'مريض',svc:'ختمة مع غريب القرآن (٣ أشهر)',when:'أمس',to:'فريق زاد المريض'},
  {name:'لطيفة ناصر',kind:'مرافق',svc:'أمنية وأثر: توزيع ماء',when:'أمس',to:'فريق زاد المريض'}
 ];
-var SVC=['جلسات الدعم الروحي','جلسات التدبر','كيف ترقي نفسك','زاد المريض','الفقد والمواساة','الاستشارة الفقهية','استشارة الوصايا (بالشراكة مع مركز واقف)'];
 var SENT=[];
 HELLO.admin=function(){$('hi').textContent='لوحة الإدارة';$('hi-sub').textContent='صلاحيات كاملة على الخدمة';$('hi-act').innerHTML='';};
 BADGES.admin=function(){badge('req',AREQ.filter(function(r){return !r.to;}).length);badge('team',APP.pendingCount||0);};
@@ -386,7 +385,7 @@ MODULES.admin=function(){return [
  {k:'ov',l:'نظرة عامة',r:function(){
    var act=STAFF.filter(function(s){return s.st==='مفعّل';});
    var roles=[['مرشد','var(--spirit)'],['مستشار فقهي','var(--accent)'],['مستشار طبي','var(--coral)'],['مستشار عدلي','var(--grape)']];
-   return '<p class="note">تنويه: لديك صلاحية كاملة: توزيع الطلبات، واعتماد الحسابات، وتعديل مسميات الخدمات وإضافتها، وإضافة المحتوى، ومراسلة الجميع.</p>'+
+   return '<p class="note">تنويه: لديك صلاحية كاملة: توزيع الطلبات، واعتماد الحسابات، وإدارة الخدمات ومقدمي الخدمة، ومراسلة الجميع.</p>'+
    kpis([['المستفيدون',PATS.length+12],['المرشدون',act.filter(function(s){return s.role==='مرشد';}).length,'var(--spirit)'],['المستشارون',act.filter(function(s){return s.role!=='مرشد';}).length,'var(--grape)'],['طلبات بانتظار التوزيع',AREQ.filter(function(r){return !r.to;}).length,'var(--coral)'],['جلسات هذا الأسبوع',23,'var(--accent)'],['أسئلة محالة من البوت',2,'var(--sun)'],['مشتركو زاد المريض',41,'var(--mint)']])+
    '<div class="two"><div class="card" style="display:grid;gap:10px"><h2>الفريق حسب الدور</h2>'+roles.map(function(r){var n=act.filter(function(s){return s.role===r[0];}).length;return '<div class="bar-row"><span>'+r[0]+'</span><span class="track"><i style="width:'+(n/4*100)+'%;background:'+r[1]+'"></i></span><b>'+ar(n)+'</b></div>';}).join('')+'</div>'+
    '<div class="card" style="display:grid;gap:10px"><h2>أكثر الخدمات طلباً هذا الشهر</h2>'+[['جلسات الدعم الروحي',38],['زاد المريض',27],['الاستشارة الفقهية',19],['جلسات التدبر',12],['استشارة الوصايا',6]].map(function(r){return '<div class="bar-row"><span>'+r[0]+'</span><span class="track"><i style="width:'+(r[1]/38*100)+'%"></i></span><b>'+ar(r[1])+'</b></div>';}).join('')+'</div></div>';}},
@@ -398,21 +397,15 @@ MODULES.admin=function(){return [
    '<form class="card" id="ns" novalidate style="display:grid;gap:12px;align-content:start"><h3>إضافة عضو إلى الفريق</h3><label for="ns-t">الاسم أو المسمى<input id="ns-t"><span class="err" id="nse"></span></label><label for="ns-r">الدور'+sel('ns-r',['مرشد','مستشار فقهي','مستشار طبي','مستشار عدلي'])+'</label><label for="ns-s">التخصص<input id="ns-s" placeholder="مثال: مرشد تدبر"></label><label for="ns-e">البريد<input id="ns-e" dir="ltr" type="email"></label><button class="btn btn-p" type="button" data-a="addstf" style="justify-self:start">أضف وأرسل دعوة الدخول</button></form></div>';}},
  {k:'bene',l:'المستفيدون',r:function(){var g=STAFF.filter(function(s){return s.role==='مرشد'&&s.st==='مفعّل';}).map(function(s){return s.t;});
    return '<div class="list">'+PATS.map(function(p,i){return '<div class="item"><div style="grid-column:1/-1;display:grid;gap:4px"><div class="sec-h"><h4>'+esc(p.name)+' <span class="pill">'+p.kind+'</span></h4>'+(p.closed?'<span class="pill cx" style="text-decoration:none">أُنهيت الجلسات</span>':'<span class="pill role">نشط</span>')+'</div><p>'+esc(p.hosp)+' · الجلسات: '+ar(p.sessions.length)+' · '+(p.intake.type?esc(p.intake.type):'بانتظار اعتماد نوع الجلسة')+'</p></div><div class="acts" style="align-items:center"><label for="bg'+i+'" class="small" style="display:flex;gap:6px;align-items:center">المرشد'+sel('bg'+i,g,g[i%g.length])+'</label><button class="btn btn-g btn-s" type="button" data-a="reassign" data-i="'+i+'">احفظ</button></div></div>';}).join('')+'</div><p class="info">نتائج المقاييس لا تظهر للإدارة، وتظهر لمرشد المستفيد وحده.</p>';}},
- {k:'svc',l:'الخدمات والمحتوى',r:function(){return '<div class="two"><div class="card" style="display:grid;gap:10px"><h2>مسميات الخدمات</h2>'+SVC.map(function(s,i){return '<div style="display:flex;gap:8px"><input id="sv'+i+'" value="'+esc(s)+'" aria-label="مسمى الخدمة '+ar(i+1)+'"><button class="btn btn-g btn-s" type="button" data-a="svsave" data-i="'+i+'">احفظ</button></div>';}).join('')+
-   '<div style="display:flex;gap:8px;margin-top:6px"><input id="sv-new" placeholder="خدمة أو جلسة جديدة" aria-label="خدمة جديدة"><button class="btn btn-p btn-s" type="button" data-a="svadd">أضف</button></div></div>'+
-   '<div class="card" style="display:grid;gap:10px"><h2>أنواع جلسات الدعم الروحي</h2>'+TYPES.map(function(t,i){return '<div style="display:flex;gap:8px"><input id="ty-'+i+'" value="'+esc(t.t)+'" aria-label="نوع الجلسة '+ar(i+1)+'"><button class="btn btn-g btn-s" type="button" data-a="tysave" data-i="'+i+'">احفظ</button></div>';}).join('')+
-   '<h3 style="margin-top:8px">إضافة محتوى</h3><div class="row"><label for="ct-k">النوع'+sel('ct-k',['ندوة','برنامج','مقال','مجموعة في زاد المريض'])+'</label><label for="ct-t">العنوان<input id="ct-t"></label></div><button class="btn btn-p btn-s" type="button" data-a="ctadd" style="justify-self:start">انشر</button></div></div>';}},
+ /* Services and providers are a Blade page (/staff/services), linked only for manage-services. */
+ APP.servicesUrl?{k:'svc',l:'الخدمات ومقدمو الخدمة',href:APP.servicesUrl,r:function(){return '';}}:null,
  {k:'msgs',l:'الرسائل',r:function(){return '<div class="two"><form class="card" novalidate style="display:grid;gap:12px"><h2>رسالة جديدة</h2><label for="ms-to">إلى'+sel('ms-to',['كل الفريق','كل المرشدين','كل المستشارين','كل المستفيدين','المرضى فقط','المرافقون فقط'])+'</label><label for="ms-c">القناة'+sel('ms-c',['واتساب والمنصة','المنصة فقط','واتساب فقط'])+'</label><label for="ms-s">العنوان<input id="ms-s"></label><label for="ms-b">النص<textarea id="ms-b"></textarea><span class="err" id="mse"></span></label><button class="btn btn-p" type="button" data-a="send" style="justify-self:start">أرسل</button></form>'+
    '<div class="card" style="display:grid;gap:10px;align-content:start"><h2>المرسلة</h2>'+(SENT.length?SENT.map(function(m){return '<div class="item" style="--c:var(--ok)"><div style="grid-column:1/-1"><h4>'+esc(m.s)+'</h4><p>إلى '+esc(m.to)+' · عبر '+esc(m.c)+' · الآن</p></div></div>';}).join(''):'<p class="empty">لم تُرسل رسائل بعد.</p>')+'</div></div>';}}
-];};
+].filter(Boolean);};
 ACT.assign=function(b){var i=+b.getAttribute('data-i'),r=AREQ[i];r.to=$('as'+i).value;render();toast('أُسند الطلب إلى '+r.to+'، ووصله في لوحته');};
 ACT.stf=function(b){var s=STAFF[+b.getAttribute('data-i')];s.st=b.getAttribute('data-v');render();toast(s.t+': '+s.st);};
 ACT.addstf=function(){var t=$('ns-t').value.trim();if(!setErr('nse',t?'':'اكتب الاسم أو المسمى'))return;STAFF.push({t:t,role:$('ns-r').value,spec:$('ns-s').value.trim()||'—',st:'بانتظار الموافقة',load:0});render();toast('أُضيف '+t+'، وأُرسلت له دعوة الدخول');};
 ACT.reassign=function(b){toast('حُفظ المرشد المسؤول');};
-ACT.svsave=function(b){var i=+b.getAttribute('data-i');SVC[i]=$('sv'+i).value.trim()||SVC[i];toast('حُفظ المسمى، ويظهر في الموقع');};
-ACT.svadd=function(){var v=$('sv-new').value.trim();if(!v)return;SVC.push(v);render();toast('أُضيفت: '+v);};
-ACT.tysave=function(b){var i=+b.getAttribute('data-i');TYPES[i].t=$('ty-'+i).value.trim()||TYPES[i].t;toast('حُفظ نوع الجلسة');};
-ACT.ctadd=function(){var t=$('ct-t').value.trim();if(!t){toast('اكتب العنوان');return;}$('ct-t').value='';toast('نُشر: '+t);};
 ACT.send=function(){var s=$('ms-s').value.trim(),b=$('ms-b').value.trim();if(!setErr('mse',s&&b?'':'اكتب العنوان والنص'))return;SENT.unshift({s:s,to:$('ms-to').value,c:$('ms-c').value});render();toast('أُرسلت الرسالة');};
 
 /* بيانات المستخدم الحقيقي، وزر الخروج يرسل نموذج الخروج إلى Laravel */

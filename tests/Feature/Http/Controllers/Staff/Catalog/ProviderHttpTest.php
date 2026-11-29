@@ -233,9 +233,9 @@ class ProviderHttpTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('staff.services.show', $service))->assertOk()
             ->assertSee('data-linked="'.$linked->id.'"', false)
-            ->assertSee('data-linkable="'.$free->id.'"', false)
-            ->assertDontSee('data-linkable="'.$suspended->id.'"', false)
-            ->assertDontSee('data-linkable="'.$linked->id.'"', false);
+            ->assertSee('<option value="'.$free->id.'"', false)
+            ->assertDontSee('<option value="'.$suspended->id.'"', false)
+            ->assertDontSee('<option value="'.$linked->id.'"', false);
 
         $this->actingAs($this->admin)->get(route('staff.providers.create'))->assertOk()
             ->assertSee('دون ملف')->assertDontSee('طبي')->assertDontSee('مرتبط');

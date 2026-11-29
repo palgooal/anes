@@ -36,7 +36,14 @@ class ServiceController extends Controller
             ->ordered()
             ->get();
 
-        return view('staff.services.index', ['services' => $services, 'status' => $status]);
+        $active = Service::query()->where('is_active', true)->count();
+        $total = Service::query()->count();
+
+        return view('staff.services.index', [
+            'services' => $services,
+            'status' => $status,
+            'counts' => ['' => $total, 'active' => $active, 'inactive' => $total - $active],
+        ]);
     }
 
     public function create(): View

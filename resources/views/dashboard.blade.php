@@ -14,7 +14,7 @@
 <header class="top"><div class="wrap bar">
   <div class="brand">
     <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="var(--role)"/><path d="M11 32V19a9 9 0 0 1 18 0v13z" fill="#fff"/><path d="M15 32V20a5 5 0 0 1 10 0v12z" fill="var(--role)"/><circle cx="20" cy="23" r="2.4" fill="var(--sun)"/></svg>
-    <span>خدمة الدعم والمساندة في الرعاية التلطيفية<small id="role-label"></small></span>
+    <span>خدمة الدعم والمساندة لمرضى الرعاية التلطيفية<small id="role-label"></small></span>
   </div>
   <div class="ub"><span class="who" id="who"></span><button class="btn btn-g btn-s" type="button" id="out" hidden>خروج</button></div>
 </div></header>
