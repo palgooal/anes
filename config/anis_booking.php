@@ -1,0 +1,35 @@
+<?php
+
+/*
+| Availability and booking options (docs/02-requirements/ANIS-AVAILABILITY-001.md
+| section 11, docs/03-design/ANIS-BOOKING-ENGINE-001.md section 6).
+|
+| The operational values are the owner's provisional values (P2-D04, DLV-D03),
+| pending the association's approval (SCOPE-PND-18). They are set here, not in the
+| admin panel.
+*/
+
+return [
+
+    // P2-D07: the business time zone for weekly rules and local dates. Instants are
+    // stored in UTC.
+    'business_timezone' => env('ANIS_BUSINESS_TIMEZONE', 'Asia/Riyadh'),
+
+    // P2-D04 (AVL section 11). Checked where they are used; a value out of range
+    // fails closed instead of falling back to the default (AVL-FR-24).
+    'slot_interval' => (int) env('ANIS_SLOT_INTERVAL', 30),
+    'buffer_minutes' => (int) env('ANIS_BUFFER_MINUTES', 10),
+    'lead_minutes' => (int) env('ANIS_LEAD_MINUTES', 240),
+    'horizon_days' => (int) env('ANIS_HORIZON_DAYS', 30),
+
+    // DLV-D03: provisional, not the association's final value (CNF-DEV-09).
+    'hold_minutes' => (int) env('ANIS_HOLD_MINUTES', 5),
+
+    // Bookings switch (BKE-FR-28): off, demo or live. Anything but "off" counts as
+    // enabled. It never opens the gate on its own (AVL-FR-18 and 19).
+    'mode' => env('ANIS_BOOKING_MODE', 'off'),
+
+    // Session lock wait for availability and booking writes (MySQL and MariaDB).
+    'lock_wait_seconds' => (int) env('ANIS_BOOKING_LOCK_WAIT_SECONDS', 5),
+
+];

@@ -32,6 +32,11 @@ class AuditLog extends Model
         'service' => ['name', 'description', 'duration_minutes', 'supports_remote', 'supports_in_person', 'is_active', 'sort_order', 'order'],
         'service_provider' => ['user_id', 'specialization'],
         'service_eligibility' => ['service_id', 'service_provider_id'],
+        // ANIS-AVAILABILITY-001 13 (AVL-FR-33, AVL-BR-45). A block with a provider is
+        // that provider's leave and has no reason (AVL-BR-17); a general closure's
+        // reason holds no personal data (AVL-BR-22).
+        'availability_rule' => ['service_provider_id', 'weekday', 'start_time', 'end_time', 'delivery_method', 'effective_from', 'effective_to'],
+        'availability_block' => ['service_provider_id', 'start_date', 'end_date', 'starts_at', 'ends_at', 'reason'],
     ];
 
     /**

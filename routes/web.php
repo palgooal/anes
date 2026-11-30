@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\StaffLoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Staff\Availability\AvailabilityController;
 use App\Http\Controllers\Staff\Catalog\ServiceController;
 use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
 use App\Http\Controllers\Staff\Catalog\ServiceOrderController;
@@ -105,6 +106,25 @@ Route::prefix('staff')->middleware(['auth', 'role:staff', 'can:manage-services']
 
     Route::post('/eligibilities', [ServiceEligibilityController::class, 'store'])->name('staff.eligibilities.store');
     Route::delete('/services/{service}/providers/{provider}', [ServiceEligibilityController::class, 'destroy'])->name('staff.eligibilities.destroy');
+});
+
+/*
+| Administration: provider availability, leave and general closures (ANIS-AVAILABILITY-001).
+| An active administrator only; writes re-check it under lock.
+*/
+Route::prefix('staff/availability')->middleware(['auth', 'role:staff', 'can:manage-availability'])->group(function () {
+    Route::get('/', [AvailabilityController::class, 'index'])->name('staff.availability.index');
+    Route::get('/{profile}', [AvailabilityController::class, 'show'])->whereNumber('profile')->name('staff.availability.show');
+    Route::post('/{profile}/rules', [AvailabilityController::class, 'storeRule'])->whereNumber('profile')->name('staff.availability.rules.store');
+    Route::post('/{profile}/leave', [AvailabilityController::class, 'storeLeave'])->whereNumber('profile')->name('staff.availability.leave.store');
+    Route::get('/rules/{rule}/edit', [AvailabilityController::class, 'editRule'])->name('staff.availability.rules.edit');
+    Route::put('/rules/{rule}', [AvailabilityController::class, 'updateRule'])->name('staff.availability.rules.update');
+    Route::delete('/rules/{rule}', [AvailabilityController::class, 'destroyRule'])->name('staff.availability.rules.destroy');
+    Route::get('/closures', [AvailabilityController::class, 'closures'])->name('staff.availability.closures');
+    Route::post('/closures', [AvailabilityController::class, 'storeClosure'])->name('staff.availability.closures.store');
+    Route::get('/blocks/{block}/edit', [AvailabilityController::class, 'editBlock'])->name('staff.availability.blocks.edit');
+    Route::put('/blocks/{block}', [AvailabilityController::class, 'updateBlock'])->name('staff.availability.blocks.update');
+    Route::delete('/blocks/{block}', [AvailabilityController::class, 'destroyBlock'])->name('staff.availability.blocks.destroy');
 });
 
 /*

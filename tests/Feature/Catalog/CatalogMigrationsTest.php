@@ -57,7 +57,9 @@ class CatalogMigrationsTest extends TestCase
         $this->assertTables(present: true);
         $this->assertSame(1, $this->schema()->getConnection()->table('catalog_locks')->count());
 
-        $this->assertSame(0, Artisan::call('migrate:rollback', ['--database' => self::CONNECTION, '--step' => 5, '--force' => true]));
+        // The five catalog migrations and every later one (they come after the catalog).
+        $steps = count(array_filter(glob(database_path('migrations/*.php')), fn (string $file) => basename($file) >= '2026_11_28_200000'));
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--database' => self::CONNECTION, '--step' => $steps, '--force' => true]));
         $this->assertTables(present: false);
         $this->assertTrue($this->schema()->hasTable('users'), 'Rolling back the catalog must leave earlier tables.');
 

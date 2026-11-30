@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\Availability\AvailabilityImpact;
+use App\Services\Availability\ProvisionalAvailabilityImpact;
 use App\UserRole;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -20,7 +22,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Phase 2's impact check knows no bookings (AVL-FR-17); the booking engine
+        // replaces this binding with the real check (BKE-FR-21).
+        $this->app->bind(AvailabilityImpact::class, ProvisionalAvailabilityImpact::class);
     }
 
     /**
@@ -77,6 +81,9 @@ class AppServiceProvider extends ServiceProvider
 
         /** Services and service providers (ANIS-DEV-DEC-004): an active administrator; writes re-check it under lock. */
         Gate::define('manage-services', fn (User $user): bool => $user->role === UserRole::Admin && $user->isActive());
+
+        /** Provider availability and general closures (ANIS-AVAILABILITY-001 4): an active administrator; writes re-check it under lock. */
+        Gate::define('manage-availability', fn (User $user): bool => $user->role === UserRole::Admin && $user->isActive());
 
         View::share('waNumber', config('services.whatsapp.number'));
     }

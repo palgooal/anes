@@ -16,4 +16,10 @@ enum AuditAction: string
     case ProviderUpdated = 'provider.updated';
     case EligibilityGranted = 'eligibility.granted';
     case EligibilityRevoked = 'eligibility.revoked';
+    case AvailabilityRuleCreated = 'availability_rule.created';
+    case AvailabilityRuleUpdated = 'availability_rule.updated';
+    case AvailabilityRuleDeleted = 'availability_rule.deleted';
+    case AvailabilityBlockCreated = 'availability_block.created';
+    case AvailabilityBlockUpdated = 'availability_block.updated';
+    case AvailabilityBlockDeleted = 'availability_block.deleted';
 }
