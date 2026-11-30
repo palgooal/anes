@@ -31,6 +31,11 @@ return [
 
     'demo_phones' => [],
 
+    // Approved Utility template of the confirmation notice (BKE-EXT-02). Empty: the
+    // notice is recorded as failed and nothing is sent; the booking is unaffected.
+    'confirmation_template' => env('ANIS_BOOKING_CONFIRMATION_TEMPLATE', ''),
+    'confirmation_template_language' => env('ANIS_BOOKING_CONFIRMATION_TEMPLATE_LANGUAGE', 'ar'),
+
     // Session lock wait for availability and booking writes (MySQL and MariaDB).
     'lock_wait_seconds' => (int) env('ANIS_BOOKING_LOCK_WAIT_SECONDS', 5),
 

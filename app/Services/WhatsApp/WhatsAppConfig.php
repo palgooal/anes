@@ -35,6 +35,8 @@ final class WhatsAppConfig implements \JsonSerializable
 
     public const BLOCKED_INCOMPLETE = 'incomplete_settings';
 
+    public const BLOCKED_NO_TEMPLATE = 'missing_template';
+
     public function __construct(
         public readonly string $source,
         public readonly string $driver,
@@ -47,6 +49,28 @@ final class WhatsAppConfig implements \JsonSerializable
         public readonly string $templateLanguage,
         public readonly ?string $blockedReason = null,
     ) {}
+
+    /**
+     * The same settings with another message template. Sending through Meta without
+     * a template is blocked; the log and blocked drivers are kept as they are.
+     */
+    public function withTemplate(string $name, string $language): self
+    {
+        $missing = $this->sendsToMeta() && $name === '';
+
+        return new self(
+            source: $this->source,
+            driver: $missing ? self::DRIVER_BLOCKED : $this->driver,
+            mode: $this->mode,
+            environment: $this->environment,
+            phoneNumberId: $this->phoneNumberId,
+            accessToken: $this->accessToken,
+            apiVersion: $this->apiVersion,
+            templateName: $name,
+            templateLanguage: $language,
+            blockedReason: $missing ? self::BLOCKED_NO_TEMPLATE : $this->blockedReason,
+        );
+    }
 
     public function accessToken(): ?string
     {

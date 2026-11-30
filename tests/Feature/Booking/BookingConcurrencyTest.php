@@ -145,6 +145,69 @@ class BookingConcurrencyTest extends TestCase
         $this->assertDatabaseCount('bookings', 0);
     }
 
+    private function verifiedHold(Service $service): Booking
+    {
+        return Booking::factory()->create([
+            'service_id' => $service->id, 'reserved_provider_id' => $service->providers()->sole()->id,
+            'phone' => '966551234567', 'journey_token' => hash('sha256', str_repeat('a', 40)),
+            'starts_at' => '2026-12-06 07:00:00', 'ends_at' => '2026-12-06 08:00:00', 'duration_minutes' => 60,
+            'phone_verified_at' => now(),
+        ]);
+    }
+
+    public function test_concurrent_confirmations_produce_one_booking_reference_and_notice(): void
+    {
+        $booking = $this->verifiedHold($this->service());
+        $results = $this->race(array_fill(0, 4, ['op' => 'confirm', 'booking' => $booking->id]));
+        $this->assertSame(array_fill(0, 4, 'ok'), array_column($results, 'result'));
+        $this->assertSame(array_fill(0, 4, $booking->fresh()->reference), array_column($results, 'value'));
+        $this->assertSame(1, array_sum(array_column($results, 'notices')));
+        $this->assertSame(['confirmed', 'confirmation_sent'], DB::table('booking_events')->orderBy('id')->pluck('event')->all());
+    }
+
+    public function test_confirmation_and_competing_hold_never_both_take_the_capacity(): void
+    {
+        $service = $this->service();
+        $booking = $this->verifiedHold($service);
+        $results = $this->race([
+            ['op' => 'confirm', 'booking' => $booking->id],
+            ['op' => 'hold', 'service' => $service->id, 'time' => '07:30', 'phone' => '966551234568', 'journey' => str_repeat('b', 40)],
+        ]);
+        $this->assertSame(['ok', 'refused'], array_column($results, 'result'));
+        $this->assertSame('slot', $results[1]['reason']);
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
+    public function test_confirmation_and_swap_of_the_same_hold_leave_one_consistent_booking(): void
+    {
+        $service = $this->service();
+        $booking = $this->verifiedHold($service);
+        [$confirm, $swap] = $this->race([
+            ['op' => 'confirm', 'booking' => $booking->id],
+            ['op' => 'hold', 'service' => $service->id, 'time' => '10:00'],
+        ]);
+        $this->assertEqualsCanonicalizing(['ok', 'refused'], [$confirm['result'], $swap['result']]);
+        $fresh = $booking->fresh();
+        $this->assertSame($confirm['result'] === 'ok' ? ['confirmed', '07:00'] : ['held', '10:00'], [$fresh->status, $fresh->starts_at->format('H:i')]);
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
+    public function test_confirmation_rechecks_availability_after_waiting_for_provider_lock(): void
+    {
+        $service = $this->service();
+        $booking = $this->verifiedHold($service);
+        DB::beginTransaction();
+        ServiceProvider::query()->whereKey($booking->reserved_provider_id)->lockForUpdate()->first();
+        $results = $this->race([['op' => 'confirm', 'booking' => $booking->id]], function () use ($booking) {
+            $this->waitForQuery('service_providers');
+            DB::table('availability_rules')->where('service_provider_id', $booking->reserved_provider_id)->update(['end_time' => '10:30']);
+            DB::commit();
+        });
+        $this->assertSame('refused', $results[0]['result']);
+        $this->assertSame('slot', $results[0]['reason']);
+        $this->assertSame('held', $booking->fresh()->status);
+    }
+
     private function waitForQuery(string $table): void
     {
         $deadline = microtime(true) + 10;

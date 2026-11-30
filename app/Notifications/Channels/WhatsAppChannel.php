@@ -4,6 +4,7 @@ namespace App\Notifications\Channels;
 
 use App\Models\User;
 use App\Notifications\BookingCodeNotification;
+use App\Notifications\BookingConfirmationNotification;
 use App\Notifications\WhatsAppCodeNotification;
 use App\Services\WhatsApp\MessageLogger;
 use App\Services\WhatsApp\WhatsAppConfig;
@@ -21,7 +22,7 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * Sends authentication codes through the WhatsApp Business (Meta Cloud) API.
+ * Sends authentication codes and booking confirmations through the WhatsApp Business (Meta Cloud) API.
  *
  * The "log" driver writes the message to the application log instead, so the
  * login screens work locally before the number is connected in Meta.
@@ -40,7 +41,7 @@ class WhatsAppChannel
      * @throws RequestException when Meta rejects the message.
      * @throws WhatsAppUnavailableException when sending is disabled or the settings are incomplete.
      */
-    public function send(object $notifiable, WhatsAppCodeNotification $notification): void
+    public function send(object $notifiable, WhatsAppCodeNotification|BookingConfirmationNotification $notification): void
     {
         $to = $notifiable->routeNotificationFor('whatsapp', $notification);
 
@@ -48,7 +49,10 @@ class WhatsAppChannel
             return;
         }
 
-        $config = $notification->config() ?? $this->settings->current();
+        $confirmation = $notification instanceof BookingConfirmationNotification;
+        $config = $confirmation
+            ? $this->settings->current()->withTemplate((string) config('anis_booking.confirmation_template'), (string) config('anis_booking.confirmation_template_language'))
+            : ($notification->config() ?? $this->settings->current());
 
         $log = fn (WhatsAppSendStatus $status, ?Response $response = null, ?Throwable $exception = null, ?int $durationMs = null) => $this->logger->record(
             config: $config,
@@ -56,11 +60,11 @@ class WhatsAppChannel
             recipient: (string) $to,
             status: $status,
             userId: $notifiable instanceof User ? $notifiable->getKey() : null,
-            oneTimeCodeId: $notification->oneTimeCodeId,
+            oneTimeCodeId: $confirmation ? null : $notification->oneTimeCodeId,
             response: $response,
             exception: $exception,
             durationMs: $durationMs,
-            bookingId: $notification instanceof BookingCodeNotification ? $notification->bookingId : null,
+            bookingId: $confirmation || $notification instanceof BookingCodeNotification ? $notification->bookingId : null,
             bookingOtpGeneration: $notification instanceof BookingCodeNotification ? $notification->generation : null,
         );
 
@@ -71,6 +75,11 @@ class WhatsAppChannel
         }
 
         if ($config->writesToLog()) {
+            if ($confirmation) {
+                Log::info('WhatsApp booking confirmation (log driver, not sent)');
+
+                return;
+            }
             if ($notification->purpose === WhatsAppMessagePurpose::Booking) {
                 Log::info('WhatsApp booking code (log driver, not sent)');
 
@@ -92,7 +101,7 @@ class WhatsAppChannel
         $attemptedAt = WhatsAppTokenMonitor::startedAt();
 
         try {
-            $response = $this->post($config, (string) $to, $notification->code);
+            $response = $this->post($config, (string) $to, $this->components($notification));
         } catch (Throwable $exception) {
             // Timeout, lost connection or any unexpected error: the outcome is uncertain.
             $log(WhatsAppSendStatus::fromException($exception), exception: $exception, durationMs: $this->elapsedMs($startedAt));
@@ -100,11 +109,11 @@ class WhatsAppChannel
             throw $exception;
         }
 
-        if ($notification->purpose === WhatsAppMessagePurpose::Booking && $response->successful()
+        if (($confirmation || $notification->purpose === WhatsAppMessagePurpose::Booking) && $response->successful()
             && (! is_string($response->json('messages.0.id')) || $response->json('messages.0.id') === '')) {
             $log(WhatsAppSendStatus::Uncertain, response: $response, durationMs: $this->elapsedMs($startedAt));
 
-            throw new \RuntimeException('Booking code acceptance could not be established.');
+            throw new \RuntimeException('Booking message acceptance could not be established.');
         }
 
         // A 2xx answer only means Meta accepted the request, not that the message was delivered.
@@ -143,10 +152,31 @@ class WhatsAppChannel
     }
 
     /**
-     * Authentication template with a "copy code" button: Meta requires the
-     * code both in the body and as the button parameter.
+     * Authentication template with a "copy code" button: Meta requires the code both
+     * in the body and as the button parameter. A confirmation has body text only.
+     *
+     * @return list<array<string, mixed>>
      */
-    private function post(WhatsAppConfig $config, #[SensitiveParameter] string $to, #[SensitiveParameter] string $code): Response
+    private function components(#[SensitiveParameter] WhatsAppCodeNotification|BookingConfirmationNotification $notification): array
+    {
+        $text = fn (#[SensitiveParameter] string $value) => ['type' => 'text', 'text' => $value];
+
+        if ($notification instanceof BookingConfirmationNotification) {
+            return [['type' => 'body', 'parameters' => array_map($text, [
+                $notification->reference, $notification->service, $notification->method, $notification->localStart,
+            ])]];
+        }
+
+        return [
+            ['type' => 'body', 'parameters' => [$text($notification->code)]],
+            ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [$text($notification->code)]],
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $components
+     */
+    private function post(WhatsAppConfig $config, #[SensitiveParameter] string $to, #[SensitiveParameter] array $components): Response
     {
         return Http::baseUrl("https://graph.facebook.com/{$config->apiVersion}")
             ->withToken((string) $config->accessToken())
@@ -159,10 +189,7 @@ class WhatsAppChannel
                 'template' => [
                     'name' => $config->templateName,
                     'language' => ['code' => $config->templateLanguage],
-                    'components' => [
-                        ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
-                        ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
-                    ],
+                    'components' => $components,
                 ],
             ]);
     }

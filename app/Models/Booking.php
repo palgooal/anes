@@ -16,7 +16,7 @@ class Booking extends Model
     use HasFactory;
 
     /** Explicit response projection is required; never serialize beneficiary data. */
-    protected $visible = ['id', 'status', 'starts_at', 'ends_at', 'hold_expires_at'];
+    protected $visible = ['id', 'reference', 'status', 'starts_at', 'ends_at', 'hold_expires_at'];
 
     protected function casts(): array
     {
@@ -25,6 +25,7 @@ class Booking extends Model
             'hold_expires_at' => 'immutable_datetime', 'phone_verified_at' => 'immutable_datetime',
             'otp_expires_at' => 'immutable_datetime', 'otp_sent_at' => 'immutable_datetime',
             'otp_invalidated_at' => 'immutable_datetime', 'otp_consumed_at' => 'immutable_datetime',
+            'confirmed_at' => 'immutable_datetime', 'confirmation_attempted_at' => 'immutable_datetime',
             'duration_minutes' => 'integer', 'buffer_minutes' => 'integer',
             'age' => 'integer', 'otp_attempts' => 'integer', 'is_demo' => 'boolean',
             'delivery_method' => DeliveryMethod::class,

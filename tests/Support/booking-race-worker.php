@@ -1,10 +1,12 @@
 <?php
 
+use App\Notifications\BookingConfirmationNotification;
 use App\Services\Availability\AvailabilityImpact;
 use App\Services\Booking\BookingRefused;
 use App\Services\Booking\BookingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -54,9 +56,11 @@ try {
             'hospital' => 'Test hospital', 'age' => 30, 'gender' => 'male',
         ], $journey)->id,
         'send' => $engine->sendCode($spec['booking'], $phone, $journey),
+        'confirm' => $engine->confirm($spec['booking'], $phone, $journey)->reference,
         'verify' => $engine->verifyCode($spec['booking'], $phone, $journey, 'invalid'),
     };
-    echo json_encode(['result' => 'ok', 'value' => $result]);
+    echo json_encode(['result' => 'ok', 'value' => $result,
+        'notices' => count(Notification::sentNotifications()[AnonymousNotifiable::class][''][BookingConfirmationNotification::class] ?? [])]);
 } catch (BookingRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
 } catch (Throwable $e) {

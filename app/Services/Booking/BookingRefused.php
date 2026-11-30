@@ -11,6 +11,7 @@ class BookingRefused extends RuntimeException
         parent::__construct(match ($reason) {
             'closed' => 'الحجز غير متاح حاليًا.',
             'slot' => 'الموعد غير متاح. اختر موعدًا آخر.',
+            'unverified' => 'تحقق من رقم جوالك أولًا.',
             'throttle' => 'محاولات كثيرة. انتظر ثم حاول مجددًا.',
             'send' => 'تعذّر إرسال رمز التحقق. حاول مجددًا لاحقًا.',
             'settings' => 'إعدادات الحجز غير صالحة.',

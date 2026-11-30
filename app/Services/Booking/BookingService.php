@@ -8,12 +8,14 @@ use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
 use App\Notifications\BookingCodeNotification;
+use App\Notifications\BookingConfirmationNotification;
 use App\PhoneNumber;
 use App\Services\Availability\AvailabilityImpact;
 use App\Services\Availability\AvailabilityService;
 use App\Services\Availability\BusinessTime;
 use App\Services\Catalog\OperationalFailure;
 use App\Services\Concurrency\LockWait;
+use App\WhatsAppSendStatus;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;
@@ -29,7 +31,7 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * E2 application operations. No public routes or confirmation in this batch.
+ * Booking application operations (E2 and E3). No public routes yet.
  * The provisional impact binding keeps writes closed, even if mode is changed.
  */
 class BookingService
@@ -86,6 +88,11 @@ class BookingService
             $this->lockCatalog();
             $this->lockPhone($data['phone']);
             $this->assertOpen($data['phone']);
+            // A successful confirmation ends its journey (BKE-FR-08), so a repeated
+            // request can never open a second booking with the same token.
+            if (Booking::query()->where('journey_token', hash('sha256', $journey))->whereNotNull('confirmed_at')->exists()) {
+                return new BookingRefused('journey');
+            }
 
             // Discovery only. Eligibility and occupancy are read again under locks;
             // InnoDB repeatable-read snapshots must not decide a reservation.
@@ -280,6 +287,136 @@ class BookingService
 
             return true;
         });
+    }
+
+    /**
+     * Turn this journey's verified hold into a confirmed booking and consume its code,
+     * atomically. Repeats return the same booking and send nothing. The notice goes
+     * out after commit and its outcome never changes the booking.
+     */
+    public function confirm(int $bookingId, #[SensitiveParameter] string $phone, #[SensitiveParameter] string $journey): Booking
+    {
+        $this->assertOutsideTransaction();
+        $phone = $this->phone($phone);
+        $this->assertOpen($phone);
+        $this->assertJourney($journey);
+
+        [$booking, $service] = $this->transaction(function () use ($bookingId, $phone, $journey) {
+            // Same total lock order as hold(): catalog, phone, users, services,
+            // providers, closures, availability rows, bookings.
+            $this->lockCatalog();
+            $this->lockPhone($phone);
+            $this->assertOpen($phone);
+
+            // Discovery only: a hold changes under the phone lock, already taken.
+            $found = Booking::query()->whereKey($bookingId)->where('phone', $phone)->first();
+            if (! $found || ! hash_equals($found->journey_token, hash('sha256', $journey))) {
+                return new BookingRefused('journey');
+            }
+            $userId = ServiceProvider::query()->whereKey($found->reserved_provider_id)->value('user_id');
+            User::query()->whereKey($userId)->sharedLock()->first();
+            $service = Service::query()->whereKey($found->service_id)->sharedLock()->firstOrFail();
+            $provider = ServiceProvider::query()->whereKey($found->reserved_provider_id)->lockForUpdate()->firstOrFail();
+            if (! DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first()) {
+                throw new LogicException('Missing closures lock.');
+            }
+            $bookable = $this->stillBookable($found, $service, $provider);
+
+            $booking = Booking::query()->whereKey($bookingId)->lockForUpdate()->firstOrFail();
+            if ($booking->status === 'confirmed') {
+                return [$booking, null];
+            }
+            if ($this->expire($booking) || $booking->status !== 'held') {
+                return new BookingRefused('journey');
+            }
+            if ($booking->phone_verified_at === null || $booking->otp_invalidated_at !== null || $booking->otp_consumed_at !== null) {
+                return new BookingRefused('unverified');
+            }
+            $slot = ['starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at, 'provider_ids' => [$provider->id]];
+            $busy = $this->occupancy([$provider->id], $booking->starts_at, $booking->ends_at, $booking->id, true);
+            if (! $bookable || $this->freeProviders($slot, $busy, $booking->buffer_minutes) === []) {
+                return new BookingRefused('slot');
+            }
+
+            $now = CarbonImmutable::now('UTC');
+            $booking->forceFill([
+                'status' => 'confirmed', 'reference' => $this->newReference(), 'confirmed_at' => $now,
+                'otp_consumed_at' => $now, 'confirmation_status' => 'pending',
+            ])->saveOrFail();
+            $this->event($booking, 'confirmed');
+
+            return [$booking, $service];
+        });
+
+        // Only the request that confirmed the hold sends (BKE-AC-10).
+        if ($service !== null) {
+            $this->notifyConfirmed($booking, $service);
+        }
+
+        return $booking;
+    }
+
+    /**
+     * Current reads of what the hold was granted on. Lead time and horizon are rules
+     * for choosing a slot, so they are not applied again to a slot already held.
+     */
+    private function stillBookable(Booking $booking, Service $service, ServiceProvider $provider): bool
+    {
+        $provider->load(['user' => fn ($q) => $q->sharedLock()]);
+        if (! $service->is_active || ! $service->{'supports_'.$booking->delivery_method->value} || ! $booking->delivery_method->isEnabled()
+            || ! $provider->isAssignable() || $booking->starts_at <= CarbonImmutable::now('UTC')
+            || ! DB::table('service_eligibilities')->where('service_id', $service->id)
+                ->where('service_provider_id', $provider->id)->sharedLock()->first()) {
+            return false;
+        }
+        $date = $this->time->localDate($booking->starts_at);
+        foreach ($this->availability->effectiveWindows($provider->id, $date, $date, $booking->delivery_method, true) as [$start, $end]) {
+            if ($booking->starts_at >= $start && $booking->ends_at <= $end) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Unambiguous and random: it reveals neither an order nor a count. */
+    private function newReference(): string
+    {
+        do {
+            $reference = 'ANS-';
+            for ($i = 0; $i < 8; $i++) {
+                $reference .= '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[random_int(0, 30)];
+            }
+        } while (Booking::query()->where('reference', $reference)->exists());
+
+        return $reference;
+    }
+
+    /** One automatic attempt (BKE-DEF-04), outside any lock. Never throws (DLV-C06). */
+    private function notifyConfirmed(Booking $booking, Service $service): void
+    {
+        $status = 'sent';
+        try {
+            Notification::route('whatsapp', $booking->phone)->notify(new BookingConfirmationNotification(
+                $booking->id, $booking->reference, $service->name, $booking->delivery_method->label(),
+                $booking->starts_at->setTimezone($this->time->zone())->format('Y-m-d H:i'),
+            ));
+        } catch (Throwable $failure) {
+            // No exception text: it can contain the phone. An uncertain message may
+            // still arrive, so a manual resend must be able to tell the two apart.
+            $status = WhatsAppSendStatus::fromException($failure) === WhatsAppSendStatus::Uncertain ? 'uncertain' : 'failed';
+        }
+
+        try {
+            $this->transaction(function () use ($booking, $status) {
+                Booking::query()->whereKey($booking->id)->where('confirmation_status', 'pending')
+                    ->update(['confirmation_status' => $status, 'confirmation_attempted_at' => CarbonImmutable::now('UTC')]);
+                $this->event($booking, 'confirmation_'.$status);
+            });
+            $booking->refresh();
+        } catch (Throwable $failure) {
+            Log::error('Booking confirmation outcome was not recorded.', ['booking_id' => $booking->id, 'exception' => $failure::class]);
+        }
     }
 
     private function ownedHold(int $id, string $phone, string $journey): Booking|BookingRefused
