@@ -3,12 +3,10 @@
 namespace App\Services\Catalog;
 
 use App\Models\User;
+use App\Services\Concurrency\LockWait;
 use Closure;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
  * Locks shared by the catalog operations, always taken in the approved order
@@ -73,14 +71,9 @@ class CatalogGuard
      * Run a catalog operation with a short InnoDB lock wait for this session
      * (T02-01a: services_catalog.lock_wait_seconds, 5 s by default), so a blocked
      * operation gives up well before a web request would, then put the session's
-     * previous value back, whether the operation succeeded or failed. The server's
-     * global setting is never changed. MySQL and MariaDB only; elsewhere the
-     * operation runs as it is.
-     *
-     * The operation's own exception always wins: if putting the value back fails
-     * too, that failure is logged and the original exception is rethrown. The wait
-     * applies to each statement, and the transaction may be retried, so this is not
-     * a bound on the whole operation.
+     * previous value back, whether the operation succeeded or failed. The mechanism
+     * itself is shared (App\Services\Concurrency\LockWait); the catalog keeps its
+     * own setting and its "Catalog:" log prefix.
      *
      * @template T
      *
@@ -89,57 +82,10 @@ class CatalogGuard
      */
     public function withLockWait(Closure $operation): mixed
     {
-        $connection = DB::connection();
-
-        if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
-            return $operation();
-        }
-
-        $seconds = max(1, (int) config('services_catalog.lock_wait_seconds', 5));
-        $previous = (int) $connection->selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS seconds')->seconds;
-        $connection->statement('SET SESSION innodb_lock_wait_timeout = '.$seconds);
-
-        try {
-            $result = $operation();
-        } catch (Throwable $failure) {
-            $this->restoreLockWait($previous);
-
-            throw $failure;
-        }
-
-        $this->restoreLockWait($previous);
-
-        return $result;
-    }
-
-    /**
-     * Put the session's lock wait back. Never throws, so the operation's own result
-     * or exception stands. If it cannot be put back, the connection is closed when no
-     * transaction is open: the next query reconnects with the server's default lock
-     * wait (and the configured session settings), so no later work in this process
-     * runs with the catalog's value. Inside an open transaction the connection is
-     * kept (closing it would roll that transaction back); this is logged.
-     */
-    private function restoreLockWait(int $seconds): void
-    {
-        $connection = DB::connection();
-
-        try {
-            $connection->statement('SET SESSION innodb_lock_wait_timeout = '.$seconds);
-
-            return;
-        } catch (Throwable $failure) {
-            $closed = $connection->transactionLevel() === 0;
-
-            if ($closed) {
-                $connection->disconnect();
-            }
-
-            Log::warning('Catalog: the session lock wait could not be restored.', [
-                'exception' => $failure::class,
-                'driver_code' => $failure instanceof QueryException ? ($failure->errorInfo[1] ?? null) : null,
-                'connection_closed' => $closed,
-            ]);
-        }
+        return app(LockWait::class)->run(
+            $operation,
+            (int) config('services_catalog.lock_wait_seconds', 5),
+            'Catalog',
+        );
     }
 }
