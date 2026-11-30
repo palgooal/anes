@@ -28,12 +28,16 @@ class MessageLogger
         ?Response $response = null,
         ?Throwable $exception = null,
         ?int $durationMs = null,
+        ?int $bookingId = null,
+        ?string $bookingOtpGeneration = null,
     ): void {
         try {
             WhatsAppMessageLog::create([
                 'environment' => $config->environment,
                 'purpose' => $purpose,
                 'one_time_code_id' => $oneTimeCodeId,
+                'booking_id' => $bookingId,
+                'booking_otp_generation' => $bookingOtpGeneration,
                 'user_id' => $userId,
                 'recipient_hash' => WhatsAppMessageLog::recipientHash($recipient),
                 'recipient_last4' => substr($recipient, -4),
@@ -48,6 +52,12 @@ class MessageLogger
                 'attempted_at' => now(),
             ]);
         } catch (Throwable $logFailure) {
+            if ($purpose === WhatsAppMessagePurpose::Booking) {
+                // Without the generation link, a failed-delivery webhook cannot
+                // invalidate this booking code. Fail closed without leaking SQL.
+                throw new \RuntimeException('Booking message metadata could not be recorded.');
+            }
+
             report($logFailure);
         }
     }

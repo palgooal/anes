@@ -45,3 +45,7 @@ php artisan boost:install
 
 Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
 </laravel-boost-guidelines>
+
+## Shared project instructions
+
+Read [CLAUDE.md](CLAUDE.md) as the shared project instructions for all coding agents, including Codex. Follow its applicable guidelines alongside the Laravel Boost instructions above; do not treat it as exclusive to Claude Code.

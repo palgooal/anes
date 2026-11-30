@@ -171,6 +171,19 @@ class WhatsAppWebhook
      */
     private function invalidateCode(string $wamid): void
     {
+        $message = DB::table('whatsapp_message_logs')->where('wamid', $wamid)->first(['booking_id', 'booking_otp_generation']);
+        if ($message?->booking_id !== null && $message->booking_otp_generation !== null) {
+            $now = now();
+            $invalidated = DB::table('bookings')->where('id', $message->booking_id)
+                ->where('otp_generation', $message->booking_otp_generation)
+                ->where('status', 'held')->where('hold_expires_at', '>', $now)
+                ->whereNull('otp_consumed_at')->whereNull('otp_invalidated_at')->where('otp_expires_at', '>', $now)
+                ->update(['otp_invalidated_at' => $now, 'phone_verified_at' => null, 'updated_at' => $now]);
+            if ($invalidated === 1) {
+                DB::table('booking_events')->insert(['booking_id' => $message->booking_id, 'event' => 'otp_delivery_failed', 'created_at' => $now]);
+            }
+        }
+
         $code = DB::table('whatsapp_message_logs')->where('wamid', $wamid)->value('one_time_code_id');
 
         if ($code === null) {

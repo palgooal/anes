@@ -29,6 +29,8 @@ return [
     // enabled. It never opens the gate on its own (AVL-FR-18 and 19).
     'mode' => env('ANIS_BOOKING_MODE', 'off'),
 
+    'demo_phones' => [],
+
     // Session lock wait for availability and booking writes (MySQL and MariaDB).
     'lock_wait_seconds' => (int) env('ANIS_BOOKING_LOCK_WAIT_SECONDS', 5),
 

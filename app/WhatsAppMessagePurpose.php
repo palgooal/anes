@@ -9,6 +9,7 @@ enum WhatsAppMessagePurpose: string
 {
     case Login = 'login';
     case TwoFactor = 'two_factor';
+    case Booking = 'booking';
 
     /** A test message sent by an administrator, never a real login code. */
     case AdminTest = 'admin_test';

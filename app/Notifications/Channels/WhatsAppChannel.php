@@ -3,6 +3,7 @@
 namespace App\Notifications\Channels;
 
 use App\Models\User;
+use App\Notifications\BookingCodeNotification;
 use App\Notifications\WhatsAppCodeNotification;
 use App\Services\WhatsApp\MessageLogger;
 use App\Services\WhatsApp\WhatsAppConfig;
@@ -59,6 +60,8 @@ class WhatsAppChannel
             response: $response,
             exception: $exception,
             durationMs: $durationMs,
+            bookingId: $notification instanceof BookingCodeNotification ? $notification->bookingId : null,
+            bookingOtpGeneration: $notification instanceof BookingCodeNotification ? $notification->generation : null,
         );
 
         if ($config->isBlocked()) {
@@ -68,6 +71,11 @@ class WhatsAppChannel
         }
 
         if ($config->writesToLog()) {
+            if ($notification->purpose === WhatsAppMessagePurpose::Booking) {
+                Log::info('WhatsApp booking code (log driver, not sent)');
+
+                return;
+            }
             // The plain code is only written to the log locally and in tests (REQ-WA-34),
             // and an administrator's test code never is (AC-WA-22).
             $showCode = app()->environment('local', 'testing') && $notification->purpose !== WhatsAppMessagePurpose::AdminTest;
@@ -90,6 +98,13 @@ class WhatsAppChannel
             $log(WhatsAppSendStatus::fromException($exception), exception: $exception, durationMs: $this->elapsedMs($startedAt));
 
             throw $exception;
+        }
+
+        if ($notification->purpose === WhatsAppMessagePurpose::Booking && $response->successful()
+            && (! is_string($response->json('messages.0.id')) || $response->json('messages.0.id') === '')) {
+            $log(WhatsAppSendStatus::Uncertain, response: $response, durationMs: $this->elapsedMs($startedAt));
+
+            throw new \RuntimeException('Booking code acceptance could not be established.');
         }
 
         // A 2xx answer only means Meta accepted the request, not that the message was delivered.

@@ -240,13 +240,14 @@ class AvailabilityService
      *
      * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
      */
-    public function effectiveWindows(int $providerId, string $fromDate, string $toDate, DeliveryMethod $method): array
+    public function effectiveWindows(int $providerId, string $fromDate, string $toDate, DeliveryMethod $method, bool $currentRead = false): array
     {
         $rules = AvailabilityRule::query()
             ->where('service_provider_id', $providerId)
             ->where('delivery_method', $method->value)
             ->where('effective_from', '<=', $toDate)
             ->where(fn ($q) => $q->whereNull('effective_to')->orWhere('effective_to', '>=', $fromDate))
+            ->when($currentRead, fn ($q) => $q->sharedLock())
             ->get();
 
         $windows = [];
@@ -270,6 +271,7 @@ class AvailabilityService
         $blocks = AvailabilityBlock::query()
             ->where(fn ($q) => $q->whereNull('service_provider_id')->orWhere('service_provider_id', $providerId))
             ->overlapping($this->time->startOfLocalDay($fromDate), $this->time->endOfLocalDay($toDate))
+            ->when($currentRead, fn ($q) => $q->sharedLock())
             ->get()
             ->map(fn (AvailabilityBlock $block) => [$block->periodStart(), $block->periodEnd()])
             ->all();
@@ -278,6 +280,82 @@ class AvailabilityService
     }
 
     // --- Input -------------------------------------------------------------------------------
+
+    /**
+     * Internal theoretical slots (AVL-BR-31..43). Provider IDs never leave the
+     * application service; BookingService removes occupancy and projects public fields.
+     *
+     * @param  ?list<int>  $providerIds  Profiles already locked by a booking write.
+     * @return list<array{starts_at: CarbonImmutable, ends_at: CarbonImmutable, provider_ids: list<int>, capacity: int, local_start: string}>
+     */
+    public function candidateSlots(int $serviceId, string $fromDate, string $toDate, DeliveryMethod $method = DeliveryMethod::Remote, bool $currentRead = false, ?array $providerIds = null): array
+    {
+        $this->validateSlotSettings();
+        $fromDate = $this->date($fromDate, 'from', 'تاريخ غير صالح.');
+        $toDate = $this->date($toDate, 'to', 'تاريخ غير صالح.');
+        if ($fromDate > $toDate) {
+            throw AvailabilityRefused::because('range', 'مدى التواريخ معكوس.');
+        }
+
+        $service = Service::query()->when($currentRead, fn ($q) => $q->sharedLock())->find($serviceId);
+        if (! $service || ! $service->is_active || ! $service->{'supports_'.$method->value}
+            || ($method === DeliveryMethod::InPerson && ! config('services_catalog.in_person_enabled'))) {
+            return [];
+        }
+
+        $now = CarbonImmutable::now('UTC');
+        $today = $now->setTimezone($this->time->zone())->format('Y-m-d');
+        $horizon = $this->time->startOfLocalDay($today)->setTimezone($this->time->zone())
+            ->addDays(config('anis_booking.horizon_days'))->format('Y-m-d');
+        $fromDate = max($fromDate, $today);
+        $toDate = min($toDate, $horizon);
+        if ($fromDate > $toDate) {
+            return [];
+        }
+        $earliest = $now->addMinutes(config('anis_booking.lead_minutes'));
+        $interval = config('anis_booking.slot_interval');
+        $slots = [];
+
+        foreach ($service->providers()->with(['user' => fn ($q) => $q->when($currentRead, fn ($q) => $q->sharedLock())])
+            ->when($providerIds !== null, fn ($q) => $q->whereIn('service_providers.id', $providerIds))
+            ->when($currentRead, fn ($q) => $q->sharedLock())->orderBy('service_providers.id')->get() as $provider) {
+            if (! $provider->isAssignable()) {
+                continue;
+            }
+            foreach ($this->effectiveWindows($provider->id, $fromDate, $toDate, $method, $currentRead) as [$start, $end]) {
+                $local = $start->setTimezone($this->time->zone());
+                $remainder = $local->minute % $interval;
+                $first = $remainder === 0 ? $start : $start->addMinutes($interval - $remainder);
+                for ($at = $first; $at->addMinutes($service->duration_minutes) <= $end; $at = $at->addMinutes($interval)) {
+                    if ($at < $earliest) {
+                        continue;
+                    }
+                    $key = $at->toDateTimeString();
+                    $slots[$key] ??= ['starts_at' => $at, 'ends_at' => $at->addMinutes($service->duration_minutes), 'provider_ids' => []];
+                    $slots[$key]['provider_ids'][] = $provider->id;
+                }
+            }
+        }
+        ksort($slots);
+
+        return array_values(array_map(fn ($slot) => $slot + [
+            'capacity' => count($slot['provider_ids']),
+            'local_start' => $slot['starts_at']->setTimezone($this->time->zone())->format('Y-m-d H:i'),
+        ], $slots));
+    }
+
+    public function validateSlotSettings(): void
+    {
+        $interval = config('anis_booking.slot_interval');
+        $buffer = config('anis_booking.buffer_minutes');
+        $lead = config('anis_booking.lead_minutes');
+        $horizon = config('anis_booking.horizon_days');
+        if (! in_array($interval, [15, 30, 60], true) || ! is_int($buffer) || $buffer < 0 || $buffer > 60 || $buffer % 5 !== 0
+            || ! is_int($lead) || $lead < 0 || $lead > 1435 || ! is_int($horizon) || $horizon < 1 || $horizon > 90) {
+            throw AvailabilityRefused::because('settings', 'إعدادات المواعيد غير صالحة.');
+        }
+        $this->time->zone();
+    }
 
     /**
      * A weekly rule (AVL-FR-05, AVL-BR-08, 09, 12, 13, 15).

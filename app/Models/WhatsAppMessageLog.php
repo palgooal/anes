@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Table('whatsapp_message_logs')]
 #[Fillable([
     'environment', 'purpose', 'one_time_code_id', 'user_id',
+    'booking_id', 'booking_otp_generation',
     'recipient_hash', 'recipient_last4', 'template_name', 'template_language',
     'send_status', 'wamid', 'error_code', 'error_title', 'http_status', 'duration_ms', 'attempted_at',
     'delivery_status', 'delivery_error_code', 'sent_at', 'delivered_at', 'read_at', 'failed_at',
