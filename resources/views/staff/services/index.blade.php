@@ -16,7 +16,7 @@
     <p class="note" role="alert">{{ $message }}</p>
   @enderror
 
-  <p class="info">الخدمة المفعّلة تظهر للمستفيدين حين تُربط القنوات بها، ولا تعني أن الحجز عليها متاح الآن.</p>
+  <p class="info">الخدمة المفعّلة تظهر للمستفيدين في الموقع، ولا تعني أن الحجز عليها متاح الآن.</p>
 
   <section class="grid gap-3" aria-labelledby="services-title">
     <h2 id="services-title" class="sr-only">قائمة الخدمات</h2>

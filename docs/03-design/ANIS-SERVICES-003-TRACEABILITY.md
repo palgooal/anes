@@ -1,10 +1,10 @@
-# ANIS-SERVICES-003 — مصفوفة تتبع التنفيذ (B1 إلى B6)
+# ANIS-SERVICES-003 — مصفوفة تتبع التنفيذ (B1 إلى B6، وE0 إلى E6)
 
 | البند | القيمة |
 |---|---|
 | المسار | `docs/03-design/ANIS-SERVICES-003-TRACEABILITY.md` |
-| الإصدار | 0.6.0 |
-| التاريخ | 2026-11-29 |
+| الإصدار | 0.7.0 |
+| التاريخ | 2026-12-01 |
 | الحالة | Draft — Pending Owner Review |
 | المتطلبات | ANIS-SERVICES-001 الإصدار 1.0.0 (172 بندًا: 36 FR، و61 BR، و40 AC، و16 ERR، و7 FUT، و6 ASM، و6 Q) |
 | التصميم | ANIS-SERVICES-002 الإصدار 1.0.0 |
@@ -442,7 +442,116 @@
 
 ---
 
-## 12. سجل التغييرات
+## 12. تتبع المرحلتين 2 و3 (E0 إلى E6)
+
+> يغطي ANIS-AVAILABILITY-001 (AVL) وANIS-BOOKING-ENGINE-001 (BKE). الرموز: ✅ باختبار آلي، ✅م بالمراجعة أو المتصفح، 🔁 عُدّل شكله بقرار، ◐ جزئي، ⛔ غير منفّذ، ⏳ مؤجل. لا يعتمد هذا القسم أي متطلب، ولا تعني ✅ اعتماد الجمعية. القيم المرجعية للاختبارات في 12.5.
+
+**رموز الاختبارات:** AV `Availability/AvailabilityServiceTest`، AX `Availability/AvailabilityConcurrencyTest`، SL `Booking/AvailableSlotsTest`، BS `Booking/BookingServiceTest`، BC `Booking/BookingConfirmationTest`، BX `Booking/BookingConcurrencyTest` و`LiveTest` (MariaDB، بالوضعين)، BA `Booking/BookingAdminTest`، DC `Booking/DemoCodeFileTest`، HB `Http/Controllers/BookingControllerTest`، HA `Http/Controllers/Staff/BookingAdminHttpTest`، HV `Http/Controllers/Staff/AvailabilityHttpTest`، LW `Concurrency/LockWaitTest`، DM `Seeders/DemoDataSeederTest`.
+
+### 12.1 متطلبات الحجز (BKE-FR وBR)
+
+| المعرّف | الحالة | الدليل |
+|---|---|---|
+| BKE-FR-01 | ✅ | HB `home_shows_only_active_services` |
+| BKE-FR-02، 03 | ✅، وشكل العرض ✅م | SL، HB `full_journey` |
+| BKE-FR-04 | ✅ | BS `failed_capacity_never_sends_a_code` |
+| BKE-FR-05 | ✅ | BS `hold_reserves_capacity_and_repeat_does_not_extend_expiry` |
+| BKE-FR-06 | ✅ | BS `other_journey_is_refused`، BX `one_phone_cannot_hold_two_slots` |
+| BKE-FR-07 | ✅ | BS `failed_swap_keeps_old_hold` |
+| BKE-FR-08، 09 | ✅ | BC، BX `concurrent_confirmations` |
+| BKE-FR-10 | ✅ | BS `expiry_releases_capacity_without_job` |
+| BKE-FR-11 | ✅، وعبارة الإسناد ✅م | HB `full_journey` |
+| BKE-FR-12 | ✅ | HA `the_list_never_mixes`، `filters_and_search` |
+| BKE-FR-13 | ✅ | BA `every_assignment_condition`، BX |
+| BKE-FR-14 | ✅ | BA `rescheduling_*` |
+| BKE-FR-15، 16 | ✅ | BA `cancelling_needs_a_reason`، `inside_24_hours` |
+| BKE-FR-17 | ✅ | BA `the_outcome_is_recorded_by_hand` |
+| BKE-FR-18 | ⛔ | إرسال يدوي (BKG-D07) |
+| BKE-FR-19 | ✅ | BA `attention_lists_exactly`، `withdrawing_the_delivery_method` |
+| BKE-FR-20 | ✅ | BA `resending_the_confirmation` |
+| BKE-FR-21، 22 | ✅ | BA `every_kind_of_change`، `a_booking_already_outside`، BX |
+| BKE-FR-23، 24 | ✅ | HB `starts_are_limited`، `client_cannot_set_operational_fields` |
+| BKE-FR-25 | ✅ | BA `no_beneficiary_field_reaches`، BS، HA |
+| BKE-FR-26 | ✅ | HA `every_booking_route_needs`، BA `every_operation_rechecks` |
+| BKE-FR-27 | ⛔ | يتبع BKE-FR-18 |
+| BKE-FR-28 | ✅ | BS، BX، BA `demo_and_real_bookings`، `the_administration_messages_only` |
+| BKE-BR-01، 02 | ✅ | HB، BA `the_gate_opens_only_when` |
+| BKE-BR-03، 05، 05a | ✅ | BS، BC |
+| BKE-BR-04 | ✅ | BC `full_journey_confirms…without_account` |
+| BKE-BR-06 | ✅ | BS `invalid_data`، HB `invalid_fields` |
+| BKE-BR-07 | ✅ | BA |
+
+### 12.2 معايير قبول الحجز (BKE-AC)
+
+| المعيار | الحالة | الدليل |
+|---|---|---|
+| 01، 24 | ✅ | HB |
+| 02، 22 | ✅ 10.11 | BX `two_phones_cannot_reserve`، `an_availability_change_and_a_hold` |
+| 03، 04 | ✅ | BS `partial_overlap_buffer_and_cross_service_occupancy` |
+| 05، 06، 07، 08، 09 | ✅ | BS |
+| 10، 11، 12، 13، 29، 30 | ✅ | BC، BS، BX |
+| 14، 16، 17، 18، 19، 23 | ✅ | BA |
+| 15 | ✅ 10.11 | BX `two_overlapping_assignments` |
+| 20، 21 | ✅ | BA |
+| 25 | ✅ | HB، BA |
+| 26 | ✅ | LW والحزمة |
+| 27 | ◐ | 10.11 ناجحة. **11.4 لم تُنفّذ** |
+| 28 | ◐ | بروفة المطوّر بالخيار ب (E6). بيئة العرض المعتمدة تنتظر صاحب المشروع |
+| 31 | ✅ | BS `off_and_unlisted_demo_numbers`، HB |
+
+### 12.3 معايير التوافر (AVL-AC)
+
+| المعيار | الحالة | الدليل |
+|---|---|---|
+| 01، 02، 11، 52 | ✅ | BA `a_provider_manages_only_their_own`، HA |
+| 03 إلى 10، 12، 15، 37، 38، 44، 45، 51، 58، 62، 63، 65 | ✅ | AV، HV |
+| 13، 14، 18، 61، 66 | ✅ | AV |
+| 17، 20 إلى 23، 27، 39، 57، 60 | ✅ | SL |
+| 26 | ✅ | BA `withdrawing_the_delivery_method` |
+| 16، 19، 24، 59 | ✅م | مراجعة `candidateSlots`، دون اختبار مستقل بالقيم نفسها |
+| 25 | ✅ | SL `closures_and_eligibility_changes_are_visible_immediately`، BA |
+| 28 | ✅ 10.11 | الخادم المعزول بتوقيت +02:00 |
+| 29، 54 | 🔁 | لا شاشة معاينة (SIM-D03). `availableSlots` لا تُظهر مقدم الخدمة |
+| 30 | 🔁 ✅ | يُستدعى الفحص قبل الكتابة وبعدها (BKG-D05). AV `the_impact_check_runs_before_and_after` |
+| 31 إلى 35، 47 إلى 50 | ✅ | BA `the_gate_opens_only_when`، `by_default_the_gate_is_closed`، HA `the_readiness_page`. العرض في صفحة لا أمر (SIM-D03) |
+| 36 | 🔁 | خاص بالمرحلة 2 قبل المحرك |
+| 40، 41، 42، 64 | ✅ 10.11 | AX، BX |
+| 43 | ◐ | 10.11 فقط. **11.4 لم تُنفّذ** |
+| 46 | ✅ | الحزمة |
+| 53 | ✅ | HV `ended_rules_are_hidden` |
+| 55، 56 | 🔁 ✅ | النافذة الإضافية قاعدة ليوم واحد (SIM-D02). AV، HV، BA |
+
+### 12.4 التزامات المرحلة 1 المحالة والمتطلبات الأصلية
+
+| المعرّف | الحالة | الملاحظة |
+|---|---|---|
+| SVC-FR-93 | ◐ | أُزيلت القوائم من مسار الحجز في الموقع (E4). **باقية** في لوحات `dashboard.js` |
+| SVC-FUT-01 إلى 03، 05 | ✅ | `ActiveServices`، ونسخة المدة والراحة، وشروط الإسناد |
+| SVC-FUT-04، 06 | ✅ | «تحتاج معالجة» دون إلغاء |
+| SVC-FUT-07 | ⏳ | BKE-DEF-09 |
+| SCOPE-2.21 | ◐ | BKG-D06 |
+| DEC-BOOKING-017، 021، 022 | ⏳ | BKE-DEF-04 و13 و03. المتطلبات مفتوحة |
+| REQ-AUTH-39 | ⛔ | قبل الإطلاق |
+| ANIS-SEC-01 (RSK-SEC-01-01) | — | `c1f8d45` سلف لـ`34a8547` المنشور بحسب القسم 11.1. التحقق على الخادم لصاحب المشروع |
+
+### 12.5 نتائج E6
+
+| البيئة | الإجمالي | ناجح | متجاوز | فاشل | التحققات |
+|---|---|---|---|---|---|
+| Windows، SQLite في الذاكرة | 1617 | 1505 | 112 | 0 | 10468 |
+| MariaDB 10.11.18 معزولة (Windows، +02:00) | 1617 | 1610 | 7 | 0 | 11358 |
+| Pint و`git diff --check` | — | ناجح | — | — | — |
+
+- **التزامن:** 44/44 بالوضعين على MariaDB 10.11.18 معزولة بتوقيت +02:00 (ضمن الحزمة).
+- **اختبارات الطفرة (E5):** 38/38.
+- **بروفة العرض الكاملة (E6):** 79/79 فحصًا على الكمبيوتر والجوال، بخادم ومُجدوِل فعليين وقاعدة `anis-demo.sqlite` في نسخة معزولة، وبأوامر القسم 15.1 من المحرك.
+- **بروفة الترقية (E6):** من مخطط `34a8547` على MariaDB 10.11.18: الترحيلات الأربعة، والتراجع، والإعادة. بيانات الجداول السابقة مطابقة في كل مرة.
+- **البناء:** إعادة البناء تُنتج الملفات نفسها المسجلة في Git.
+- **المتجاوزات السبعة على MariaDB:** خاصة بـSQLite أو بصلاحية الروابط الرمزية على Windows. تفاصيلها في أسباب التخطي داخل الاختبارات.
+
+---
+
+## 13. سجل التغييرات
 
 | الإصدار | التاريخ | الحالة | التغيير |
 |---|---|---|---|
@@ -452,3 +561,4 @@
 | 0.4.0 | 2026-11-30 | Draft — Pending Owner Review | النتائج النهائية على Linux وWindows، وإصلاح توافق المسارات، وتسجيل الإغلاق التقني لـ B6 |
 | 0.5.0 | 2026-11-30 | Draft — Pending Owner Review | T02-01a: نتيجة فحص الإنتاج والمعالجات المعتمدة |
 | 0.6.0 | 2026-11-30 | Draft — Pending Owner Review | القسم 11.1: إغلاق نشر المرحلة 1 على `34a8547`، مع إبقاء المؤجلات والمخاطر المقبولة دون احتسابها ناجحة. آلية هذا النشر: Terminal على ست مراحل مع dry-run لسكربت النشر، والآلية الاعتيادية مستقبلًا cPanel Git™ |
+| 0.7.0 | 2026-12-01 | Draft — Pending Owner Review | القسم 12: تتبع المرحلتين 2 و3 ونتائج E6. إعادة ترقيم سجل التغييرات إلى 13 |
