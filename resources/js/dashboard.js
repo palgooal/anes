@@ -55,66 +55,34 @@ var SCALES={
 var CFG={
  guide:{title:'لوحة المرشد',label:'لوحة المرشد الديني والروحي',color:'var(--spirit)',who:'المرشد الروحي (حساب تجريبي)',
    desc:'لوحة المرشد لإدارة طلبات المستفيدين ومواعيدهم، وتوثيق الجلسات، وإرسال المقاييس، وتفعيل المتابعة عبر واتساب.',
-   feat:['الطلبات الواردة من واتساب وتحديد مواعيدها','مرضاي: نتيجة المقياس تظهر لك وحدك، مع ترشيح نوع الجلسة','توثيق كل جلسة على حدة','المقاييس التخصصية والمهنية والبعدية','تفعيل المتابعة وإنهاء الجلسات'],login:'email',email:'guide@demo.sa'},
+   feat:['الطلبات الواردة من واتساب وتحديد مواعيدها','مرضاي: نتيجة المقياس تظهر لك وحدك، مع ترشيح نوع الجلسة','توثيق كل جلسة على حدة','المقاييس التخصصية والمهنية والبعدية','تفعيل المتابعة وإنهاء الجلسات']},
  fiqh:{title:'لوحة المستشار الفقهي',label:'لوحة المستشار الفقهي',color:'var(--accent)',who:'المستشار الفقهي (حساب تجريبي)',
    desc:'تصلك الأسئلة التي لم يجد البوت جوابها، فتكتب الجواب ويصل إلى المستفيد على واتساب، وتدير جلسات الاستشارة الفقهية.',
-   feat:['الأسئلة المحالة من البوت الفقهي','كتابة الجواب وإرساله للمستفيد','إضافة الجواب إلى مرجع البوت بعد اعتماده','جلسات الاستشارة الفقهية وتوثيقها'],login:'email',email:'fiqh@demo.sa'},
+   feat:['الأسئلة المحالة من البوت الفقهي','كتابة الجواب وإرساله للمستفيد','إضافة الجواب إلى مرجع البوت بعد اعتماده','جلسات الاستشارة الفقهية وتوثيقها']},
  med:{title:'لوحة المستشار الطبي',label:'لوحة المستشار الطبي',color:'var(--coral)',who:'المستشار الطبي (حساب تجريبي)',
    desc:'تصلك إحالات المرشدين حين يحتاج المستفيد رأياً طبياً، فتكتب توصيتك للمرشد، وتنسّق مع الفريق المعالج عند الحاجة.',
-   feat:['الإحالات الواردة من المرشدين','كتابة التوصية للمرشد المحيل','التنسيق مع الفريق الطبي المعالج','جلسات الاستشارة الطبية'],login:'email',email:'med@demo.sa'},
+   feat:['الإحالات الواردة من المرشدين','كتابة التوصية للمرشد المحيل','التنسيق مع الفريق الطبي المعالج','جلسات الاستشارة الطبية']},
  legal:{title:'لوحة المستشار العدلي',label:'لوحة المستشار العدلي (بالشراكة مع مركز واقف)',color:'var(--grape)',who:'المستشار العدلي (حساب تجريبي)',
    desc:'تدير طلبات الوصايا مرحلة بمرحلة: من الجلسة التمهيدية إلى إعداد المسودة ومراجعتها، ثم الإرشاد إلى التوثيق.',
-   feat:['طلبات استشارة الوصايا','متابعة كل طلب بمراحله','ملاحظات على كل مرحلة','جلسات الاستشارة العدلية'],login:'email',email:'legal@demo.sa'},
+   feat:['طلبات استشارة الوصايا','متابعة كل طلب بمراحله','ملاحظات على كل مرحلة','جلسات الاستشارة العدلية']},
  patient:{title:'صفحة المستفيد',label:'صفحة المستفيد: المريض أو المرافق',color:'var(--spirit)',who:'',
    desc:'صفحتك الخاصة: مواعيدك، ومقاييسك، وخطة متابعتك، واشتراكاتك في زاد المريض، وأسئلتك الفقهية، ورسائلك. ويدخل المرافق برقمه ليتابع المريض.',
-   feat:['مواعيدي وروابط الجلسات','المقاييس المطلوبة مني','خطة متابعة جلستي','ختمتي وبرنامج الباقيات الصالحات','أسئلتي الفقهية وردودها'],login:'otp'},
+   feat:['مواعيدي وروابط الجلسات','المقاييس المطلوبة مني','خطة متابعة جلستي','ختمتي وبرنامج الباقيات الصالحات','أسئلتي الفقهية وردودها']},
  admin:{title:'لوحة الإدارة',label:'لوحة الإدارة',color:'var(--ink)',who:'مدير النظام (حساب تجريبي)',
    desc:'لوحة الإدارة بكل الصلاحيات: الطلبات الواردة وتوزيعها، والفريق والمستفيدون، والخدمات ومقدمو الخدمة، والإحصاءات، والرسائل.',
-   feat:['إحصاءات الخدمة','توزيع الطلبات الواردة من واتساب','اعتماد حسابات المرشدين والمستشارين','إدارة الخدمات ومقدمي الخدمة','مراسلة الفريق والمستفيدين'],login:'email',email:'admin@demo.sa'}
+   feat:['إحصاءات الخدمة','توزيع الطلبات الواردة من واتساب','اعتماد حسابات المرشدين والمستشارين','إدارة الخدمات ومقدمي الخدمة','مراسلة الفريق والمستفيدين']}
 };
 var C=CFG[ROLE];
 document.documentElement.style.setProperty('--role',C.color);
 if(ROLE==='admin')document.documentElement.style.setProperty('--role','var(--accent)');
 
-/* ---------- login ---------- */
+/* ---------- header ---------- */
 $('role-label').textContent=C.label;
-$('l-badge').textContent=C.label;
-$('l-title').textContent='الدخول إلى '+C.title.replace('لوحة ','لوحة ').replace('صفحة ','صفحة ');
-$('l-desc').textContent=C.desc;
-$('l-feat').innerHTML=C.feat.map(function(f){return '<li>'+esc(f)+'</li>';}).join('');
-if(C.login==='otp'){
-  $('lform').innerHTML='<fieldset><legend>أدخل بصفتك</legend>'+seg('lk',['المريض','المرافق'],'المريض')+'</fieldset>'+
-   '<label for="l-phone">رقم الجوال<input id="l-phone" dir="ltr" inputmode="tel" placeholder="05XXXXXXXX"><span class="err" id="le-phone"></span></label>'+
-   '<button class="btn btn-g" type="button" id="l-send" style="justify-self:start">أرسل رمز التحقق</button>'+
-   '<label for="l-otp" id="l-otp-w" hidden>رمز التحقق<input id="l-otp" dir="ltr" inputmode="numeric" maxlength="4" placeholder="••••"><span class="small muted">في النموذج: أي أربعة أرقام.</span><span class="err" id="le-otp"></span></label>'+
-   '<button class="btn btn-p" type="submit">دخول</button>'+
-   '<button class="btn btn-g" type="button" id="l-demo" style="justify-self:start">دخول تجريبي مباشر</button>'+
-   '<p class="info">لا يحتاج المستفيد إلى كلمة مرور: يدخل برقم جواله المسجّل لدى الخدمة ورمز يصله على واتساب.</p>';
-  $('l-send').addEventListener('click',function(){var p=$('l-phone').value.replace(/\D/g,'');if(!setErr('le-phone',/^05\d{8}$/.test(p)?'':'اكتب رقم جوال من ١٠ أرقام يبدأ بـ 05'))return;$('l-otp-w').hidden=false;toast('أُرسل رمز التحقق إلى واتساب (تجريبي)');});
-}else{
-  $('lform').innerHTML='<label for="l-email">البريد الإلكتروني<input id="l-email" type="email" dir="ltr" autocomplete="username" value="'+C.email+'"></label>'+
-   '<label for="l-pass">كلمة المرور<input id="l-pass" type="password" dir="ltr" autocomplete="current-password" value="demo1234"></label>'+
-   '<span class="err" id="le-pass"></span>'+
-   '<button class="btn btn-p" type="submit">دخول</button>'+
-   '<p class="info">في النظام الفعلي: تحقق ثنائي برمز على الجوال، ولا يُفعّل الحساب إلا بعد اعتماد الإدارة.</p>';
-}
 function enter(){
-  $('login').hidden=true;$('dash').hidden=false;$('out').hidden=false;
+  $('dash').hidden=false;$('out').hidden=false;
   $('who').textContent=ROLE==='patient'?(ME.kind==='المرافق'?'مرافق: '+ME.cname:ME.name):C.who;
   buildTabs();window.scrollTo(0,0);
 }
-$('lform').addEventListener('submit',function(e){
-  e.preventDefault();
-  if(C.login==='otp'){var p=$('l-phone').value.replace(/\D/g,''),o=$('l-otp').value.replace(/\D/g,'');
-    if(!setErr('le-phone',/^05\d{8}$/.test(p)?'':'اكتب رقم جوال من ١٠ أرقام يبدأ بـ 05'))return;
-    if($('l-otp-w').hidden){$('l-send').click();return;}
-    if(!setErr('le-otp',o.length===4?'':'اكتب الرمز المكوّن من ٤ أرقام'))return;
-    ME.kind=vals(this,'lk')[0];}
-  else{if(!setErr('le-pass',$('l-pass').value.length>=6?'':'اكتب كلمة المرور'))return;}
-  enter();
-});
-if($('l-demo'))$('l-demo').addEventListener('click',function(){ME.kind=vals($('lform'),'lk')[0]||'المريض';enter();});
-$('out').addEventListener('click',function(){$('dash').hidden=true;$('login').hidden=false;$('out').hidden=true;$('who').textContent='';});
 
 /* ---------- tabs ---------- */
 var TABS=[],CUR=null;
@@ -145,7 +113,7 @@ ACT.readmsg=function(b){var m=MSGS[+b.getAttribute('data-i')];m.read=true;openMo
 function profilePane(extra){
   return '<div class="two"><form class="card" id="pf" novalidate style="display:grid;gap:12px"><h3>بياناتي</h3>'+
    '<label for="pf-n">الاسم الظاهر<input id="pf-n" value="'+esc(C.who.replace(' (حساب تجريبي)',''))+'"></label>'+
-   '<div class="row"><label for="pf-p">الجوال<input id="pf-p" dir="ltr" value="05XXXXXXXX"></label><label for="pf-e">البريد<input id="pf-e" dir="ltr" value="'+(C.email||'')+'"></label></div>'+(extra||'')+
+   '<div class="row"><label for="pf-p">الجوال<input id="pf-p" dir="ltr" value="05XXXXXXXX"></label><label for="pf-e">البريد<input id="pf-e" dir="ltr" ></label></div>'+(extra||'')+
    '<button class="btn btn-p" type="button" data-a="saveprof" style="justify-self:start">احفظ</button></form>'+
    '<form class="card" novalidate style="display:grid;gap:12px;align-content:start"><h3>تغيير كلمة المرور</h3>'+
    '<label for="pw1">كلمة المرور الحالية<input id="pw1" type="password" dir="ltr" autocomplete="current-password"></label>'+

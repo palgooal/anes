@@ -587,8 +587,6 @@
       <div class="card grid gap-3 content-start bg-surface">
         <h3>استعراض تجريبي</h3>
         <p class="small muted">ادخل بحساب معتمد جاهز لترى لوحة مقدم الخدمة.</p>
-        <div class="flex flex-wrap gap-2"><button class="btn btn-spirit btn-sm" type="button" data-pvdemo="0">استعرض كمرشد</button></div>
-        <p class="small muted">أو ادخل يدوياً: <span class="num">guide@latif.demo</span>، وكلمة المرور <span class="num">Latif2026</span></p>
       </div>
     </div>
     <div class="two" data-papane="join" hidden>
@@ -700,9 +698,6 @@
       </form>
       <div class="card grid gap-3 content-start bg-surface">
         <h3>استعراض تجريبي</h3>
-        <p class="small muted">ادخل بحساب المدير التجريبي، أو استخدم: <span class="num">admin@latif.demo</span> وكلمة المرور <span class="num">Latif2026</span></p>
-        <div class="flex flex-wrap gap-2"><button class="btn btn-primary btn-sm" type="button" id="al-demo">استعرض كمدير عام</button><button class="btn btn-ghost btn-sm" type="button" data-mgrdemo="spiritual">مدير قسم الدعم الروحي</button></div>
-        <p class="small muted">مدير القسم يرى ويعدّل قسمه فقط: <span class="num">spiritual@latif.demo</span> بكلمة المرور نفسها.</p>
         <p class="info">في النسخة الفعلية تكون لوحة الإدارة على رابط خاص، بتحقق ثنائي، ولا تظهر في الموقع العام.</p>
       </div>
     </div>

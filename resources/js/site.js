@@ -232,7 +232,7 @@ var INTAKE={
  'سعد ناصر القحطاني':{path:'direct',type:SS_TYPES[2].t,chosenBy:'المريض'}
 };
 function intakeType(name){var it=INTAKE[name];if(!it)return '';return it.type?it.type:'بانتظار اعتمادك (ترشيح النظام: '+it.suggested+')';}
-function guideEmailByName(n){var p=PROVIDERS.filter(function(x){return x.name===n;})[0];return p?p.email:'guide@latif.demo';}
+function guideEmailByName(n){var p=PROVIDERS.filter(function(x){return x.name===n;})[0];return p?p.email:'guide-1';}
 
 function ssSet(path){
   state.ssPath=path;state.ssType=null;state.slot=null;
@@ -528,9 +528,9 @@ function prePost(name,email){
 }
 
 var PROVIDERS=[
-  {name:'أ. عبدالرحمن البقمي',type:'مرشد',spec:'مرشد روحي',email:'guide@latif.demo',pass:'Latif2026',phone:'0553334455',years:9,lic:'إجازة في القراءات، تزكية جمعية لطيف',bio:'مرشد ديني وروحي لمرضى الرعاية التلطيفية.',status:'approved',created:-45},
- {name:'أ. ياسر الغامدي',type:'مرشد',spec:'مرشد تدبر',email:'yasser@example.sa',pass:'x',phone:'0557778899',years:6,lic:'إجازة في القرآن الكريم، ماجستير التفسير',bio:'',status:'pending',created:-2},
- {name:'أ. منيرة الحربي',type:'مرشد',spec:'مرشد فقد ومواساة',email:'muneera@example.sa',pass:'x',phone:'0559990011',years:5,lic:'بكالوريوس الشريعة، دبلوم الإرشاد الأسري',bio:'',status:'pending',created:-1}
+  {name:'أ. عبدالرحمن البقمي',type:'مرشد',spec:'مرشد روحي',email:'guide-1',phone:'0553334455',years:9,lic:'إجازة في القراءات، تزكية جمعية لطيف',bio:'مرشد ديني وروحي لمرضى الرعاية التلطيفية.',status:'approved',created:-45},
+ {name:'أ. ياسر الغامدي',type:'مرشد',spec:'مرشد تدبر',email:'guide-2',phone:'0557778899',years:6,lic:'إجازة في القرآن الكريم، ماجستير التفسير',bio:'',status:'pending',created:-2},
+ {name:'أ. منيرة الحربي',type:'مرشد',spec:'مرشد فقد ومواساة',email:'guide-3',phone:'0559990011',years:5,lic:'بكالوريوس الشريعة، دبلوم الإرشاد الأسري',bio:'',status:'pending',created:-1}
 ];
 var PATIENTS=[
  {name:'عبدالله محمد السبيعي',age:68,hosp:'مستشفى الملك فهد',sessions:3,last:-5,next:{d:0,time:'٧:٠٠ م'}},
@@ -572,41 +572,11 @@ function syncJoinType(){
 document.querySelectorAll('input[name=ptype]').forEach(function(r){r.addEventListener('change',syncJoinType);});
 syncJoinType();
 
-function providerLogin(p){state.admin=null;state.user=null;state.provider=p;
-  document.querySelectorAll('#pv-tabs button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-pv')==='up');});
-  document.querySelectorAll('[data-pvpane]').forEach(function(x){x.hidden=x.getAttribute('data-pvpane')!=='up';});renderUser();location.hash='#provider';}
-document.addEventListener('click',function(e){var b=e.target.closest('[data-pvdemo]');if(b)providerLogin(PROVIDERS[+b.getAttribute('data-pvdemo')]);});
-$('pl-form').addEventListener('submit',function(e){
-  e.preventDefault();
-  var em=$('pl-email').value.trim().toLowerCase(),pw=$('pl-pass').value;
-  var p=PROVIDERS.filter(function(x){return x.email.toLowerCase()===em;})[0];
-  if(!p||p.pass!==pw){$('pl-err').textContent='البريد أو كلمة المرور غير صحيحة.';return;}
-  $('pl-err').textContent='';providerLogin(p);
-});
+/* لا دخول من المتصفح: دخول فريق العمل من /staff/login على الخادم فقط (REQ-AUTH-39، SEC-01) */
+var NO_BROWSER_LOGIN='الدخول من هذه الصفحة غير متاح.';
+$('pl-form').addEventListener('submit',function(e){e.preventDefault();this.reset();$('pl-err').textContent=NO_BROWSER_LOGIN;});
 function strongPass(p){return p.length>=8&&/[A-Za-z؀-ۿ]/.test(p)&&/\d/.test(p);}
-$('pj-form').addEventListener('submit',function(e){
-  e.preventDefault();
-  var type=document.querySelector('input[name=ptype]:checked').value;
-  var v={name:$('pj-name').value.trim(),email:$('pj-email').value.trim(),phone:$('pj-phone').value.replace(/\D/g,''),id:$('pj-id').value.replace(/\D/g,''),gender:$('pj-gender').value,spec:$('pj-spec').value,lic:$('pj-lic').value.trim(),years:$('pj-years').value,pass:$('pj-pass').value,pass2:$('pj-pass2').value};
-  var ok=true;
-  ok=setErr('pje-name',v.name.split(/\s+/).length>=2?'':'اكتب الاسم الثنائي على الأقل')&&ok;
-  ok=setErr('pje-email',/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)?(PROVIDERS.some(function(x){return x.email.toLowerCase()===v.email.toLowerCase();})?'هذا البريد مسجّل من قبل':''):'اكتب بريداً صحيحاً')&&ok;
-  ok=setErr('pje-phone',/^05\d{8}$/.test(v.phone)?'':'رقم جوال من ١٠ أرقام يبدأ بـ 05')&&ok;
-  ok=setErr('pje-id',/^[12]\d{9}$/.test(v.id)?'':'رقم الهوية ١٠ أرقام يبدأ بـ 1 أو 2')&&ok;
-  ok=setErr('pje-gender',v.gender?'':'اختر الجنس')&&ok;
-  ok=setErr('pje-spec',v.spec?'':'اختر التخصص')&&ok;
-  ok=setErr('pje-lic',v.lic?'':(type==='مرشد'?'اكتب المؤهل أو جهة التزكية':'اكتب رقم التصنيف المهني'))&&ok;
-  ok=setErr('pje-years',v.years!==''&&+v.years>=0?'':'اكتب سنوات الخبرة')&&ok;
-  ok=setErr('pje-pass',strongPass(v.pass)?'':'٨ أحرف على الأقل، فيها حروف وأرقام')&&ok;
-  ok=setErr('pje-pass2',v.pass2&&v.pass2===v.pass?'':'كلمتا المرور غير متطابقتين')&&ok;
-  ok=setErr('pje-agree',$('pj-agree').checked?'':'يلزم الإقرار قبل الإرسال')&&ok;
-  if(!ok)return;
-  var pre=type==='طبيب'&&v.spec.indexOf('طبيب')===0?'د. ':'أ. ';
-  /* القسم الطبي يشمل الأطباء والأخصائيين النفسيين والاجتماعيين والتغذية */
-  var p={name:/^(د\.|أ\.)/.test(v.name)?v.name:pre+v.name,type:type,spec:v.spec,email:v.email,pass:v.pass,phone:v.phone,years:+v.years,lic:v.lic,bio:$('pj-bio').value.trim(),status:'pending',created:0};
-  PROVIDERS.push(p);logAct('طلب انضمام جديد: '+p.name+' — '+p.spec);$('pj-form').reset();syncJoinType();
-  providerLogin(p);
-});
+$('pj-form').addEventListener('submit',function(e){e.preventDefault();this.reset();syncJoinType();setErr('pje-agree',NO_BROWSER_LOGIN);});
 
 /* --- dashboard --- */
 function renderProvider(){
@@ -912,14 +882,7 @@ $('pp-form').addEventListener('submit',function(e){
   renderUser();renderProvider();
   $('pp-ok').hidden=false;$('pp-ok').textContent='حُفظت التعديلات.'+(changed?' تغيير التخصص يُراجع من الإدارة.':'');
 });
-$('pw-form').addEventListener('submit',function(e){
-  e.preventDefault();var p=state.provider,ok=true;
-  ok=setErr('pwe-cur',$('pw-cur').value===p.pass?'':'كلمة المرور الحالية غير صحيحة')&&ok;
-  ok=setErr('pwe-new',strongPass($('pw-new').value)?($('pw-new').value===p.pass?'اختر كلمة مرور مختلفة عن الحالية':''):'٨ أحرف على الأقل، فيها حروف وأرقام')&&ok;
-  ok=setErr('pwe-new2',$('pw-new2').value===$('pw-new').value?'':'كلمتا المرور غير متطابقتين')&&ok;
-  if(!ok){$('pw-ok').hidden=true;return;}
-  p.pass=$('pw-new').value;$('pw-form').reset();$('pw-ok').hidden=false;$('pw-ok').textContent='غُيّرت كلمة المرور. استخدمها في دخولك القادم.';
-});
+$('pw-form').addEventListener('submit',function(e){e.preventDefault();this.reset();setErr('pwe-cur',NO_BROWSER_LOGIN);});
 
 /* --- admin --- */
 function renderAdmin(){
@@ -1042,10 +1005,9 @@ document.querySelector('[data-view="record"]').addEventListener('click',function
 });
 
 /* =================== ADMIN =================== */
-var ADMIN={email:'admin@latif.demo',pass:'Latif2026',name:'مدير النظام',role:'super'};
 var SEC_LABEL={medical:'القسم الطبي',spiritual:'قسم الدعم الديني والروحي'};
 var MANAGERS=[
-  {name:'أ. خالد الرشيد',email:'spiritual@latif.demo',pass:'Latif2026',section:'spiritual',status:'active',role:'section'}
+  {name:'أ. خالد الرشيد',email:'manager-1',section:'spiritual',status:'active',role:'section'}
 ];
 function scope(){var a=state.admin;return a&&a.role==='section'?a.section:null;}
 function inScopeProv(p){var s=scope();return !s||(s==='medical'?p.type==='طبيب':p.type==='مرشد');}
@@ -1107,16 +1069,7 @@ function renderCustom(id){
 document.addEventListener('click',function(e){var b=e.target.closest('[data-custom-book]');if(!b)return;var t=TILES.filter(function(x){return x.id===b.getAttribute('data-custom-book');})[0];openBooking({title:'حجز جلسة — '+t.t,staff:DEPTS[0].staff,noType:true,dept:t.t,c:'var(--spirit)'});});
 
 /* --- admin login --- */
-function adminLogin(a){state.user=null;state.provider=null;state.admin=a||ADMIN;renderUser();switchAdTab('ov');location.hash='#admin';}
-$('al-demo').addEventListener('click',function(){adminLogin(ADMIN);});
-document.addEventListener('click',function(e){var b=e.target.closest('[data-mgrdemo]');if(!b)return;adminLogin(MANAGERS.filter(function(m){return m.section===b.getAttribute('data-mgrdemo')&&m.status==='active';})[0]);});
-$('al-form').addEventListener('submit',function(e){e.preventDefault();
-  var em=$('al-email').value.trim().toLowerCase(),pw=$('al-pass').value;
-  if(em===ADMIN.email&&pw===ADMIN.pass){$('al-err').textContent='';adminLogin(ADMIN);return;}
-  var m=MANAGERS.filter(function(x){return x.email.toLowerCase()===em;})[0];
-  if(m&&m.pass===pw){if(m.status!=='active'){$('al-err').textContent='هذا الحساب موقوف. تواصل مع مدير النظام.';return;}$('al-err').textContent='';adminLogin(m);return;}
-  $('al-err').textContent='البريد أو كلمة المرور غير صحيحة.';
-});
+$('al-form').addEventListener('submit',function(e){e.preventDefault();this.reset();$('al-err').textContent=NO_BROWSER_LOGIN;});
 function switchAdTab(t){
   document.querySelectorAll('#ad-tabs button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-ad-tab')===t);});
   document.querySelectorAll('[data-adpane]').forEach(function(p){p.hidden=p.getAttribute('data-adpane')!==t;});
@@ -1250,13 +1203,13 @@ $('mg-list').addEventListener('click',function(e){
 });
 $('mg-form').addEventListener('submit',function(e){
   e.preventDefault();if(scope())return;
-  var n=$('mg-name').value.trim(),em=$('mg-email').value.trim(),pw=$('mg-pass').value,ok=true;
+  var n=$('mg-name').value.trim(),em=$('mg-email').value.trim(),ok=true;
   ok=setErr('mge-name',n?'':'اكتب الاسم')&&ok;
-  ok=setErr('mge-email',/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)?(MANAGERS.some(function(x){return x.email.toLowerCase()===em.toLowerCase();})||em.toLowerCase()===ADMIN.email?'هذا البريد مستخدم':''):'اكتب بريداً صحيحاً')&&ok;
-  ok=setErr('mge-pass',strongPass(pw)?'':'٨ أحرف على الأقل، فيها حروف وأرقام')&&ok;if(!ok)return;
-  var sec=$('mg-sec').value;MANAGERS.push({name:n,email:em,pass:pw,section:sec,status:'active',role:'section'});
+  ok=setErr('mge-email',/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)?(MANAGERS.some(function(x){return x.email.toLowerCase()===em.toLowerCase();})?'هذا البريد مستخدم':''):'اكتب بريداً صحيحاً')&&ok;
+  ok=setErr('mge-pass',strongPass($('mg-pass').value)?'':'٨ أحرف على الأقل، فيها حروف وأرقام')&&ok;if(!ok)return;
+  var sec=$('mg-sec').value;MANAGERS.push({name:n,email:em,section:sec,status:'active',role:'section'});
   logAct('إضافة مدير '+SEC_LABEL[sec]+': '+n);$('mg-form').reset();renderMgrs();
-  flash('mg-ok','أُضيف '+n+' مديراً لـ'+SEC_LABEL[sec]+'. يدخل من صفحة دخول الإدارة ببريده وكلمة المرور.');
+  flash('mg-ok','أُضيف '+n+' مديراً لـ'+SEC_LABEL[sec]+'.');
 });
 
 /* --- admin messages --- */

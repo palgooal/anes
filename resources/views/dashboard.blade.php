@@ -21,15 +21,6 @@
 <div class="demo"><div class="wrap">نموذج تجريبي: البيانات والأسماء غير حقيقية، ولا يُحفظ شيء ولا يُرسل، وكل صفحة مستقلة عن غيرها في هذا النموذج.</div></div>
 
 <main class="wrap">
-  <section class="login" id="login">
-    <div class="grid gap-3 content-start">
-      <span class="rolebadge" id="l-badge"></span>
-      <h1 id="l-title"></h1>
-      <p class="muted" id="l-desc"></p>
-      <ul class="small muted m-0 ps-4.5 grid gap-1" id="l-feat"></ul>
-    </div>
-    <form class="card" id="lform" novalidate></form>
-  </section>
   <section id="dash" hidden>
     <div class="hello"><div><h1 id="hi"></h1><p class="muted small" id="hi-sub"></p></div><div id="hi-act"></div></div>
     <nav class="tabs" id="tabs" role="tablist"></nav>
