@@ -13,6 +13,7 @@
 
 @source "../views/home.blade.php";
 @source "../js/site.js";
+@source "../js/booking.js";
 
 /* ---------- Base ---------- */
 @layer base {

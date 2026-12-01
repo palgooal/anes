@@ -20,12 +20,14 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class BookingServiceTest extends TestCase
@@ -536,5 +538,109 @@ class BookingServiceTest extends TestCase
         $this->refuses('slot', fn () => app(BookingService::class)->start($service->id, CarbonImmutable::parse('2026-12-06 07:00:00', 'UTC'), $this->data(['phone' => '966551234568']), self::JOURNEY));
         Notification::assertNothingSent();
         $this->assertDatabaseCount('bookings', 1);
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function modeSwitches(): array
+    {
+        return ['demo to live' => ['demo', 'live'], 'live to demo' => ['live', 'demo']];
+    }
+
+    #[DataProvider('modeSwitches')]
+    public function test_switching_mode_in_the_same_journey_opens_a_separate_hold(string $from, string $to): void
+    {
+        [$service] = $this->setupService();
+        $this->open();
+        Notification::fake();
+        $engine = app(BookingService::class);
+        config(['anis_booking.mode' => $from]);
+        $first = $this->hold($service);
+        $engine->sendCode($first->id, self::PHONE, self::JOURNEY);
+        $code = Notification::sentNotifications()[AnonymousNotifiable::class][''][BookingCodeNotification::class][0]['notification']->code;
+        $before = $first->fresh()->getAttributes();
+
+        config(['anis_booking.mode' => $to]);
+        $second = $this->hold($service);
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertSame([$from === 'demo', $to === 'demo'], [$first->fresh()->is_demo, $second->fresh()->is_demo]);
+        $this->assertNull($second->fresh()->otp_hash);
+        // The same request again neither renews nor repeats the new hold.
+        $this->travel(61)->seconds();
+        $this->assertSame($second->id, $this->hold($service)->id);
+        $this->assertEquals($second->hold_expires_at, $second->fresh()->hold_expires_at);
+        foreach (['confirm', 'verify', 'send'] as $operation) {
+            $this->refuses('journey', fn () => match ($operation) {
+                'confirm' => $engine->confirm($first->id, self::PHONE, self::JOURNEY),
+                'verify' => $engine->verifyCode($first->id, self::PHONE, self::JOURNEY, $code),
+                'send' => $engine->sendCode($first->id, self::PHONE, self::JOURNEY),
+            });
+        }
+        $this->assertSame($before, $first->fresh()->getAttributes());
+
+        // Back in its own mode the first hold continues, with its own code and expiry.
+        config(['anis_booking.mode' => $from]);
+        $this->assertSame('confirmed', $engine->verifyAndConfirm($first->id, self::PHONE, self::JOURNEY, $code)->status);
+        $this->assertSame('held', $second->fresh()->status);
+        $this->refuses('journey', fn () => $this->hold($service, '12:00'));
+        // A journey confirmed in one mode has not ended in the other.
+        config(['anis_booking.mode' => $to]);
+        $this->assertSame($second->id, $this->hold($service)->id);
+    }
+
+    #[DataProvider('modeSwitches')]
+    public function test_correcting_the_phone_never_moves_a_hold_of_the_other_mode(string $from, string $to): void
+    {
+        [$service] = $this->setupService();
+        $this->open();
+        config(['anis_booking.mode' => $from]);
+        $first = $this->hold($service);
+        $before = $first->fresh()->getAttributes();
+        $this->travel(1)->minutes();
+        config(['anis_booking.mode' => $to]);
+        $second = app(BookingService::class)->hold($service->id, CarbonImmutable::parse('2026-12-06 07:00', 'UTC'),
+            $this->data(['phone' => '966551234568']), self::JOURNEY, $first->id);
+        $this->assertSame($before, $first->fresh()->getAttributes());
+        $this->assertSame(300, (int) CarbonImmutable::now('UTC')->diffInSeconds($second->hold_expires_at));
+        $this->assertDatabaseMissing('booking_events', ['event' => 'hold_released']);
+    }
+
+    #[DataProvider('modeSwitches')]
+    public function test_other_mode_never_blocks_a_different_journey_of_the_same_phone(string $from, string $to): void
+    {
+        [$service] = $this->setupService();
+        $this->open();
+        config(['anis_booking.mode' => $from]);
+        $first = $this->hold($service);
+        $before = $first->fresh()->getAttributes();
+        $other = 'another-secure-random-session-token-32b';
+
+        config(['anis_booking.mode' => $to]);
+        $second = $this->hold($service, journey: $other);
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertSame($before, $first->fresh()->getAttributes());
+        // One open journey per phone still holds inside each mode.
+        $this->refuses('journey', fn () => $this->hold($service, '09:00'));
+        config(['anis_booking.mode' => $from]);
+        $this->refuses('journey', fn () => $this->hold($service, '09:00', journey: $other));
+
+        // Not even an overdue hold of the other mode is touched.
+        $this->travel(6)->minutes();
+        config(['anis_booking.mode' => $to]);
+        $this->hold($service, '09:00');
+        $this->assertSame($before, $first->fresh()->getAttributes());
+    }
+
+    #[DataProvider('modeSwitches')]
+    public function test_code_limits_of_a_phone_are_not_reset_by_switching_mode(string $from, string $to): void
+    {
+        [$service] = $this->setupService();
+        $this->open();
+        Notification::fake();
+        config(['anis_booking.mode' => $from]);
+        app(BookingService::class)->sendCode($this->hold($service)->id, self::PHONE, self::JOURNEY);
+        config(['anis_booking.mode' => $to]);
+        $second = $this->hold($service);
+        $this->refuses('throttle', fn () => app(BookingService::class)->sendCode($second->id, self::PHONE, self::JOURNEY));
+        Notification::assertCount(1);
     }
 }

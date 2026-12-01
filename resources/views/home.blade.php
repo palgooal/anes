@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="wa-number" content="{{ $waNumber }}">
 <title>{{ config('app.name') }}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Amiri:wght@400;700&display=swap">
+<script type="application/json" id="booking-config">@json($booking)</script>
 @vite(['resources/css/site.css', 'resources/js/site.js'])
 </head>
 <body>
@@ -303,6 +305,8 @@
       <div class="path cursor-default"><b>اختر جلسة مباشرة</b><span class="d">اختر نوع الجلسة من القائمة أدناه واطلبها عبر واتساب، وتجري المقياس لاحقاً.</span><button class="btn btn-ghost btn-sm justify-self-start" type="button" id="go-types">اعرض أنواع جلسات الدعم الديني والروحي</button></div>
     </div>
     <div class="sec-h scroll-mt-[80px]" id="ss-types-d"><h3>أنواع جلسات الدعم الديني والروحي</h3></div>
+    <p class="info mb-3.5" id="ssd-demo" hidden><span class="demo-tag">تشغيل تجريبي</span> الحجوزات في هذا الوضع للتجربة فقط، وللأرقام المصرح بها.</p>
+    <p class="info mb-3.5" id="ssd-closed" hidden>الحجز عبر الموقع غير متاح حاليًا. يمكنك طلب الجلسة عبر واتساب.</p>
     <div class="stypes" id="ssd-types"></div>
     <div hidden>
     <div class="paths" id="ss-paths">
@@ -951,30 +955,58 @@
 <div class="overlay" id="modal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
     <header><h3 id="m-title"></h3><button class="x" type="button" id="m-close" aria-label="إغلاق">×</button></header>
-    <form class="grid gap-3.5" id="m-form" novalidate>
-      <fieldset class="border-0 p-0 m-0" id="m-typebox">
-        <legend class="font-medium text-[.9rem] mb-2">نوع الطلب</legend>
-        <div class="seg">
-          <label><input type="radio" name="mtype" id="mt-s" value="جلسة">جلسة</label>
-          <label><input type="radio" name="mtype" id="mt-c" value="استشارة">استشارة</label>
-        </div>
-      </fieldset>
-      <label for="m-staff">المختص<select id="m-staff"></select></label>
+    <p class="info" id="m-demo" hidden><span class="demo-tag">تشغيل تجريبي</span> هذا الحجز للتجربة فقط.</p>
+    <div class="stepper mb-0" id="m-steps"><span>١ الموعد</span><span>٢ بياناتك</span><span>٣ التحقق</span></div>
+    <p class="urgent mt-0" id="m-alert" role="alert" hidden></p>
+    <p class="info text-ink" id="m-picked" hidden></p>
+
+    <form class="grid gap-3.5" id="m-slot-form" novalidate>
+      <label for="m-service">الخدمة<select id="m-service"></select></label>
       <div class="row">
         <label for="m-day">اليوم<select id="m-day"></select></label>
         <label for="m-time">الوقت<select id="m-time"></select></label>
       </div>
-      <fieldset class="border-0 p-0 m-0">
-        <legend class="font-medium text-[.9rem] mb-2">طريقة الجلسة</legend>
-        <div class="seg">
-          <label><input type="radio" name="mmode" id="mm-v" value="مرئية" checked>مرئية</label>
-          <label><input type="radio" name="mmode" id="mm-a" value="صوتية">صوتية</label>
-        </div>
-      </fieldset>
-      <label for="m-notes">ما الذي تودّ أن يعرفه المختص؟<textarea id="m-notes" placeholder="اختياري"></textarea></label>
-      <button class="btn btn-primary" type="submit" id="m-submit">أكّد الطلب</button>
+      <p class="empty" id="m-none" hidden>لا توجد مواعيد متاحة لهذه الخدمة حاليًا.</p>
+      <p class="small muted">طريقة الجلسة: عن بُعد. الأوقات بتوقيت الرياض.</p>
+      <button class="btn btn-primary" type="submit" id="m-next" disabled>التالي</button>
     </form>
-    <div class="ok-msg" id="m-ok" hidden></div>
+
+    <form class="grid gap-3.5" id="m-form" novalidate hidden>
+      <label for="m-name">الاسم<input id="m-name" maxlength="150" autocomplete="name"><span class="err" id="me-name" role="alert"></span></label>
+      <div class="row">
+        <label for="m-phone">رقم الجوال (واتساب)<input id="m-phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="05XXXXXXXX"><span class="err" id="me-phone" role="alert"></span></label>
+        <label for="m-email">البريد الإلكتروني<input id="m-email" type="email" dir="ltr" maxlength="191" autocomplete="email"><span class="err" id="me-email" role="alert"></span></label>
+      </div>
+      <div class="row">
+        <label for="m-city">المدينة<input id="m-city" maxlength="150"><span class="err" id="me-city" role="alert"></span></label>
+        <label for="m-hospital">المستشفى التابع له<input id="m-hospital" maxlength="150"><span class="err" id="me-hospital" role="alert"></span></label>
+      </div>
+      <div class="row">
+        <label for="m-age">العمر<input id="m-age" inputmode="numeric" maxlength="3"><span class="err" id="me-age" role="alert"></span></label>
+        <label for="m-gender">الجنس<select id="m-gender"><option value="">اختر</option><option value="male">ذكر</option><option value="female">أنثى</option></select><span class="err" id="me-gender" role="alert"></span></label>
+      </div>
+      <button class="btn btn-primary" type="submit" id="m-submit">احجز الموعد وأرسل رمز التحقق</button>
+      <button class="btn btn-ghost btn-sm justify-self-start" type="button" id="m-back">تغيير الموعد</button>
+    </form>
+
+    <form class="grid gap-3.5" id="m-code-form" novalidate hidden>
+      <p class="small muted" id="m-code-info"></p>
+      <label for="m-code">رمز التحقق<input class="num text-center" id="m-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"><span class="err" id="me-code" role="alert"></span></label>
+      <p class="small muted">الموعد محجوز لك مؤقتًا، ويتبقى <b class="num text-ink" id="m-left"></b></p>
+      <button class="btn btn-primary" type="submit" id="m-confirm">أكّد الحجز</button>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-ghost btn-sm" type="button" id="m-resend" disabled>إعادة إرسال الرمز</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="m-change">تغيير الموعد أو البيانات</button>
+      </div>
+    </form>
+
+    <div class="ok-msg" id="m-ok" tabindex="-1" hidden>
+      <b>تم تأكيد حجزك</b><br>
+      الرقم المرجعي: <b class="num" id="m-ok-ref"></b><br>
+      <span id="m-ok-service"></span><br>
+      <span id="m-ok-when"></span><br>
+      <span class="small muted">حجزك مؤكد وبانتظار إسناد مقدم الخدمة. احتفظ بالرقم المرجعي.</span>
+    </div>
   </div>
 </div>
 </div>

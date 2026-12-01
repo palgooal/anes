@@ -31,32 +31,61 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * Booking application operations (E2 and E3). No public routes yet.
+ * Booking application operations (E2 to E4).
  * The provisional impact binding keeps writes closed, even if mode is changed.
  */
 class BookingService
 {
+    /** The seven beneficiary fields (BKE-BR-06), for every channel. */
+    public const BENEFICIARY_RULES = [
+        'name' => ['required', 'string', 'max:150'],
+        'email' => ['required', 'email:rfc', 'max:191'],
+        'phone' => ['required', 'string'],
+        'city' => ['required', 'string', 'max:150'],
+        'hospital' => ['required', 'string', 'max:150'],
+        'age' => ['required', 'integer', 'between:0,130'],
+        'gender' => ['required', 'in:male,female'],
+    ];
+
     public function __construct(
         private AvailabilityService $availability,
         private AvailabilityImpact $impact,
         private BusinessTime $time,
         private LockWait $lockWait,
+        private DemoCodeFile $demoCode,
     ) {}
+
+    /** "demo" or "live" while the gate is open, null while it is closed. */
+    public function openMode(): ?string
+    {
+        $mode = config('anis_booking.mode');
+
+        return in_array($mode, ['demo', 'live'], true) && ! $this->impact->isProvisional() ? $mode : null;
+    }
+
+    /** Demo and real bookings never see, block or turn into one another (BKE-FR-28). */
+    private function isDemo(): bool
+    {
+        return config('anis_booking.mode') === 'demo';
+    }
 
     /**
      * Internal read API: real availability, without provider IDs or capacity.
-     * Display is advisory; hold() rechecks under locks.
+     * Display is advisory; hold() rechecks under locks. A journey's own hold does not
+     * hide its slot from that journey, which may choose it again.
      *
      * @return list<array{starts_at: string, ends_at: string, local_start: string}>
      */
-    public function availableSlots(int $serviceId, string $from, string $to, DeliveryMethod $method = DeliveryMethod::Remote): array
+    public function availableSlots(int $serviceId, string $from, string $to, DeliveryMethod $method = DeliveryMethod::Remote, #[SensitiveParameter] ?string $journey = null): array
     {
+        $this->demoCode->prune();
         $slots = $this->availability->candidateSlots($serviceId, $from, $to, $method);
         if ($slots === []) {
             return [];
         }
         $busy = $this->occupancy(array_unique(array_merge(...array_column($slots, 'provider_ids'))),
-            $slots[0]['starts_at'], end($slots)['ends_at']);
+            $slots[0]['starts_at'], end($slots)['ends_at'],
+            $journey === null ? [] : Booking::query()->where('journey_token', hash('sha256', $journey))->where('status', 'held')->pluck('id')->all());
         $buffer = config('anis_booking.buffer_minutes');
 
         return array_values(array_map(fn ($s) => [
@@ -68,9 +97,10 @@ class BookingService
 
     /**
      * Create or atomically replace this journey's hold. Repeats do not renew it.
+     * $replaces is this journey's own hold, when the phone number is being corrected.
      * The seven beneficiary fields are allow-listed here for every caller.
      */
-    public function hold(int $serviceId, CarbonImmutable $startsAt, #[SensitiveParameter] array $data, #[SensitiveParameter] string $journey): Booking
+    public function hold(int $serviceId, CarbonImmutable $startsAt, #[SensitiveParameter] array $data, #[SensitiveParameter] string $journey, ?int $replaces = null): Booking
     {
         $data = $this->beneficiary($data);
         $this->assertOpen($data['phone']);
@@ -82,7 +112,7 @@ class BookingService
         }
         $startsAt = $startsAt->utc();
 
-        return $this->transaction(function () use ($serviceId, $startsAt, $data, $journey, $minutes) {
+        return $this->transaction(function () use ($serviceId, $startsAt, $data, $journey, $minutes, $replaces) {
             // The existing catalog mutex is first in the approved total order.
             // It also serializes this small installation's hold/swap operations.
             $this->lockCatalog();
@@ -90,13 +120,14 @@ class BookingService
             $this->assertOpen($data['phone']);
             // A successful confirmation ends its journey (BKE-FR-08), so a repeated
             // request can never open a second booking with the same token.
-            if (Booking::query()->where('journey_token', hash('sha256', $journey))->whereNotNull('confirmed_at')->exists()) {
+            if (Booking::query()->where('journey_token', hash('sha256', $journey))->where('is_demo', $this->isDemo())->whereNotNull('confirmed_at')->exists()) {
                 return new BookingRefused('journey');
             }
 
             // Discovery only. Eligibility and occupancy are read again under locks;
             // InnoDB repeatable-read snapshots must not decide a reservation.
-            $old = Booking::query()->where('phone', $data['phone'])->where('status', 'held')->get();
+            // Holds of the other mode are never read here, so never changed (BKE-FR-28).
+            $old = Booking::query()->where('phone', $data['phone'])->where('is_demo', $this->isDemo())->where('status', 'held')->get();
             $profiles = ServiceProvider::query()->whereHas('services', fn ($q) => $q->where('services.id', $serviceId))
                 ->orWhereIn('id', $old->pluck('reserved_provider_id'))->get(['id', 'user_id']);
             User::query()->whereKey($profiles->pluck('user_id'))->orderBy('id')->sharedLock()->get();
@@ -111,7 +142,7 @@ class BookingService
             $slot = collect($this->availability->candidateSlots($serviceId, $date, $date, currentRead: true, providerIds: $profiles->pluck('id')->all()))
                 ->first(fn ($slot) => $slot['starts_at']->equalTo($startsAt));
 
-            $holds = Booking::query()->where('phone', $data['phone'])->where('status', 'held')->lockForUpdate()->get();
+            $holds = Booking::query()->where('phone', $data['phone'])->where('is_demo', $this->isDemo())->where('status', 'held')->lockForUpdate()->get();
             $current = null;
             foreach ($holds as $hold) {
                 if ($this->expire($hold)) {
@@ -122,6 +153,10 @@ class BookingService
                 }
                 $current = $hold;
             }
+            // A corrected phone number moves the journey: its hold under the previous
+            // number is released only if this one succeeds, and its expiry is kept.
+            $moved = Booking::query()->whereKey($replaces ?? 0)->where('journey_token', hash('sha256', $journey))->where('phone', '<>', $data['phone'])
+                ->where('is_demo', $this->isDemo())->where('status', 'held')->lockForUpdate()->get()->reject(fn (Booking $hold) => $this->expire($hold));
             if (! $service) {
                 return new BookingRefused('slot');
             }
@@ -130,7 +165,8 @@ class BookingService
             }
             // Only profiles actually locked by this transaction may reserve capacity.
             $slot['provider_ids'] = array_values(array_intersect($slot['provider_ids'], $profiles->pluck('id')->all()));
-            $busy = $this->occupancy($slot['provider_ids'], $this->time->startOfLocalDay($date), $this->time->endOfLocalDay($date), $current?->id, true);
+            $busy = $this->occupancy($slot['provider_ids'], $this->time->startOfLocalDay($date), $this->time->endOfLocalDay($date),
+                [...$moved->modelKeys(), ...($current ? [$current->id] : [])], true);
             $free = $this->freeProviders($slot, $busy, config('anis_booking.buffer_minutes'));
             if ($free === []) {
                 return new BookingRefused('slot');
@@ -148,7 +184,7 @@ class BookingService
                 'duration_minutes' => $service->duration_minutes,
                 'buffer_minutes' => config('anis_booking.buffer_minutes'),
                 'status' => 'held', 'journey_token' => hash('sha256', $journey),
-                'is_demo' => config('anis_booking.mode') === 'demo',
+                'is_demo' => $this->isDemo(),
             ];
             // Exact repeats keep the original reservation and OTP.
             if ($current && $current->service_id === $serviceId && $current->starts_at->equalTo($startsAt)
@@ -157,11 +193,15 @@ class BookingService
                 return $current;
             }
             $booking->forceFill($values + [
-                'hold_expires_at' => $current?->hold_expires_at ?? CarbonImmutable::now('UTC')->addMinutes($minutes),
+                'hold_expires_at' => $current?->hold_expires_at ?? $moved->first()?->hold_expires_at ?? CarbonImmutable::now('UTC')->addMinutes($minutes),
                 'otp_hash' => null, 'otp_generation' => null, 'otp_sent_at' => null, 'otp_expires_at' => null,
                 'otp_invalidated_at' => null, 'otp_consumed_at' => null, 'otp_attempts' => 0, 'phone_verified_at' => null,
             ])->saveOrFail();
             $this->event($booking, $current ? 'hold_changed' : 'held');
+            foreach ($moved as $hold) {
+                $hold->forceFill(['status' => 'expired', 'otp_invalidated_at' => CarbonImmutable::now('UTC'), 'phone_verified_at' => null])->saveOrFail();
+                $this->event($hold, 'hold_released');
+            }
 
             return $booking;
         });
@@ -290,6 +330,33 @@ class BookingService
     }
 
     /**
+     * The last step of a journey: prove the phone, then confirm. Safe to repeat, also
+     * after a lost answer. Null means the code is wrong or no longer usable.
+     */
+    public function verifyAndConfirm(int $bookingId, #[SensitiveParameter] string $phone, #[SensitiveParameter] string $journey, #[SensitiveParameter] string $code): ?Booking
+    {
+        try {
+            return $this->confirm($bookingId, $phone, $journey);
+        } catch (BookingRefused $refusal) {
+            if ($refusal->reason !== 'unverified') {
+                throw $refusal;
+            }
+        }
+        try {
+            if (! $this->verifyCode($bookingId, $phone, $journey, $code)) {
+                return null;
+            }
+        } catch (BookingRefused $refusal) {
+            // A simultaneous request may have confirmed it meanwhile: confirm() decides.
+            if ($refusal->reason !== 'journey') {
+                throw $refusal;
+            }
+        }
+
+        return $this->confirm($bookingId, $phone, $journey);
+    }
+
+    /**
      * Turn this journey's verified hold into a confirmed booking and consume its code,
      * atomically. Repeats return the same booking and send nothing. The notice goes
      * out after commit and its outcome never changes the booking.
@@ -309,7 +376,7 @@ class BookingService
             $this->assertOpen($phone);
 
             // Discovery only: a hold changes under the phone lock, already taken.
-            $found = Booking::query()->whereKey($bookingId)->where('phone', $phone)->first();
+            $found = Booking::query()->whereKey($bookingId)->where('phone', $phone)->where('is_demo', $this->isDemo())->first();
             if (! $found || ! hash_equals($found->journey_token, hash('sha256', $journey))) {
                 return new BookingRefused('journey');
             }
@@ -333,7 +400,7 @@ class BookingService
                 return new BookingRefused('unverified');
             }
             $slot = ['starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at, 'provider_ids' => [$provider->id]];
-            $busy = $this->occupancy([$provider->id], $booking->starts_at, $booking->ends_at, $booking->id, true);
+            $busy = $this->occupancy([$provider->id], $booking->starts_at, $booking->ends_at, [$booking->id], true);
             if (! $bookable || $this->freeProviders($slot, $busy, $booking->buffer_minutes) === []) {
                 return new BookingRefused('slot');
             }
@@ -422,7 +489,7 @@ class BookingService
     private function ownedHold(int $id, string $phone, string $journey): Booking|BookingRefused
     {
         $this->assertOpen($phone);
-        $booking = Booking::query()->whereKey($id)->where('phone', $phone)->lockForUpdate()->first();
+        $booking = Booking::query()->whereKey($id)->where('phone', $phone)->where('is_demo', $this->isDemo())->lockForUpdate()->first();
         if (! $booking || ! hash_equals($booking->journey_token, hash('sha256', $journey))) {
             return new BookingRefused('journey');
         }
@@ -445,12 +512,15 @@ class BookingService
         return $booking->status === 'expired';
     }
 
-    /** @return list<Booking> */
-    private function occupancy(array $providers, CarbonImmutable $from, CarbonImmutable $to, ?int $except = null, bool $lock = false): array
+    /**
+     * @param  list<int>  $except  Bookings of the same journey.
+     * @return list<Booking>
+     */
+    private function occupancy(array $providers, CarbonImmutable $from, CarbonImmutable $to, array $except = [], bool $lock = false): array
     {
-        $query = Booking::query()->whereIn('reserved_provider_id', $providers)->active(CarbonImmutable::now('UTC'))
+        $query = Booking::query()->whereIn('reserved_provider_id', $providers)->where('is_demo', $this->isDemo())->active(CarbonImmutable::now('UTC'))
             ->where('ends_at', '>=', $from->subMinutes(60))->where('starts_at', '<=', $to->addMinutes(60));
-        if ($except !== null) {
+        if ($except !== []) {
             $query->whereKeyNot($except);
         }
         if ($lock) {
@@ -512,10 +582,11 @@ class BookingService
     private function assertOpen(string $phone): void
     {
         // E5 replaces the provisional impact check and completes the readiness gate.
-        if (! in_array(config('anis_booking.mode'), ['demo', 'live'], true) || $this->impact->isProvisional()) {
+        $mode = $this->openMode();
+        if ($mode === null) {
             throw new BookingRefused('closed');
         }
-        if (config('anis_booking.mode') === 'demo' && ! in_array($phone, config('anis_booking.demo_phones', []), true)) {
+        if ($mode === 'demo' && ! in_array($phone, config('anis_booking.demo_phones', []), true)) {
             throw new BookingRefused('closed');
         }
     }
@@ -535,15 +606,7 @@ class BookingService
     private function beneficiary(array $data): array
     {
         $data['phone'] = is_string($data['phone'] ?? null) ? $this->phone($data['phone']) : null;
-        $validator = Validator::make($data, [
-            'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email:rfc', 'max:191'],
-            'phone' => ['required', 'string'],
-            'city' => ['required', 'string', 'max:150'],
-            'hospital' => ['required', 'string', 'max:150'],
-            'age' => ['required', 'integer', 'between:0,130'],
-            'gender' => ['required', 'in:male,female'],
-        ]);
+        $validator = Validator::make($data, self::BENEFICIARY_RULES);
         if ($validator->fails()) {
             throw new BookingRefused('input');
         }
@@ -568,6 +631,8 @@ class BookingService
             Log::error('Booking database operation failed.', OperationalFailure::context($failure));
 
             throw new \RuntimeException('Booking database operation failed.');
+        } finally {
+            $this->demoCode->prune();
         }
         // Commit expiry and failed-attempt state before returning a business refusal.
         if ($result instanceof BookingRefused) {

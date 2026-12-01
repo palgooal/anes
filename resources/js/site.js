@@ -1,3 +1,5 @@
+import { config as BOOKING, initBooking } from './booking.js';
+
 var I={
   ask:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11h-9l-5 4v-4H4z"/><path d="M10 9a2 2 0 1 1 2.5 1.9c-.3.1-.5.4-.5.7V12"/><circle cx="12" cy="14" r=".6" fill="currentColor"/></svg>',
   scroll:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h11a2 2 0 0 1 2 2v1h-3M7 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V6M9 9h6M9 13h6M9 17h3"/></svg>',
@@ -52,7 +54,7 @@ var SV_COLORS=['var(--spirit)','var(--accent)','var(--sun)','var(--coral)','var(
 function renderServices(){
   $('pillars').innerHTML=TILES.map(function(t,k){return '<a class="pillar" href="#'+t.id+'" style="--c:'+SV_COLORS[k%SV_COLORS.length]+';text-decoration:none"><span class="ico">'+I[t.icon]+'</span><b>'+esc(t.t)+'</b></a>';}).join('');
   $('sv-grid').innerHTML=TILES.map(function(t,k){return '<article class="svc" style="--c:'+SV_COLORS[k%SV_COLORS.length]+'"><div class="top"><span class="ico">'+I[t.icon]+'</span><h3>'+esc(t.t)+'</h3></div><p>'+esc(t.d)+'</p>'+(t.m?'<span class="pill" style="justify-self:start">'+esc(t.m)+'</span>':'')+'<div class="actions"><a class="btn btn-spirit btn-sm" href="#'+t.id+'">ادخل إلى الخدمة</a></div></article>';}).join('');
-  $('sv-types').innerHTML=SS_TYPES.map(function(x){return '<a class="chip" href="#spiritual-support" style="text-decoration:none">'+esc(x.t)+'</a>';}).join('');
+  $('sv-types').innerHTML=BOOKING.services.map(function(x){return '<a class="chip" href="#spiritual-support" style="text-decoration:none">'+esc(x.name)+'</a>';}).join('');
   $('sv-team').innerHTML=DEPTS[0].staff.map(function(p,k){return '<div class="doc" style="display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;background:var(--surface)"><span class="avatar" style="background:'+SV_COLORS[k%SV_COLORS.length]+';width:48px;height:48px">'+initials(p[0])+'</span><div><b style="font-family:var(--display)">'+p[0]+'</b><p class="small muted">'+p[1]+'</p></div></div>';}).join('');
 }
 
@@ -158,40 +160,14 @@ function demoLogin(){
 document.addEventListener('click',function(e){if(e.target.closest('.demo-btn'))demoLogin();});
 
 /* ---------- booking modal ---------- */
-var mctx=null;
-function openBooking(opts){
-  if(!state.user){state.pending={book:opts};location.hash='#register';return;}
-  mctx=opts;
-  $('m-title').textContent=opts.title;
-  $('m-staff').innerHTML=opts.staff.map(function(s,i){return '<option value="'+i+'">'+s[0]+' — '+s[1]+'</option>';}).join('');
-  if(opts.instant){
-    $('m-day').innerHTML='<option value="-1">اليوم، أقرب وقت متاح</option>';
-    $('m-time').innerHTML='<option>خلال ٦٠ دقيقة</option>';
-  }else{
-    $('m-day').innerHTML=DAYS.map(function(d,i){return '<option value="'+i+'">'+dayLabel(d)+'</option>';}).join('');
-    $('m-time').innerHTML=TIMES.map(function(t){return '<option>'+t+'</option>';}).join('');
-  }
-  $('m-typebox').hidden=true; /* حجز الجلسة وطلب الاستشارة بمعنى واحد */
-  $('mt-s').checked=opts.type!=='استشارة';$('mt-c').checked=opts.type==='استشارة';
-  $('m-notes').value='';$('m-form').hidden=false;$('m-ok').hidden=true;
-  $('modal').hidden=false;$('m-close').focus();
-}
+/* رحلة الحجز في booking.js. وعند إغلاق بوابة الحجز تُفتح رسالة واتساب (انظر openBooking في الأسفل) */
+var openJourney=initBooking({dayLabel:dayLabel,hijri:hijri});
+var openBooking;
 function closeModal(){$('modal').hidden=true;}
 $('m-close').addEventListener('click',closeModal);
 $('modal').addEventListener('click',function(e){if(e.target===this)closeModal();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('modal').hidden)closeModal();});
 function ref(){return 'LT-'+Math.floor(100000+Math.random()*900000);}
-$('m-form').addEventListener('submit',function(e){
-  e.preventDefault();
-  var s=mctx.staff[$('m-staff').value],d=mctx.instant?new Date():DAYS[$('m-day').value],t=$('m-time').value;
-  var type='جلسة';
-  if(mctx.instant)type='جلسة اليوم';
-  var mode=document.querySelector('input[name=mmode]:checked').value;
-  var id=addBooking({title:type+' — '+(mctx.dept||''),dept:mctx.dept||'',c:mctx.c||'var(--accent)',staff:s[0],date:d,time:t,mode:mode});
-  $('m-form').hidden=true;
-  $('m-ok').hidden=false;
-  $('m-ok').innerHTML='<b>تم استلام طلب '+esc(type)+' '+esc(mode)+'</b><br>مع '+esc(s[0])+'، '+(mctx.instant?'اليوم':'يوم '+esc(dayLabel(d)))+' '+esc(t)+'.<br>رقم الطلب: <span class="num">'+id+'</span><br><a href="#record" class="small">اعرضه في سجلي</a><br><span class="small muted">نسخة عرض: في النسخة الفعلية تصل رسالة تأكيد ورابط الجلسة إلى الجوال.</span>';
-});
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-book]');if(!b)return;
   var d=DEPTS.filter(function(x){return x.id===b.getAttribute('data-book');})[0];
@@ -1340,14 +1316,22 @@ function wireSocial(){
   });
 }
 function wireWa(){wireSocial();document.querySelectorAll('[data-wa]').forEach(function(a){a.href=waUrl(waText(a.getAttribute('data-wa')));});document.querySelectorAll('.wa-num').forEach(function(x){x.textContent=WA_NUMBER?'+'+WA_NUMBER:'يُضاف لاحقاً';});}
-openBooking=function(opts){waOpen(opts.title||'طلب جلسة','أرغب في: '+(opts.title||'حجز جلسة'));};
+/* جلسة اليوم مع المناوب ليست موعدًا في المحرك، فتبقى عبر واتساب */
+var CAN_BOOK=BOOKING.open&&BOOKING.services.length>0;
+openBooking=function(opts){
+  if(CAN_BOOK&&!opts.instant){$('m-title').textContent='حجز جلسة';openJourney(opts.serviceId);return;}
+  waOpen(opts.title||'طلب جلسة','أرغب في: '+(opts.title||'حجز جلسة'));
+  if(!CAN_BOOK)$('d-body').insertAdjacentHTML('afterbegin','<p class="info">الحجز عبر الموقع غير متاح حاليًا.</p>');
+};
+document.addEventListener('click',function(e){var b=e.target.closest('[data-service]');if(b)openBooking({title:'حجز جلسة',serviceId:+b.getAttribute('data-service')});});
 var _renderUser=renderUser;
 renderUser=function(){_renderUser();['portal-demo','lock-note'].forEach(function(id){var el=$(id);if(el)el.hidden=true;});};
 var BLOCKED=['register','record','provider','provider-auth','admin','admin-login'];
 window.addEventListener('hashchange',function(){var h=location.hash.slice(1);if(BLOCKED.indexOf(h)>-1)location.replace('#home');},true);
 GATED.length=0;
 function renderTypesDisplay(){
-  $('ssd-types').innerHTML=SS_TYPES.map(function(x){return '<div class="stype" style="cursor:default"><b>'+esc(x.t)+'</b><span class="d">'+esc(x.d)+'</span><a class="btn btn-wa btn-sm" data-wa="أرغب في طلب '+esc(x.t)+'" target="_blank" rel="noopener">اطلب هذه الجلسة</a></div>';}).join('');
+  $('ssd-demo').hidden=!(CAN_BOOK&&BOOKING.demo);$('ssd-closed').hidden=CAN_BOOK;
+  $('ssd-types').innerHTML=BOOKING.services.map(function(x){return '<div class="stype" style="cursor:default"><b>'+esc(x.name)+'</b><span class="d">'+esc(x.description||'')+'</span>'+(CAN_BOOK?'<button class="btn btn-spirit btn-sm" type="button" data-service="'+x.id+'">احجز هذه الجلسة</button>':'<a class="btn btn-wa btn-sm" data-wa="أرغب في طلب '+esc(x.name)+'" target="_blank" rel="noopener">اطلب هذه الجلسة</a>')+'</div>';}).join('')||'<p class="empty">لا توجد خدمات معروضة حاليًا.</p>';
 }
 renderTypesDisplay();
 wireWa();

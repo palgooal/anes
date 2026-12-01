@@ -25,7 +25,7 @@ try {
     Notification::fake();
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 06:00:00', 'UTC'));
     $spec = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
-    config(['anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => ['966551234567', '966551234568']]);
+    config(['anis_booking.mode' => $spec['mode'], 'anis_booking.demo_phones' => $spec['mode'] === 'demo' ? ['966551234567', '966551234568'] : []]);
     $app->instance(AvailabilityImpact::class, new class implements AvailabilityImpact
     {
         public function isProvisional(): bool

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\PhoneNumber;
 use App\Services\Availability\AvailabilityImpact;
 use App\Services\Availability\ProvisionalAvailabilityImpact;
 use App\UserRole;
@@ -54,6 +55,21 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('staff-login', fn (Request $request) => Limit::perMinute(20)->by($request->ip())->response(
             fn () => back()->withInput()->withErrors(['throttle' => 'محاولات كثيرة خلال وقت قصير. انتظر دقيقة ثم حاول مجدداً.']),
         ));
+
+        // The public booking journey (BKE-FR-23), per network address, and per number when
+        // a slot is requested. The code's own limits are in BookingService.
+        RateLimiter::for('booking-slots', fn (Request $request) => Limit::perMinute(60)->by('booking-slots:'.$request->ip()));
+        RateLimiter::for('booking-code', fn (Request $request) => Limit::perMinute(20)->by('booking-code:'.$request->ip()));
+        RateLimiter::for('booking-start', function (Request $request) {
+            $phone = $request->input('phone');
+            $phone = is_string($phone) ? (PhoneNumber::normalize($phone) ?? '') : '';
+
+            return array_values(array_filter([
+                Limit::perMinute(10)->by('booking-start:minute:'.$request->ip()),
+                Limit::perHour(40)->by('booking-start:hour:'.$request->ip()),
+                $phone !== '' ? Limit::perHour(15)->by('booking-start:phone:'.hash('sha256', $phone)) : null,
+            ]));
+        });
 
         /*
          * Meta's delivery webhook (REQ-WA-58), per network address and before the

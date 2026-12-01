@@ -29,7 +29,13 @@ return [
     // enabled. It never opens the gate on its own (AVL-FR-18 and 19).
     'mode' => env('ANIS_BOOKING_MODE', 'off'),
 
-    'demo_phones' => [],
+    // Demo mode (DLV-D12): the only numbers that may book, international digits, comma separated.
+    'demo_phones' => array_values(array_filter(array_map('trim', explode(',', (string) env('ANIS_BOOKING_DEMO_PHONES', ''))))),
+
+    // Local fallback demonstration without Meta (DemoCodeFile): local environment, "log"
+    // driver, demo mode, listed numbers and the dedicated demo database only. Needs
+    // php artisan schedule:work.
+    'demo_code_file' => (bool) env('ANIS_BOOKING_DEMO_CODE_FILE', false),
 
     // Approved Utility template of the confirmation notice (BKE-EXT-02). Empty: the
     // notice is recorded as failed and nothing is sent; the booking is unaffected.

@@ -6,7 +6,9 @@ use App\Http\Controllers\Auth\JoinRequestController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\StaffLoginController;
+use App\Http\Controllers\BookingController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Staff\Availability\AvailabilityController;
 use App\Http\Controllers\Staff\Catalog\ServiceController;
 use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
@@ -21,7 +23,18 @@ use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'home')->name('home');
+Route::get('/', HomeController::class)->name('home');
+
+/*
+| The website's booking journey (BKE-FR-23): public, rate limited, and refused by
+| BookingService while the booking gate is closed. It never signs anyone in.
+*/
+Route::prefix('booking')->group(function () {
+    Route::get('/slots', [BookingController::class, 'slots'])->middleware('throttle:booking-slots')->name('booking.slots');
+    Route::post('/start', [BookingController::class, 'start'])->middleware('throttle:booking-start')->name('booking.start');
+    Route::post('/resend', [BookingController::class, 'resend'])->middleware('throttle:booking-code')->name('booking.resend');
+    Route::post('/confirm', [BookingController::class, 'confirm'])->middleware('throttle:booking-code')->name('booking.confirm');
+});
 
 /*
 | Meta's delivery webhook (PH-WA-8, REQ-WA-52 to REQ-WA-58): public, without a session

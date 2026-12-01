@@ -73,7 +73,7 @@ class BookingConfirmationTest extends TestCase
             'service_id' => $this->service->id, 'reserved_provider_id' => $this->provider->id,
             'phone' => self::PHONE, 'journey_token' => hash('sha256', self::JOURNEY),
             'starts_at' => '2026-12-06 07:00:00', 'ends_at' => '2026-12-06 08:00:00', 'duration_minutes' => 60,
-            'hold_expires_at' => now()->addMinutes(5), 'phone_verified_at' => now(),
+            'hold_expires_at' => now()->addMinutes(5), 'phone_verified_at' => now(), 'is_demo' => true,
         ]);
     }
 
@@ -262,7 +262,7 @@ class BookingConfirmationTest extends TestCase
         $hold = $this->verified();
         // Starts five minutes after this hold ends: inside the ten minute buffer.
         Booking::factory()->create([
-            'service_id' => $this->service->id, 'reserved_provider_id' => $this->provider->id, 'status' => 'confirmed',
+            'service_id' => $this->service->id, 'reserved_provider_id' => $this->provider->id, 'status' => 'confirmed', 'is_demo' => true,
             'starts_at' => '2026-12-06 08:05:00', 'ends_at' => '2026-12-06 09:05:00',
         ]);
         $this->refuses('slot', fn () => $this->confirm($hold));

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Notifications\BookingCodeNotification;
 use App\Notifications\BookingConfirmationNotification;
 use App\Notifications\WhatsAppCodeNotification;
+use App\Services\Booking\DemoCodeFile;
 use App\Services\WhatsApp\MessageLogger;
 use App\Services\WhatsApp\WhatsAppConfig;
 use App\Services\WhatsApp\WhatsAppSettings;
@@ -35,7 +36,7 @@ use Throwable;
  */
 class WhatsAppChannel
 {
-    public function __construct(private WhatsAppSettings $settings, private MessageLogger $logger, private WhatsAppTokenMonitor $tokens) {}
+    public function __construct(private WhatsAppSettings $settings, private MessageLogger $logger, private WhatsAppTokenMonitor $tokens, private DemoCodeFile $demoCode) {}
 
     /**
      * @throws RequestException when Meta rejects the message.
@@ -81,6 +82,9 @@ class WhatsAppChannel
                 return;
             }
             if ($notification->purpose === WhatsAppMessagePurpose::Booking) {
+                if ($notification instanceof BookingCodeNotification && $this->demoCode->accepts((string) $to)) {
+                    $this->demoCode->write($notification);
+                }
                 Log::info('WhatsApp booking code (log driver, not sent)');
 
                 return;

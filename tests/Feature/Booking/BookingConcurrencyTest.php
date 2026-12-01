@@ -16,6 +16,9 @@ class BookingConcurrencyTest extends TestCase
 {
     use DatabaseMigrations;
 
+    /** The booking mode; BookingConcurrencyLiveTest runs every race again in "live". */
+    protected const MODE = 'demo';
+
     private array $workers = [];
 
     private array $files = [];
@@ -66,6 +69,19 @@ class BookingConcurrencyTest extends TestCase
         ]);
         $this->assertEqualsCanonicalizing(['ok', 'refused'], array_column($results, 'result'));
         $this->assertDatabaseCount('bookings', 1);
+    }
+
+    public function test_modes_racing_for_the_same_slot_phone_and_journey_do_not_affect_each_other(): void
+    {
+        $service = $this->service();
+        $results = $this->race([
+            ['op' => 'hold', 'service' => $service->id, 'mode' => 'demo'],
+            ['op' => 'hold', 'service' => $service->id, 'mode' => 'live'],
+        ]);
+        $this->assertSame(['ok', 'ok'], array_column($results, 'result'));
+        $this->assertNotSame($results[0]['value'], $results[1]['value']);
+        $this->assertTrue(Booking::query()->findOrFail($results[0]['value'])->is_demo);
+        $this->assertFalse(Booking::query()->findOrFail($results[1]['value'])->is_demo);
     }
 
     public function test_one_phone_cannot_hold_two_slots_from_different_journeys(): void
@@ -151,7 +167,7 @@ class BookingConcurrencyTest extends TestCase
             'service_id' => $service->id, 'reserved_provider_id' => $service->providers()->sole()->id,
             'phone' => '966551234567', 'journey_token' => hash('sha256', str_repeat('a', 40)),
             'starts_at' => '2026-12-06 07:00:00', 'ends_at' => '2026-12-06 08:00:00', 'duration_minutes' => 60,
-            'phone_verified_at' => now(),
+            'phone_verified_at' => now(), 'is_demo' => static::MODE === 'demo',
         ]);
     }
 
@@ -230,7 +246,7 @@ class BookingConcurrencyTest extends TestCase
             $ready = $start.'-'.$i;
             $readyFiles[] = $ready;
             $this->files[] = $ready;
-            $process = proc_open([PHP_BINARY, base_path('tests/Support/booking-race-worker.php'), json_encode($spec + ['start' => $start, 'ready' => $ready])],
+            $process = proc_open([PHP_BINARY, base_path('tests/Support/booking-race-worker.php'), json_encode($spec + ['mode' => static::MODE, 'start' => $start, 'ready' => $ready])],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path());
             $this->assertIsResource($process);
             $this->workers[] = ['process' => $process, 'pipes' => $pipes];
