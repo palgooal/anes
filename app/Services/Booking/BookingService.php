@@ -20,6 +20,8 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -31,8 +33,8 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * Booking application operations (E2 to E4).
- * The provisional impact binding keeps writes closed, even if mode is changed.
+ * Booking application operations of the beneficiary (E2 to E4), and the booking gate.
+ * BookingAdmin adds the administrator's operations on the same locks and checks.
  */
 class BookingService
 {
@@ -48,9 +50,9 @@ class BookingService
     ];
 
     public function __construct(
-        private AvailabilityService $availability,
+        protected AvailabilityService $availability,
         private AvailabilityImpact $impact,
-        private BusinessTime $time,
+        protected BusinessTime $time,
         private LockWait $lockWait,
         private DemoCodeFile $demoCode,
     ) {}
@@ -58,9 +60,34 @@ class BookingService
     /** "demo" or "live" while the gate is open, null while it is closed. */
     public function openMode(): ?string
     {
-        $mode = config('anis_booking.mode');
+        return $this->gate()['open'] ? config('anis_booking.mode') : null;
+    }
 
-        return in_array($mode, ['demo', 'live'], true) && ! $this->impact->isProvisional() ? $mode : null;
+    /**
+     * The single reference for the gate (AVL-FR-18, 19 and 22). Readiness comes from the
+     * code alone: no setting replaces it. "live" also needs the owner's approval, which
+     * is recorded in the code and cannot be given from the environment.
+     *
+     * @return array{mode: string, impact: bool, review: bool, ready: bool, enabled: bool, approved: bool, open: bool}
+     */
+    public function gate(): array
+    {
+        $mode = config('anis_booking.mode');
+        $impact = ! $this->impact->isProvisional();
+        $review = $this->reviewPathReady();
+        $enabled = in_array($mode, ['demo', 'live'], true);
+        $approved = $mode !== 'live' || config('anis_booking.live_approved') === true;
+
+        return [
+            'mode' => $enabled ? $mode : 'off', 'impact' => $impact, 'review' => $review, 'ready' => $impact && $review,
+            'enabled' => $enabled, 'approved' => $approved, 'open' => $impact && $review && $enabled && $approved,
+        ];
+    }
+
+    /** Affected bookings are refused, listed and handled by the administrator (DLV-D05, BKE-FR-22). */
+    protected function reviewPathReady(): bool
+    {
+        return true;
     }
 
     /** Demo and real bookings never see, block or turn into one another (BKE-FR-28). */
@@ -171,14 +198,9 @@ class BookingService
             if ($free === []) {
                 return new BookingRefused('slot');
             }
-            $counts = [];
-            foreach ($free as $id) {
-                $counts[$id] = count(array_filter($busy, fn ($b) => $b->reserved_provider_id === $id && $this->time->localDate($b->starts_at) === $date));
-            }
-            usort($free, fn ($a, $b) => ($counts[$a] <=> $counts[$b]) ?: ($a <=> $b));
             $booking = $current ?? new Booking;
             $values = $data + [
-                'service_id' => $serviceId, 'reserved_provider_id' => $free[0],
+                'service_id' => $serviceId, 'reserved_provider_id' => $this->leastBusy($free, $busy, $date),
                 'delivery_method' => DeliveryMethod::Remote,
                 'starts_at' => $startsAt, 'ends_at' => $slot['ends_at'],
                 'duration_minutes' => $service->duration_minutes,
@@ -427,17 +449,17 @@ class BookingService
      * Current reads of what the hold was granted on. Lead time and horizon are rules
      * for choosing a slot, so they are not applied again to a slot already held.
      */
-    private function stillBookable(Booking $booking, Service $service, ServiceProvider $provider): bool
+    protected function stillBookable(Booking $booking, Service $service, ServiceProvider $provider, bool $currentRead = true): bool
     {
-        $provider->load(['user' => fn ($q) => $q->sharedLock()]);
+        $provider->load(['user' => fn ($q) => $q->when($currentRead, fn ($q) => $q->sharedLock())]);
         if (! $service->is_active || ! $service->{'supports_'.$booking->delivery_method->value} || ! $booking->delivery_method->isEnabled()
             || ! $provider->isAssignable() || $booking->starts_at <= CarbonImmutable::now('UTC')
             || ! DB::table('service_eligibilities')->where('service_id', $service->id)
-                ->where('service_provider_id', $provider->id)->sharedLock()->first()) {
+                ->where('service_provider_id', $provider->id)->when($currentRead, fn ($q) => $q->sharedLock())->first()) {
             return false;
         }
         $date = $this->time->localDate($booking->starts_at);
-        foreach ($this->availability->effectiveWindows($provider->id, $date, $date, $booking->delivery_method, true) as [$start, $end]) {
+        foreach ($this->availability->effectiveWindows($provider->id, $date, $date, $booking->delivery_method, $currentRead) as [$start, $end]) {
             if ($booking->starts_at >= $start && $booking->ends_at <= $end) {
                 return true;
             }
@@ -460,7 +482,7 @@ class BookingService
     }
 
     /** One automatic attempt (BKE-DEF-04), outside any lock. Never throws (DLV-C06). */
-    private function notifyConfirmed(Booking $booking, Service $service): void
+    protected function notifyConfirmed(Booking $booking, Service $service): void
     {
         $status = 'sent';
         try {
@@ -484,6 +506,42 @@ class BookingService
         } catch (Throwable $failure) {
             Log::error('Booking confirmation outcome was not recorded.', ['booking_id' => $booking->id, 'exception' => $failure::class]);
         }
+    }
+
+    /**
+     * Put a booking in the account holder's list (SIM-D05). A matching phone is not proof:
+     * numbers are reassigned and shared. The signed-in account proved its phone by code,
+     * and the reference, random and sent to the beneficiary only, proves the booking.
+     */
+    public function claim(User $user, #[SensitiveParameter] string $reference): bool
+    {
+        return $this->transaction(function () use ($user, $reference) {
+            $user = User::query()->whereKey($user->getKey())->sharedLock()->first();
+            if (! $user?->phone || ! $user->isActive() || ! $user->role->isBeneficiary()) {
+                return false;
+            }
+            $booking = Booking::query()->where('reference', strtoupper(trim($reference)))->where('is_demo', $this->isDemo())->lockForUpdate()->first();
+            if (! $booking || $booking->phone !== $user->phone || ($booking->user_id !== null && $booking->user_id !== $user->id)) {
+                return false;
+            }
+            if ($booking->user_id === null) {
+                $booking->forceFill(['user_id' => $user->id])->saveOrFail();
+                $this->event($booking, 'claimed');
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * The account holder's own proven bookings, of the current kind only.
+     *
+     * @return Collection<int, Booking>
+     */
+    public function ownedBy(User $user): Collection
+    {
+        return Booking::query()->with(['service', 'provider.user'])->where('user_id', $user->getKey())->where('is_demo', $this->isDemo())
+            ->whereNotNull('reference')->orderByDesc('starts_at')->limit(100)->get();
     }
 
     private function ownedHold(int $id, string $phone, string $journey): Booking|BookingRefused
@@ -516,9 +574,9 @@ class BookingService
      * @param  list<int>  $except  Bookings of the same journey.
      * @return list<Booking>
      */
-    private function occupancy(array $providers, CarbonImmutable $from, CarbonImmutable $to, array $except = [], bool $lock = false): array
+    protected function occupancy(array $providers, CarbonImmutable $from, CarbonImmutable $to, array $except = [], bool $lock = false, ?bool $demo = null): array
     {
-        $query = Booking::query()->whereIn('reserved_provider_id', $providers)->where('is_demo', $this->isDemo())->active(CarbonImmutable::now('UTC'))
+        $query = Booking::query()->whereIn('reserved_provider_id', $providers)->where('is_demo', $demo ?? $this->isDemo())->active(CarbonImmutable::now('UTC'))
             ->where('ends_at', '>=', $from->subMinutes(60))->where('starts_at', '<=', $to->addMinutes(60));
         if ($except !== []) {
             $query->whereKeyNot($except);
@@ -530,8 +588,24 @@ class BookingService
         return $query->get(['id', 'reserved_provider_id', 'starts_at', 'ends_at', 'buffer_minutes'])->all();
     }
 
+    /**
+     * The provider with the fewest active bookings that local day, then the lowest id (BKE-TD-11).
+     *
+     * @param  non-empty-list<int>  $free
+     */
+    protected function leastBusy(array $free, array $busy, string $date): int
+    {
+        $counts = [];
+        foreach ($free as $id) {
+            $counts[$id] = count(array_filter($busy, fn ($b) => $b->reserved_provider_id === $id && $this->time->localDate($b->starts_at) === $date));
+        }
+        usort($free, fn ($a, $b) => ($counts[$a] <=> $counts[$b]) ?: ($a <=> $b));
+
+        return $free[0];
+    }
+
     /** @return list<int> */
-    private function freeProviders(array $slot, array $busy, int $buffer): array
+    protected function freeProviders(array $slot, array $busy, int $buffer): array
     {
         return array_values(array_filter($slot['provider_ids'], function ($provider) use ($slot, $busy, $buffer) {
             foreach ($busy as $booking) {
@@ -557,12 +631,12 @@ class BookingService
             ->where('booking_events.created_at', '>', CarbonImmutable::now('UTC')->subMinutes(15))->exists();
     }
 
-    private function event(Booking $booking, string $event): void
+    protected function event(Booking $booking, string $event): void
     {
         DB::table('booking_events')->insert(['booking_id' => $booking->id, 'event' => $event, 'created_at' => CarbonImmutable::now('UTC')]);
     }
 
-    private function lockCatalog(): void
+    protected function lockCatalog(): void
     {
         if (! DB::table('catalog_locks')->where('name', 'services')->lockForUpdate()->first()) {
             throw new LogicException('Missing catalog lock.');
@@ -581,9 +655,13 @@ class BookingService
 
     private function assertOpen(string $phone): void
     {
-        // E5 replaces the provisional impact check and completes the readiness gate.
-        $mode = $this->openMode();
-        if ($mode === null) {
+        $gate = $this->gate();
+        $mode = $gate['mode'];
+        if (! $gate['open']) {
+            if ($gate['enabled']) {
+                // AVL-FR-19: the reason is for the operator, never for the visitor.
+                Log::warning('Booking refused: bookings are switched on but the gate is closed.', Arr::only($gate, ['mode', 'impact', 'review', 'approved']));
+            }
             throw new BookingRefused('closed');
         }
         if ($mode === 'demo' && ! in_array($phone, config('anis_booking.demo_phones', []), true)) {
@@ -614,14 +692,14 @@ class BookingService
         return $validator->validated();
     }
 
-    private function assertOutsideTransaction(): void
+    protected function assertOutsideTransaction(): void
     {
         if (DB::transactionLevel() !== 0) {
             throw new LogicException('Booking code delivery must run outside a transaction.');
         }
     }
 
-    private function transaction(Closure $operation): mixed
+    protected function transaction(Closure $operation): mixed
     {
         try {
             $result = $this->lockWait->run(fn () => DB::transaction($operation, 3), (int) config('anis_booking.lock_wait_seconds', 5), 'Booking');

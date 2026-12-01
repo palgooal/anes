@@ -42,6 +42,12 @@ class DashboardController extends Controller
                 'whatsappUrl' => $user->can('manage-whatsapp') ? route('staff.whatsapp') : null,
                 // ANIS-SERVICES-001: the services tab, only for whoever holds the permission.
                 'servicesUrl' => $user->can('manage-services') ? route('staff.services.index') : null,
+                // Blade pages of the bookings, after the panel's first tab, by permission.
+                'links' => array_values(array_filter([
+                    $role->isBeneficiary() ? ['k' => 'bk', 'l' => 'حجوزاتي', 'href' => route('portal.bookings')] : null,
+                    $user->can('manage-bookings') ? ['k' => 'bk', 'l' => 'الحجوزات', 'href' => route('staff.bookings.index')] : null,
+                    $role->canProvideServices() && $user->can('use-availability') ? ['k' => 'avail', 'l' => 'توافري', 'href' => route('staff.availability.index')] : null,
+                ])),
                 'pendingCount' => $user->can('manage-team')
                     ? User::staff()->where('status', AccountStatus::Pending)->count()
                     : 0,

@@ -1,0 +1,334 @@
+<?php
+
+namespace App\Services\Booking;
+
+use App\AuditAction;
+use App\AuditSubject;
+use App\Models\AuditLog;
+use App\Models\Booking;
+use App\Models\Service;
+use App\Models\ServiceProvider;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use LogicException;
+
+/**
+ * Administration of confirmed bookings (BKE-FR-12 to 20). Every write re-reads the
+ * administrator under lock, takes the engine's total lock order, and records the audit
+ * entry and the booking event in its own transaction. A booking is only ever compared
+ * with bookings of its own kind, demo or real, whatever the current mode. These
+ * operations stay available while the gate is closed: existing bookings must be served.
+ */
+class BookingAdmin extends BookingService
+{
+    public const NOTICE_HOURS = 24;
+
+    public function assign(User $actor, int $bookingId, int $providerId): Booking
+    {
+        return $this->operate($actor, $bookingId, fn () => [$providerId], function (User $actor, Booking $found, Service $service) use ($providerId) {
+            $provider = ServiceProvider::query()->whereKey($providerId)->lockForUpdate()->first();
+            $bookable = $provider && $this->stillBookable($found, $service, $provider);
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            if ($booking->starts_at <= CarbonImmutable::now('UTC')) {
+                return new BookingRefused('started');
+            }
+            if ($booking->assigned_at !== null && $booking->reserved_provider_id === $providerId) {
+                return $booking;
+            }
+            if (! $bookable || ! $this->isFree($booking, $providerId)) {
+                return new BookingRefused('provider');
+            }
+            $before = $this->snapshot($booking);
+            $action = $booking->assigned_at === null ? AuditAction::BookingAssigned : AuditAction::BookingReassigned;
+            $booking->forceFill(['reserved_provider_id' => $providerId, 'assigned_at' => CarbonImmutable::now('UTC')])->saveOrFail();
+            $this->record($actor, $action, $booking, $before);
+
+            return $booking;
+        });
+    }
+
+    /** The reference stays. The assignment is dropped unless the same provider is kept (BKE-FR-14). */
+    public function reschedule(User $actor, int $bookingId, CarbonImmutable $startsAt, bool $keepProvider = false, bool $exception = false, ?string $reason = null): Booking
+    {
+        $startsAt = $startsAt->utc();
+        $eligible = fn (Booking $found) => ServiceProvider::query()
+            ->whereHas('services', fn ($q) => $q->where('services.id', $found->service_id))->pluck('id')->all();
+
+        return $this->operate($actor, $bookingId, $eligible, function (User $actor, Booking $found, Service $service, array $locked) use ($startsAt, $keepProvider, $exception, $reason) {
+            $date = $this->time->localDate($startsAt);
+            $slot = collect($this->availability->candidateSlots($service->id, $date, $date, $found->delivery_method, true, $locked))
+                ->first(fn ($slot) => $slot['starts_at']->equalTo($startsAt));
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            if ($refusal = $this->noticeRefusal($booking, $exception, $reason, false)) {
+                return $refusal;
+            }
+            if (! $slot || $booking->starts_at->equalTo($startsAt)) {
+                return new BookingRefused('slot');
+            }
+            $busy = $this->occupancy($slot['provider_ids'], $this->time->startOfLocalDay($date), $this->time->endOfLocalDay($date), [$booking->id], true, $booking->is_demo);
+            $free = $this->freeProviders($slot, $busy, config('anis_booking.buffer_minutes'));
+            if ($free === []) {
+                return new BookingRefused('slot');
+            }
+            $keep = $keepProvider && $booking->assigned_at !== null;
+            if ($keep && ! in_array($booking->reserved_provider_id, $free, true)) {
+                return new BookingRefused('provider');
+            }
+            $before = $this->snapshot($booking);
+            $late = $this->isLate($booking);
+            $booking->forceFill([
+                'starts_at' => $startsAt, 'ends_at' => $slot['ends_at'], 'duration_minutes' => $service->duration_minutes,
+                'buffer_minutes' => config('anis_booking.buffer_minutes'),
+                'reserved_provider_id' => $keep ? $booking->reserved_provider_id : $this->leastBusy($free, $busy, $date),
+                'assigned_at' => $keep ? $booking->assigned_at : null,
+                'rescheduled_at' => CarbonImmutable::now('UTC'), 'reminded_at' => null,
+            ])->saveOrFail();
+            $this->record($actor, AuditAction::BookingRescheduled, $booking, $before);
+            if ($late) {
+                $this->record($actor, AuditAction::BookingException24h, $booking, null, $this->reason($reason));
+            }
+
+            return $booking;
+        });
+    }
+
+    public function cancel(User $actor, int $bookingId, ?string $reason, bool $exception = false): Booking
+    {
+        return $this->operate($actor, $bookingId, null, function (User $actor, Booking $found) use ($reason, $exception) {
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            if ($refusal = $this->noticeRefusal($booking, $exception, $reason, true)) {
+                return $refusal;
+            }
+            $before = $this->snapshot($booking);
+            $booking->forceFill(['status' => 'cancelled'])->saveOrFail();
+            $this->record($actor, AuditAction::BookingCancelled, $booking, $before, $this->reason($reason));
+            if ($this->isLate($booking)) {
+                $this->record($actor, AuditAction::BookingException24h, $booking, null, $this->reason($reason));
+            }
+
+            return $booking;
+        });
+    }
+
+    /** Completed or no-show: by hand, and only once the session has started (BKE-FR-17). */
+    public function close(User $actor, int $bookingId, bool $attended): Booking
+    {
+        return $this->operate($actor, $bookingId, null, function (User $actor, Booking $found) use ($attended) {
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            if ($booking->starts_at > CarbonImmutable::now('UTC')) {
+                return new BookingRefused('not_started');
+            }
+            $before = $this->snapshot($booking);
+            $booking->forceFill(['status' => $attended ? 'completed' : 'no_show'])->saveOrFail();
+            $this->record($actor, $attended ? AuditAction::BookingCompleted : AuditAction::BookingNoShow, $booking, $before);
+
+            return $booking;
+        });
+    }
+
+    /** Claimed under lock, at most once a minute (BKE-FR-20); sent after commit. */
+    public function resendConfirmation(User $actor, int $bookingId): Booking
+    {
+        $this->assertOutsideTransaction();
+        [$booking, $service] = $this->operate($actor, $bookingId, null, function (User $actor, Booking $found, Service $service) {
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            $now = CarbonImmutable::now('UTC');
+            if ($booking->starts_at <= $now) {
+                return new BookingRefused('started');
+            }
+            if (! $booking->allowsMessages()) {
+                return new BookingRefused('message');
+            }
+            if (max($booking->confirmed_at, $booking->confirmation_attempted_at) > $now->subMinute()) {
+                return new BookingRefused('wait');
+            }
+            $booking->forceFill(['confirmation_status' => 'pending', 'confirmation_attempted_at' => $now])->saveOrFail();
+            $this->record($actor, AuditAction::BookingConfirmationResent, $booking);
+
+            return [$booking, $service];
+        });
+        $this->notifyConfirmed($booking, $service);
+
+        return $booking;
+    }
+
+    /** The administrator reminded the beneficiary by hand (SIM-D05). Nothing is sent from here. */
+    public function markReminded(User $actor, int $bookingId): Booking
+    {
+        return $this->operate($actor, $bookingId, null, function (User $actor, Booking $found) {
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused || $booking->reminded_at !== null) {
+                return $booking;
+            }
+            if (! $booking->allowsMessages()) {
+                return new BookingRefused('message');
+            }
+            if (! $booking->needsReminder() || $booking->localDate() !== $this->tomorrow()) {
+                return new BookingRefused('reminder');
+            }
+            $booking->forceFill(['reminded_at' => CarbonImmutable::now('UTC')])->saveOrFail();
+            $this->record($actor, AuditAction::BookingReminded, $booking);
+
+            return $booking;
+        });
+    }
+
+    public function tomorrow(): string
+    {
+        return CarbonImmutable::now($this->time->zone())->addDay()->format('Y-m-d');
+    }
+
+    /** Whether changing this booking needs the documented exception (BKE-FR-16). */
+    public function isLate(Booking $booking): bool
+    {
+        return $booking->starts_at < CarbonImmutable::now('UTC')->addHours(self::NOTICE_HOURS);
+    }
+
+    /**
+     * Advisory list for the screen; assign() decides again under lock.
+     *
+     * @return Collection<int, ServiceProvider>
+     */
+    public function assignableProviders(Booking $booking): Collection
+    {
+        $service = $booking->service;
+
+        return $service->providers()->with('user')->orderBy('service_providers.id')->get()
+            ->filter(fn (ServiceProvider $provider) => $this->stillBookable($booking, $service, $provider, false) && $this->isFree($booking, $provider->id, false))
+            ->values();
+    }
+
+    /**
+     * Advisory slots of one local day; reschedule() decides again under lock.
+     *
+     * @return list<array{starts_at: string, time: string, keeps: bool}>
+     */
+    public function rescheduleSlots(Booking $booking, string $date): array
+    {
+        $slots = $this->availability->candidateSlots($booking->service_id, $date, $date, $booking->delivery_method);
+        $busy = $slots === [] ? [] : $this->occupancy(array_unique(array_merge(...array_column($slots, 'provider_ids'))),
+            $slots[0]['starts_at'], end($slots)['ends_at'], [$booking->id], false, $booking->is_demo);
+        $offered = [];
+        foreach ($slots as $slot) {
+            $free = $this->freeProviders($slot, $busy, config('anis_booking.buffer_minutes'));
+            if ($free !== [] && ! $slot['starts_at']->equalTo($booking->starts_at)) {
+                $offered[] = ['starts_at' => $slot['starts_at']->toIso8601String(), 'time' => $this->time->localTime($slot['starts_at']),
+                    'keeps' => $booking->assigned_at !== null && in_array($booking->reserved_provider_id, $free, true)];
+            }
+        }
+
+        return $offered;
+    }
+
+    /**
+     * Total lock order: catalog, users, service, providers, closures. The operation then
+     * reads availability and locks the booking last. The catalog lock keeps the
+     * discovered row current: every operation that moves a booking holds it.
+     *
+     * @param  ?Closure(Booking): list<int>  $providers  Further profiles the operation may use.
+     */
+    private function operate(User $actor, int $bookingId, ?Closure $providers, Closure $operation): mixed
+    {
+        return $this->transaction(function () use ($actor, $bookingId, $providers, $operation) {
+            $this->lockCatalog();
+            $found = Booking::query()->find($bookingId);
+            if (! $found) {
+                return new BookingRefused('status');
+            }
+            $ids = array_values(array_unique([$found->reserved_provider_id, ...($providers ? $providers($found) : [])]));
+            $accounts = ServiceProvider::query()->whereKey($ids)->pluck('user_id')->all();
+            $actor = User::query()->whereKey([...$accounts, $actor->getKey()])->orderBy('id')->lockForUpdate()->get()->find($actor->getKey());
+            if (! $actor || Gate::forUser($actor)->denies('manage-bookings')) {
+                return new BookingRefused('forbidden');
+            }
+            $service = Service::query()->whereKey($found->service_id)->sharedLock()->firstOrFail();
+            ServiceProvider::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            if (! DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first()) {
+                throw new LogicException('Missing closures lock.');
+            }
+
+            return $operation($actor, $found, $service, $ids);
+        });
+    }
+
+    private function confirmed(Booking $found): Booking|BookingRefused
+    {
+        $booking = Booking::query()->whereKey($found->id)->lockForUpdate()->firstOrFail();
+
+        return $booking->status === 'confirmed' ? $booking : new BookingRefused('status');
+    }
+
+    private function isFree(Booking $booking, int $providerId, bool $lock = true): bool
+    {
+        $slot = ['starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at, 'provider_ids' => [$providerId]];
+        $busy = $this->occupancy([$providerId], $booking->starts_at, $booking->ends_at, [$booking->id], $lock, $booking->is_demo);
+
+        return $this->freeProviders($slot, $busy, $booking->buffer_minutes) !== [];
+    }
+
+    private function noticeRefusal(Booking $booking, bool $exception, ?string $reason, bool $reasonAlways): ?BookingRefused
+    {
+        if ($booking->starts_at <= CarbonImmutable::now('UTC')) {
+            return new BookingRefused('started');
+        }
+        if ($this->isLate($booking) && ! $exception) {
+            return new BookingRefused('exception');
+        }
+        if (($reasonAlways || $this->isLate($booking)) && $this->reason($reason) === null) {
+            return new BookingRefused('reason');
+        }
+
+        return null;
+    }
+
+    private function reason(?string $reason): ?string
+    {
+        $reason = Service::trimName((string) $reason);
+
+        return mb_strlen($reason) >= 10 && mb_strlen($reason) <= 500 ? $reason : null;
+    }
+
+    /** @return array<string, int|string|bool> Operational fields only, never beneficiary data (BKE-FR-25). */
+    private function snapshot(Booking $booking): array
+    {
+        return [
+            'status' => $booking->status,
+            'reserved_provider_id' => $booking->reserved_provider_id,
+            'assigned' => $booking->assigned_at !== null,
+            'starts_at' => $booking->starts_at->utc()->format('Y-m-d H:i:s'),
+            'ends_at' => $booking->ends_at->utc()->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /** @param  ?array<string, int|string|bool>  $before */
+    private function record(User $actor, AuditAction $action, Booking $booking, ?array $before = null, ?string $reason = null): void
+    {
+        $changes = [];
+        foreach ($before === null ? [] : $this->snapshot($booking) as $field => $new) {
+            if ($before[$field] !== $new) {
+                $changes[$field] = ['old' => $before[$field], 'new' => $new];
+            }
+        }
+        AuditLog::record($actor, $action, AuditSubject::Booking, $booking->id, $changes, $reason);
+        $this->event($booking, str_replace('booking.', '', $action->value));
+    }
+}

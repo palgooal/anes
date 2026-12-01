@@ -78,13 +78,14 @@ class AvailabilityService
 
         return $this->write(function () use ($actor, $provider, $values) {
             $actor = $this->lockActor($actor);
-            $provider = $this->lockProvider($provider->getKey());
+            $provider = $this->lockProvider($actor, $provider->getKey());
+            $already = $this->impact->affectedBookings($provider->id);
             $this->assertRuleIsFree($provider->id, $values);
 
             $rule = new AvailabilityRule;
             $rule->forceFill(['service_provider_id' => $provider->id] + $this->ruleColumns($values));
             $this->persist($rule);
-            $this->checkImpact($provider->id);
+            $this->checkImpact($provider->id, $already);
 
             $this->audit($actor, AuditAction::AvailabilityRuleCreated, AuditSubject::AvailabilityRule, $rule->id, [], $this->ruleSnapshot($rule));
 
@@ -101,7 +102,8 @@ class AvailabilityService
 
         return $this->write(function () use ($actor, $rule, $values) {
             $actor = $this->lockActor($actor);
-            $this->lockProvider($rule->service_provider_id);
+            $this->lockProvider($actor, $rule->service_provider_id);
+            $already = $this->impact->affectedBookings($rule->service_provider_id);
             $locked = $this->lockRow(AvailabilityRule::class, $rule->getKey());
             $before = $this->ruleSnapshot($locked);
             $this->assertRuleIsFree($locked->service_provider_id, $values, $locked->id);
@@ -114,7 +116,7 @@ class AvailabilityService
             }
 
             $this->persist($locked);
-            $this->checkImpact($locked->service_provider_id);
+            $this->checkImpact($locked->service_provider_id, $already);
             $this->audit($actor, AuditAction::AvailabilityRuleUpdated, AuditSubject::AvailabilityRule, $locked->id, $before, $after);
 
             return $locked;
@@ -125,12 +127,13 @@ class AvailabilityService
     {
         $this->write(function () use ($actor, $rule) {
             $actor = $this->lockActor($actor);
-            $this->lockProvider($rule->service_provider_id);
+            $this->lockProvider($actor, $rule->service_provider_id);
+            $already = $this->impact->affectedBookings($rule->service_provider_id);
             $locked = $this->lockRow(AvailabilityRule::class, $rule->getKey());
             $before = $this->ruleSnapshot($locked);
 
             $this->remove($locked);
-            $this->checkImpact($locked->service_provider_id);
+            $this->checkImpact($locked->service_provider_id, $already);
             $this->audit($actor, AuditAction::AvailabilityRuleDeleted, AuditSubject::AvailabilityRule, $locked->id, $before, []);
         });
     }
@@ -153,12 +156,13 @@ class AvailabilityService
 
         return $this->write(function () use ($actor, $provider, $values) {
             $actor = $this->lockActor($actor);
-            $providerId = $this->lockBlockOwner($provider?->getKey());
+            $providerId = $this->lockBlockOwner($actor, $provider?->getKey());
+            $already = $this->impact->affectedBookings($providerId);
 
             $block = new AvailabilityBlock;
             $block->forceFill(['service_provider_id' => $providerId] + $values);
             $this->persist($block);
-            $this->checkImpact($providerId);
+            $this->checkImpact($providerId, $already);
 
             $this->audit($actor, AuditAction::AvailabilityBlockCreated, AuditSubject::AvailabilityBlock, $block->id, [], $this->blockSnapshot($block));
 
@@ -178,7 +182,8 @@ class AvailabilityService
 
         return $this->write(function () use ($actor, $block, $values) {
             $actor = $this->lockActor($actor);
-            $this->lockBlockOwner($block->service_provider_id);
+            $this->lockBlockOwner($actor, $block->service_provider_id);
+            $already = $this->impact->affectedBookings($block->service_provider_id);
             $locked = $this->lockRow(AvailabilityBlock::class, $block->getKey());
             $now = CarbonImmutable::now();
 
@@ -205,7 +210,7 @@ class AvailabilityService
             }
 
             $this->persist($locked);
-            $this->checkImpact($locked->service_provider_id);
+            $this->checkImpact($locked->service_provider_id, $already);
             $this->audit($actor, AuditAction::AvailabilityBlockUpdated, AuditSubject::AvailabilityBlock, $locked->id, $before, $after);
 
             return $locked;
@@ -216,7 +221,8 @@ class AvailabilityService
     {
         $this->write(function () use ($actor, $block) {
             $actor = $this->lockActor($actor);
-            $this->lockBlockOwner($block->service_provider_id);
+            $this->lockBlockOwner($actor, $block->service_provider_id);
+            $already = $this->impact->affectedBookings($block->service_provider_id);
             $locked = $this->lockRow(AvailabilityBlock::class, $block->getKey());
 
             if ($locked->periodEnd() <= CarbonImmutable::now()) {
@@ -225,7 +231,7 @@ class AvailabilityService
 
             $before = $this->blockSnapshot($locked);
             $this->remove($locked);
-            $this->checkImpact($locked->service_provider_id);
+            $this->checkImpact($locked->service_provider_id, $already);
             $this->audit($actor, AuditAction::AvailabilityBlockDeleted, AuditSubject::AvailabilityBlock, $locked->id, $before, []);
         });
     }
@@ -534,38 +540,61 @@ class AvailabilityService
     }
 
     /**
-     * The impact check (AVL-FR-16), after the write and before commit.
+     * The impact check (AVL-FR-16), after the write and before commit: only bookings this
+     * change takes out of availability refuse it, not those that were already outside.
+     *
+     * @param  array<int, string>  $already  the answer before the write
      */
-    private function checkImpact(?int $providerId): void
+    private function checkImpact(?int $providerId, array $already): void
     {
-        $affected = $this->impact->affectedBookings($providerId);
+        $affected = array_diff_key($this->impact->affectedBookings($providerId), $already);
 
         if ($affected !== []) {
-            throw AvailabilityRefused::affectsBookings($affected);
+            throw AvailabilityRefused::affectsBookings(array_values($affected));
         }
     }
 
     /**
-     * Re-read the acting account under lock and check it may still manage
-     * availability. The instance loaded for the request is not trusted.
+     * Re-read the acting account under lock and check it may still manage availability,
+     * its own (P2-D01) or everyone's. The instance loaded for the request is not trusted.
      */
     private function lockActor(User $actor): User
     {
         $fresh = User::query()->whereKey($actor->getKey())->lockForUpdate()->first();
 
-        if ($fresh === null || Gate::forUser($fresh)->denies('manage-availability')) {
+        // No profile is read before its lock: that would start an InnoDB snapshot too early.
+        if ($fresh === null || (Gate::forUser($fresh)->denies('manage-availability')
+            && ! ($fresh->isActive() && $fresh->role->canProvideServices()))) {
             throw AvailabilityRefused::notAuthorized();
         }
 
         return $fresh;
     }
 
-    private function lockProvider(int $providerId): ServiceProvider
+    private function assertManages(User $actor): void
+    {
+        if (Gate::forUser($actor)->denies('manage-availability')) {
+            throw AvailabilityRefused::notAuthorized();
+        }
+    }
+
+    private function lockProvider(User $actor, int $providerId): ServiceProvider
     {
         $provider = ServiceProvider::query()->whereKey($providerId)->lockForUpdate()->first();
 
         if ($provider === null) {
             throw AvailabilityRefused::because('availability', 'ملف مقدم الخدمة غير موجود.');
+        }
+
+        // AVL-FR-02: a provider reaches only their own profile.
+        if ($provider->user_id !== $actor->id) {
+            $this->assertManages($actor);
+        }
+
+        // The impact check reads closures, and a closure's check reads rules: without this
+        // the two writes could deadlock. Providers do not wait for each other.
+        if (DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first() === null) {
+            throw new LogicException('The lock row "closures" is missing.');
         }
 
         return $provider;
@@ -575,11 +604,13 @@ class AvailabilityService
      * Leave is serialised on the provider's profile row; general closures on the
      * permanent "closures" lock row. Returns the provider id (null for a closure).
      */
-    private function lockBlockOwner(?int $providerId): ?int
+    private function lockBlockOwner(User $actor, ?int $providerId): ?int
     {
         if ($providerId !== null) {
-            return $this->lockProvider($providerId)->id;
+            return $this->lockProvider($actor, $providerId)->id;
         }
+
+        $this->assertManages($actor);
 
         if (DB::table('operation_locks')->where('name', 'closures')->lockForUpdate()->first() === null) {
             throw new LogicException('The lock row "closures" is missing.');

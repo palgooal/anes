@@ -20,10 +20,23 @@
         array_splice($tabs, 4, 0, [['key' => 'svc', 'label' => 'الخدمات ومقدمو الخدمة', 'url' => route('staff.services.index')]]);
     }
 
+    // BKE-FR-26: bookings, only for whoever manages them.
+    if ($user->can('manage-bookings')) {
+        array_splice($tabs, 1, 0, [['key' => 'bk', 'label' => 'الحجوزات', 'url' => route('staff.bookings.index')]]);
+    }
+
     // REQ-WA-43: only for whoever holds the WhatsApp settings permission.
     if ($user->can('manage-whatsapp')) {
         $tabs[] = ['key' => 'whatsapp', 'label' => 'إعدادات واتساب', 'url' => route('staff.whatsapp')];
     }
+
+    // A provider's own availability (P2-D01) and a beneficiary's own bookings (SIM-D05).
+    if ($user->role->isBeneficiary()) {
+        $tabs = [['key' => 'home', 'label' => 'صفحتي', 'url' => route('portal')], ['key' => 'bk', 'label' => 'حجوزاتي', 'url' => route('portal.bookings')]];
+    } elseif ($user->cannot('manage-team')) {
+        $tabs = [['key' => 'home', 'label' => 'لوحتي', 'url' => route('staff.dashboard')], ['key' => 'svc', 'label' => 'توافري', 'url' => route('staff.availability.index')]];
+    }
+    $area = $user->role->isBeneficiary() ? 'صفحة المستفيد' : ($user->can('manage-team') ? 'لوحة الإدارة' : 'لوحة '.$user->role->label());
 @endphp
 
 <!doctype html>
@@ -40,9 +53,9 @@
 <body>
 <div class="app" dir="rtl" lang="ar">
 <header class="top"><div class="wrap bar">
-  <a class="brand no-underline" href="{{ route('staff.dashboard') }}">
+  <a class="brand no-underline" href="{{ route('dashboard') }}">
     <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="var(--role)"/><path d="M11 32V19a9 9 0 0 1 18 0v13z" fill="#fff"/><path d="M15 32V20a5 5 0 0 1 10 0v12z" fill="var(--role)"/><circle cx="20" cy="23" r="2.4" fill="var(--sun)"/></svg>
-    <span>خدمة الدعم والمساندة لمرضى الرعاية التلطيفية<small>لوحة الإدارة</small></span>
+    <span>خدمة الدعم والمساندة لمرضى الرعاية التلطيفية<small>{{ $area }}</small></span>
   </a>
   <div class="ub">
     <span class="who">{{ $user->name }} · {{ $user->role->label() }}</span>
@@ -66,7 +79,7 @@
     @endisset
   </div>
 
-  <nav class="tabs" aria-label="أقسام لوحة الإدارة">
+  <nav class="tabs" aria-label="أقسام {{ $area }}">
     @foreach ($tabs as $tab)
       <a href="{{ $tab['url'] }}" @class(['on' => $tab['key'] === $active]) @if ($tab['key'] === $active) aria-current="page" @endif>
         {{ $tab['label'] }}<span class="nb">{{ ! empty($tab['badge']) ? strtr((string) $tab['badge'], ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩']) : '' }}</span>

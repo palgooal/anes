@@ -123,6 +123,8 @@ function buildTabs(){
   /* WhatsApp settings (a Blade page): the server sends its URL only to whoever holds
      manage-whatsapp, so the tab is added once, last, as in the staff layout. */
   if(APP.whatsappUrl&&!TABS.some(function(t){return t.k==='whatsapp';}))TABS.push({k:'whatsapp',l:'إعدادات واتساب',href:APP.whatsappUrl,r:function(){return '';}});
+  /* Bookings and own availability (Blade pages), after the first tab. */
+  (APP.links||[]).forEach(function(l,i){if(!TABS.some(function(t){return t.k===l.k;}))TABS.splice(1+i,0,{k:l.k,l:l.l,href:l.href,r:function(){return '';}});});
   $('tabs').innerHTML=TABS.map(function(t){return '<button type="button" role="tab" data-tab="'+t.k+'">'+t.l+'<span class="nb" id="nb-'+t.k+'"></span></button>';}).join('');
   /* ?tab=key opens that tab (used when returning from a Blade page such as /staff/team) */
   var wanted=new URLSearchParams(location.search).get('tab');

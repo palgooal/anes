@@ -13,6 +13,7 @@
               <span class="pill">{{ $block->isFullDays() ? 'أيام كاملة' : 'جزء من يوم' }}</span>
             </div>
             <p class="small col-span-full">{{ $block->reason }}</p>
+            @can('manage-availability')
             <div class="acts flex flex-wrap gap-2">
               <a class="btn btn-g btn-s" href="{{ route('staff.availability.blocks.edit', $block) }}">تعديل</a>
               <form method="POST" action="{{ route('staff.availability.blocks.destroy', $block) }}" data-confirm="حذف هذا الإغلاق؟">
@@ -20,6 +21,7 @@
                 <button class="btn btn-g btn-s" type="submit">حذف</button>
               </form>
             </div>
+            @endcan
           </article>
         @empty
           <p class="empty">لا توجد إغلاقات قائمة أو قادمة.</p>
@@ -27,6 +29,7 @@
       </div>
     </section>
 
+    @can('manage-availability')
     <form method="POST" action="{{ route('staff.availability.closures.store') }}" class="card grid gap-2.5" novalidate aria-labelledby="add-closure">
       @csrf
       <h3 id="add-closure" class="text-[1rem]">إضافة إغلاق عام</h3>
@@ -35,5 +38,6 @@
       @include('staff.availability._reason', ['value' => old('reason')])
       <button class="btn btn-p btn-s justify-self-start" type="submit">أضف الإغلاق</button>
     </form>
+    @endcan
   </div>
 </x-staff-layout>

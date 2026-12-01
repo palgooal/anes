@@ -11,6 +11,7 @@ use App\Notifications\BookingCodeNotification;
 use App\Notifications\BookingConfirmationNotification;
 use App\Services\Availability\AvailabilityImpact;
 use App\Services\Availability\AvailabilityService;
+use App\Services\Availability\ProvisionalAvailabilityImpact;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +63,7 @@ class BookingControllerTest extends TestCase
                 return [];
             }
         });
-        config(['anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => [self::PHONE, '966551234568']]);
+        config(['anis_booking.live_approved' => true, 'anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => [self::PHONE, '966551234568']]);
         Notification::fake();
     }
 
@@ -130,6 +131,8 @@ class BookingControllerTest extends TestCase
     {
         if ($real) {
             $this->open();
+        } else {
+            $this->app->bind(AvailabilityImpact::class, ProvisionalAvailabilityImpact::class);
         }
         config(['anis_booking.mode' => $mode]);
         $this->withSession(['booking' => ['id' => 1, 'phone' => self::PHONE, 'journey' => str_repeat('a', 64)]]);

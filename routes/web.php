@@ -9,7 +9,9 @@ use App\Http\Controllers\Auth\StaffLoginController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\MyBookingsController;
 use App\Http\Controllers\Staff\Availability\AvailabilityController;
+use App\Http\Controllers\Staff\BookingAdminController;
 use App\Http\Controllers\Staff\Catalog\ServiceController;
 use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
 use App\Http\Controllers\Staff\Catalog\ServiceOrderController;
@@ -80,6 +82,8 @@ Route::prefix('staff')->middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
     Route::get('/portal', [DashboardController::class, 'show'])->middleware('role:beneficiary')->name('portal');
+    Route::get('/portal/bookings', [MyBookingsController::class, 'index'])->middleware('role:beneficiary')->name('portal.bookings');
+    Route::post('/portal/bookings', [MyBookingsController::class, 'store'])->middleware(['role:beneficiary', 'throttle:booking-claim'])->name('portal.bookings.store');
     Route::get('/staff/dashboard', [DashboardController::class, 'show'])->middleware('role:staff')->name('staff.dashboard');
     Route::post('/logout', LogoutController::class)->name('logout');
 });
@@ -122,10 +126,11 @@ Route::prefix('staff')->middleware(['auth', 'role:staff', 'can:manage-services']
 });
 
 /*
-| Administration: provider availability, leave and general closures (ANIS-AVAILABILITY-001).
-| An active administrator only; writes re-check it under lock.
+| Provider availability, leave and general closures (ANIS-AVAILABILITY-001). A provider
+| reaches only their own profile and reads closures (P2-D01); an administrator manages
+| all. The controller hides the rest, and writes re-check both under lock.
 */
-Route::prefix('staff/availability')->middleware(['auth', 'role:staff', 'can:manage-availability'])->group(function () {
+Route::prefix('staff/availability')->middleware(['auth', 'role:staff', 'can:use-availability'])->group(function () {
     Route::get('/', [AvailabilityController::class, 'index'])->name('staff.availability.index');
     Route::get('/{profile}', [AvailabilityController::class, 'show'])->whereNumber('profile')->name('staff.availability.show');
     Route::post('/{profile}/rules', [AvailabilityController::class, 'storeRule'])->whereNumber('profile')->name('staff.availability.rules.store');
@@ -134,10 +139,28 @@ Route::prefix('staff/availability')->middleware(['auth', 'role:staff', 'can:mana
     Route::put('/rules/{rule}', [AvailabilityController::class, 'updateRule'])->name('staff.availability.rules.update');
     Route::delete('/rules/{rule}', [AvailabilityController::class, 'destroyRule'])->name('staff.availability.rules.destroy');
     Route::get('/closures', [AvailabilityController::class, 'closures'])->name('staff.availability.closures');
-    Route::post('/closures', [AvailabilityController::class, 'storeClosure'])->name('staff.availability.closures.store');
+    Route::post('/closures', [AvailabilityController::class, 'storeClosure'])->middleware('can:manage-availability')->name('staff.availability.closures.store');
     Route::get('/blocks/{block}/edit', [AvailabilityController::class, 'editBlock'])->name('staff.availability.blocks.edit');
     Route::put('/blocks/{block}', [AvailabilityController::class, 'updateBlock'])->name('staff.availability.blocks.update');
     Route::delete('/blocks/{block}', [AvailabilityController::class, 'destroyBlock'])->name('staff.availability.blocks.destroy');
+});
+
+/*
+| Administration: bookings (BKE-FR-12 to 22), tomorrow's reminders and the readiness of
+| the gate. An active administrator only; writes re-check it under lock.
+*/
+Route::prefix('staff/bookings')->middleware(['auth', 'role:staff', 'can:manage-bookings'])->group(function () {
+    Route::get('/', [BookingAdminController::class, 'index'])->name('staff.bookings.index');
+    Route::post('/search', [BookingAdminController::class, 'search'])->name('staff.bookings.search');
+    Route::get('/reminders', [BookingAdminController::class, 'reminders'])->name('staff.bookings.reminders');
+    Route::get('/readiness', [BookingAdminController::class, 'readiness'])->name('staff.bookings.readiness');
+    Route::get('/{booking:reference}', [BookingAdminController::class, 'show'])->name('staff.bookings.show');
+    Route::post('/{booking:reference}/assign', [BookingAdminController::class, 'assign'])->name('staff.bookings.assign');
+    Route::post('/{booking:reference}/reschedule', [BookingAdminController::class, 'reschedule'])->name('staff.bookings.reschedule');
+    Route::post('/{booking:reference}/cancel', [BookingAdminController::class, 'cancel'])->name('staff.bookings.cancel');
+    Route::post('/{booking:reference}/close', [BookingAdminController::class, 'close'])->name('staff.bookings.close');
+    Route::post('/{booking:reference}/resend', [BookingAdminController::class, 'resend'])->name('staff.bookings.resend');
+    Route::post('/{booking:reference}/reminded', [BookingAdminController::class, 'reminded'])->name('staff.bookings.reminded');
 });
 
 /*

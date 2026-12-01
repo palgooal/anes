@@ -5,7 +5,7 @@ namespace App\Providers;
 use App\Models\User;
 use App\PhoneNumber;
 use App\Services\Availability\AvailabilityImpact;
-use App\Services\Availability\ProvisionalAvailabilityImpact;
+use App\Services\Booking\BookingImpact;
 use App\UserRole;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -23,9 +23,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Phase 2's impact check knows no bookings (AVL-FR-17); the booking engine
-        // replaces this binding with the real check (BKE-FR-21).
-        $this->app->bind(AvailabilityImpact::class, ProvisionalAvailabilityImpact::class);
+        // The real impact check (BKE-FR-21).
+        $this->app->bind(AvailabilityImpact::class, BookingImpact::class);
     }
 
     /**
@@ -71,6 +70,12 @@ class AppServiceProvider extends ServiceProvider
             ]));
         });
 
+        // "My bookings": a reference must not be guessable.
+        RateLimiter::for('booking-claim', fn (Request $request) => [
+            Limit::perMinute(5)->by('booking-claim:minute:'.$request->user()?->getKey()),
+            Limit::perDay(30)->by('booking-claim:day:'.$request->user()?->getKey()),
+        ]);
+
         /*
          * Meta's delivery webhook (REQ-WA-58), per network address and before the
          * signature is checked, so forged requests are capped too. Meta sends again
@@ -100,6 +105,13 @@ class AppServiceProvider extends ServiceProvider
 
         /** Provider availability and general closures (ANIS-AVAILABILITY-001 4): an active administrator; writes re-check it under lock. */
         Gate::define('manage-availability', fn (User $user): bool => $user->role === UserRole::Admin && $user->isActive());
+
+        /** Own availability (P2-D01, AVL-FR-03): an administrator, or an active provider with a profile; AvailabilityService checks whose it is under lock. */
+        Gate::define('use-availability', fn (User $user): bool => $user->isActive() && ($user->role === UserRole::Admin
+            || ($user->role->canProvideServices() && $user->serviceProvider()->exists())));
+
+        /** Bookings and beneficiary data (BKE-FR-25 and 26): an active administrator; writes re-check it under lock. */
+        Gate::define('manage-bookings', fn (User $user): bool => $user->role === UserRole::Admin && $user->isActive());
 
         View::share('waNumber', config('services.whatsapp.number'));
     }

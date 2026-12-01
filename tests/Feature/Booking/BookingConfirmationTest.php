@@ -63,7 +63,7 @@ class BookingConfirmationTest extends TestCase
                 return [];
             }
         });
-        config(['anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => [self::PHONE, '966551234568']]);
+        config(['anis_booking.live_approved' => true, 'anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => [self::PHONE, '966551234568']]);
     }
 
     /** A verified hold as hold(), sendCode() and verifyCode() leave it (covered in E2). */

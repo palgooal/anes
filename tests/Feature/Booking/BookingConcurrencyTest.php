@@ -224,6 +224,175 @@ class BookingConcurrencyTest extends TestCase
         $this->assertSame('held', $booking->fresh()->status);
     }
 
+    /** @return array{0: Service, 1: ServiceProvider, 2: ServiceProvider, 3: int} */
+    private function administration(): array
+    {
+        $service = $this->service();
+        $second = ServiceProvider::factory()->create();
+        $service->providers()->attach($second);
+        $admin = User::factory()->admin()->create();
+        app(AvailabilityService::class)->createRule($admin, $second, [
+            'weekday' => 0, 'start_time' => '09:00', 'end_time' => '16:00', 'delivery_method' => 'remote', 'effective_from' => '2026-12-06',
+        ]);
+
+        return [$service, $service->providers()->orderBy('service_providers.id')->first(), $second, $admin->id];
+    }
+
+    private function confirmedBooking(Service $service, ServiceProvider $provider, array $extra = []): Booking
+    {
+        return Booking::factory()->create($extra + [
+            'service_id' => $service->id, 'reserved_provider_id' => $provider->id, 'status' => 'confirmed', 'confirmed_at' => now()->subDay(),
+            'starts_at' => '2026-12-06 07:00:00', 'ends_at' => '2026-12-06 08:00:00', 'duration_minutes' => 60,
+            'is_demo' => static::MODE === 'demo', 'reference' => 'ANS-'.strtoupper(bin2hex(random_bytes(4))), 'phone' => '966551234567',
+        ]);
+    }
+
+    public function test_two_overlapping_assignments_to_one_provider_cannot_both_succeed(): void
+    {
+        [$service, $first, $second, $admin] = $this->administration();
+        $third = ServiceProvider::factory()->create();
+        $bookings = [$this->confirmedBooking($service, $first), $this->confirmedBooking($service, $third, ['starts_at' => '2026-12-06 07:30:00', 'ends_at' => '2026-12-06 08:30:00'])];
+        $other = User::factory()->admin()->create()->id;
+        $results = $this->race([
+            ['op' => 'assign', 'booking' => $bookings[0]->id, 'provider' => $second->id, 'actor' => $admin],
+            ['op' => 'assign', 'booking' => $bookings[1]->id, 'provider' => $second->id, 'actor' => $other],
+        ]);
+        $this->assertEqualsCanonicalizing(['ok', 'refused'], array_column($results, 'result'));
+        $this->assertSame(1, Booking::query()->where('reserved_provider_id', $second->id)->count());
+    }
+
+    public function test_an_availability_change_and_a_hold_never_both_succeed(): void
+    {
+        foreach (['leave', 'closure'] as $change) {
+            $service = $this->service();
+            $results = $this->race([
+                ['op' => 'hold', 'service' => $service->id],
+                ['op' => $change, 'provider' => $service->providers()->sole()->id, 'actor' => User::factory()->admin()->create()->id],
+            ]);
+            $this->assertEqualsCanonicalizing(['ok', 'refused'], array_column($results, 'result'), $change);
+            DB::table('booking_events')->delete();
+            DB::table('bookings')->delete();
+            DB::table('availability_blocks')->delete();
+        }
+    }
+
+    public function test_an_availability_change_and_an_assignment_never_both_succeed(): void
+    {
+        [$service, $first, $second, $admin] = $this->administration();
+        $booking = $this->confirmedBooking($service, $first);
+        [$assign, $leave] = $this->race([
+            ['op' => 'assign', 'booking' => $booking->id, 'provider' => $second->id, 'actor' => $admin],
+            ['op' => 'leave', 'provider' => $second->id, 'actor' => $second->user_id],
+        ]);
+        $this->assertEqualsCanonicalizing(['ok', 'refused'], [$assign['result'], $leave['result']]);
+        $this->assertSame($assign['result'] === 'ok' ? $second->id : $first->id, $booking->fresh()->reserved_provider_id);
+    }
+
+    public function test_the_impact_check_sees_a_booking_committed_while_it_waited(): void
+    {
+        $service = $this->service();
+        $provider = $service->providers()->sole();
+        DB::beginTransaction();
+        ServiceProvider::query()->whereKey($provider->id)->lockForUpdate()->first();
+        $results = $this->race([['op' => 'leave', 'provider' => $provider->id, 'actor' => $provider->user_id]], function () use ($service, $provider) {
+            $this->waitForQuery('service_providers');
+            $this->confirmedBooking($service, $provider);
+            DB::commit();
+        });
+        $this->assertSame(['refused', 1], [$results[0]['result'], $results[0]['affected']]);
+        $this->assertDatabaseCount('availability_blocks', 0);
+    }
+
+    public function test_concurrent_availability_changes_of_everyone_and_of_providers_do_not_deadlock(): void
+    {
+        [$service, $first, $second, $admin] = $this->administration();
+        // Bookings of other days: each check really reads availability.
+        foreach ([$first, $second] as $provider) {
+            $this->confirmedBooking($service, $provider, ['starts_at' => '2026-12-13 07:00:00', 'ends_at' => '2026-12-13 08:00:00']);
+        }
+        $deadlocks = fn () => (int) DB::selectOne("show global status like 'Innodb_deadlocks'")->Value;
+        $before = $deadlocks();
+        $results = $this->race([
+            ['op' => 'closure', 'actor' => $admin],
+            ['op' => 'leave', 'provider' => $first->id, 'actor' => $first->user_id],
+            ['op' => 'leave', 'provider' => $second->id, 'actor' => $second->user_id],
+        ]);
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($results, 'result'));
+        $this->assertSame($before, $deadlocks(), 'No write needed a deadlock retry.');
+    }
+
+    public function test_suspending_or_withdrawing_while_the_booking_changes_never_leaves_it_unlisted(): void
+    {
+        [$service, $first, $second, $admin] = $this->administration();
+        $booking = $this->confirmedBooking($service, $first);
+        $other = User::factory()->admin()->create()->id;
+        $this->race([
+            ['op' => 'assign', 'booking' => $booking->id, 'provider' => $second->id, 'actor' => $admin],
+            ['op' => 'suspend', 'user' => $second->user_id],
+        ]);
+        $listed = fn () => Booking::query()->needsAttention(CarbonImmutable::now('UTC'))->exists();
+        $this->assertSame($booking->fresh()->reserved_provider_id === $second->id, $listed());
+
+        $this->race([
+            ['op' => 'reschedule', 'booking' => $booking->id, 'time' => '10:00', 'actor' => $admin],
+            ['op' => 'withdraw', 'service' => $service->id, 'actor' => $other],
+        ]);
+        $this->assertFalse($service->fresh()->supports_remote);
+        $this->assertTrue($listed());
+        $this->assertSame('confirmed', $booking->fresh()->status);
+    }
+
+    public function test_the_impact_comparison_sees_what_was_committed_while_it_waited(): void
+    {
+        $service = $this->service();
+        $provider = $service->providers()->sole();
+        $outside = $this->confirmedBooking($service, $provider, ['starts_at' => '2026-12-06 15:00:00', 'ends_at' => '2026-12-06 16:00:00']);
+        DB::beginTransaction();
+        ServiceProvider::query()->whereKey($provider->id)->lockForUpdate()->first();
+        $results = $this->race([['op' => 'leave', 'provider' => $provider->id, 'actor' => $provider->user_id]], function () use ($outside) {
+            $this->waitForQuery('service_providers');
+            $outside->forceFill(['starts_at' => '2026-12-06 07:00:00', 'ends_at' => '2026-12-06 08:00:00'])->save();
+            DB::commit();
+        });
+        $this->assertSame(['refused', 1], [$results[0]['result'], $results[0]['affected']]);
+    }
+
+    public function test_rescheduling_and_a_hold_cannot_both_take_the_last_capacity(): void
+    {
+        $service = $this->service();
+        $booking = $this->confirmedBooking($service, $service->providers()->sole());
+        $results = $this->race([
+            ['op' => 'reschedule', 'booking' => $booking->id, 'time' => '10:00', 'actor' => User::factory()->admin()->create()->id],
+            ['op' => 'hold', 'service' => $service->id, 'time' => '10:00', 'phone' => '966551234568', 'journey' => str_repeat('b', 40)],
+        ]);
+        $this->assertEqualsCanonicalizing(['ok', 'refused'], array_column($results, 'result'));
+        $this->assertSame(1, Booking::query()->where('starts_at', '2026-12-06 10:00:00')->count());
+    }
+
+    public function test_cancelling_and_rescheduling_one_booking_leave_a_consistent_result(): void
+    {
+        $service = $this->service();
+        $booking = $this->confirmedBooking($service, $service->providers()->sole());
+        $actors = User::factory()->admin()->count(2)->create()->modelKeys();
+        [$cancel] = $this->race([
+            ['op' => 'cancel', 'booking' => $booking->id, 'actor' => $actors[0]],
+            ['op' => 'reschedule', 'booking' => $booking->id, 'time' => '10:00', 'actor' => $actors[1]],
+        ]);
+        $this->assertSame('ok', $cancel['result'], 'Cancelling wins before or after the move.');
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame(DB::table('audit_logs')->where('subject_type', 'booking')->count(), DB::table('booking_events')->count());
+    }
+
+    public function test_concurrent_resends_send_one_notice(): void
+    {
+        $service = $this->service();
+        $booking = $this->confirmedBooking($service, $service->providers()->sole());
+        $admin = User::factory()->admin()->create()->id;
+        $results = $this->race(array_fill(0, 3, ['op' => 'resend', 'booking' => $booking->id, 'actor' => $admin]));
+        $this->assertEqualsCanonicalizing(['ok', 'refused', 'refused'], array_column($results, 'result'));
+        $this->assertSame(1, array_sum(array_column($results, 'notices')));
+    }
+
     private function waitForQuery(string $table): void
     {
         $deadline = microtime(true) + 10;

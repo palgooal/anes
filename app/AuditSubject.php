@@ -13,4 +13,5 @@ enum AuditSubject: string
     case ServiceEligibility = 'service_eligibility';
     case AvailabilityRule = 'availability_rule';
     case AvailabilityBlock = 'availability_block';
+    case Booking = 'booking';
 }

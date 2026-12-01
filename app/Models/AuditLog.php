@@ -37,6 +37,8 @@ class AuditLog extends Model
         // reason holds no personal data (AVL-BR-22).
         'availability_rule' => ['service_provider_id', 'weekday', 'start_time', 'end_time', 'delivery_method', 'effective_from', 'effective_to'],
         'availability_block' => ['service_provider_id', 'start_date', 'end_date', 'starts_at', 'ends_at', 'reason'],
+        // BKE-FR-25: operational fields only, never the seven beneficiary fields.
+        'booking' => ['status', 'reserved_provider_id', 'assigned', 'starts_at', 'ends_at'],
     ];
 
     /**
@@ -44,7 +46,7 @@ class AuditLog extends Model
      *
      * @var list<AuditAction>
      */
-    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked];
+    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h];
 
     /**
      * Get the attributes that should be cast.

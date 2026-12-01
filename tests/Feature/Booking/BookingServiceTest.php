@@ -60,7 +60,7 @@ class BookingServiceTest extends TestCase
                 return [];
             }
         });
-        config(['anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => [self::PHONE, '966551234568']]);
+        config(['anis_booking.live_approved' => true, 'anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => [self::PHONE, '966551234568']]);
     }
 
     private function setupService(int $duration = 60): array
@@ -114,7 +114,7 @@ class BookingServiceTest extends TestCase
         $this->open();
         config(['anis_booking.mode' => 'off']);
         $this->refuses('closed', fn () => $this->hold($service));
-        config(['anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => []]);
+        config(['anis_booking.live_approved' => true, 'anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => []]);
         $this->refuses('closed', fn () => $this->hold($service));
         $this->assertDatabaseCount('bookings', 0);
         Http::assertNothingSent();

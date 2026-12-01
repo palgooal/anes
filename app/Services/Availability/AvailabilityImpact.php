@@ -3,17 +3,17 @@
 namespace App\Services\Availability;
 
 /**
- * The impact check every availability write calls, inside its transaction and
- * after the change is written, before commit (AVL-FR-16). A non-empty answer
- * refuses the change as a whole (P2-D02, BKE-FR-22).
+ * The impact check every availability write calls inside its transaction, under its
+ * locks, before and after the change is written (AVL-FR-16). Bookings only the second
+ * answer names refuse the change as a whole (P2-D02, BKE-FR-22).
  */
 interface AvailabilityImpact
 {
     /**
-     * References of active bookings the written change takes out of availability.
+     * Active bookings outside availability as it stands now in this transaction.
      *
      * @param  int|null  $providerId  the provider whose availability changed; null for a general closure
-     * @return list<string>
+     * @return array<int, string> booking id => reference
      */
     public function affectedBookings(?int $providerId): array;
 

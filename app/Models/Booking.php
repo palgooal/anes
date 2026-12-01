@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\AccountStatus;
 use App\DeliveryMethod;
+use App\Services\Availability\BusinessTime;
+use App\UserRole;
 use Carbon\CarbonImmutable;
 use Database\Factories\BookingFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Booking extends Model
 {
@@ -26,10 +30,97 @@ class Booking extends Model
             'otp_expires_at' => 'immutable_datetime', 'otp_sent_at' => 'immutable_datetime',
             'otp_invalidated_at' => 'immutable_datetime', 'otp_consumed_at' => 'immutable_datetime',
             'confirmed_at' => 'immutable_datetime', 'confirmation_attempted_at' => 'immutable_datetime',
+            'assigned_at' => 'immutable_datetime', 'rescheduled_at' => 'immutable_datetime', 'reminded_at' => 'immutable_datetime',
             'duration_minutes' => 'integer', 'buffer_minutes' => 'integer',
             'age' => 'integer', 'otp_attempts' => 'integer', 'is_demo' => 'boolean',
             'delivery_method' => DeliveryMethod::class,
         ];
+    }
+
+    /** @return BelongsTo<Service, $this> */
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(Service::class);
+    }
+
+    /**
+     * Who holds the capacity; the assigned provider only when assigned_at is set.
+     *
+     * @return BelongsTo<ServiceProvider, $this>
+     */
+    public function provider(): BelongsTo
+    {
+        return $this->belongsTo(ServiceProvider::class, 'reserved_provider_id');
+    }
+
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            'held' => 'حجز مؤقت', 'confirmed' => 'مؤكد', 'cancelled' => 'ملغى',
+            'completed' => 'اكتملت الجلسة', 'no_show' => 'لم يحضر', default => 'منتهٍ',
+        };
+    }
+
+    public function localDate(): string
+    {
+        return app(BusinessTime::class)->localDate($this->starts_at);
+    }
+
+    public function localTime(): string
+    {
+        return app(BusinessTime::class)->localTime($this->starts_at);
+    }
+
+    /** One reminder, unless the slot was chosen less than 24 hours before it (DEC-BOOKING-022 and 023). */
+    public function needsReminder(): bool
+    {
+        $chosen = $this->rescheduled_at ?? $this->confirmed_at;
+
+        return $this->status === 'confirmed' && $chosen !== null
+            && $this->starts_at > CarbonImmutable::now('UTC') && $this->starts_at >= $chosen->addDay();
+    }
+
+    /** Whether the service still accepts this booking's method: without it only cancelling is possible. */
+    public function serviceAccepts(): bool
+    {
+        return $this->service->is_active && $this->service->{'supports_'.$this->delivery_method->value} && $this->delivery_method->isEnabled();
+    }
+
+    /**
+     * Whether the administration may message this beneficiary from the current mode: a
+     * demo booking in demo mode and a listed number only, a real one never from demo mode.
+     */
+    public function allowsMessages(): bool
+    {
+        $demoMode = config('anis_booking.mode') === 'demo';
+
+        return $this->is_demo
+            ? $demoMode && in_array($this->phone, config('anis_booking.demo_phones', []), true)
+            : ! $demoMode;
+    }
+
+    /**
+     * Confirmed bookings that have not ended and whose provider or service is no longer
+     * valid (BKE-FR-19), sessions in progress included (SCOPE-3.14).
+     *
+     * @param  Builder<Booking>  $query
+     */
+    #[Scope]
+    protected function needsAttention(Builder $query, CarbonImmutable $now): void
+    {
+        $roles = array_values(array_filter(UserRole::cases(), fn (UserRole $role) => $role->canProvideServices()));
+        $query->where('status', 'confirmed')->where('ends_at', '>', $now)->where(fn ($q) => $q
+            ->whereDoesntHave('provider.user', fn ($user) => $user->where('status', AccountStatus::Active)->whereIn('role', $roles))
+            ->orWhereDoesntHave('service', fn ($service) => $service->where('is_active', true))
+            ->orWhere(function ($q) {
+                foreach (DeliveryMethod::cases() as $method) {
+                    $q->orWhere(fn ($q) => $q->where('delivery_method', $method->value)->when($method->isEnabled(),
+                        fn ($q) => $q->whereDoesntHave('service', fn ($service) => $service->where('supports_'.$method->value, true))));
+                }
+            })
+            ->orWhereNotExists(fn ($link) => $link->selectRaw('1')->from('service_eligibilities')
+                ->whereColumn('service_eligibilities.service_id', 'bookings.service_id')
+                ->whereColumn('service_eligibilities.service_provider_id', 'bookings.reserved_provider_id')));
     }
 
     /** @param Builder<Booking> $query */

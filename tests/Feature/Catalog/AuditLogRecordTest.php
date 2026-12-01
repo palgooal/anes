@@ -102,12 +102,12 @@ class AuditLogRecordTest extends TestCase
         }
     }
 
-    public function test_a_reason_is_required_exactly_for_deactivation_and_removal(): void
+    public function test_a_reason_is_required_exactly_for_the_listed_actions(): void
     {
         $admin = User::factory()->admin()->create();
 
         foreach (AuditAction::cases() as $action) {
-            $needsReason = in_array($action, [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked], true);
+            $needsReason = in_array($action, [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h], true);
 
             foreach ([null, 'سبب تشغيلي عام للاختبار.'] as $reason) {
                 $valid = $needsReason === ($reason !== null);

@@ -22,4 +22,13 @@ enum AuditAction: string
     case AvailabilityBlockCreated = 'availability_block.created';
     case AvailabilityBlockUpdated = 'availability_block.updated';
     case AvailabilityBlockDeleted = 'availability_block.deleted';
+    case BookingAssigned = 'booking.assigned';
+    case BookingReassigned = 'booking.reassigned';
+    case BookingRescheduled = 'booking.rescheduled';
+    case BookingCancelled = 'booking.cancelled';
+    case BookingException24h = 'booking.exception_24h';
+    case BookingCompleted = 'booking.completed';
+    case BookingNoShow = 'booking.no_show';
+    case BookingConfirmationResent = 'booking.confirmation_resent';
+    case BookingReminded = 'booking.reminded';
 }

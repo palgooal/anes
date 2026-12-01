@@ -36,14 +36,15 @@ class AvailabilityHttpTest extends TestCase
         $this->provider = ServiceProvider::factory()->create();
     }
 
-    public function test_every_availability_route_needs_an_active_administrator(): void
+    public function test_every_availability_route_needs_permission_and_only_administrators_close(): void
     {
         $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with($route->uri(), 'staff/availability'));
 
         $this->assertCount(12, $routes);
 
         foreach ($routes as $route) {
-            $this->assertSame(['web', 'auth', 'role:staff', 'can:manage-availability'], $route->gatherMiddleware(), $route->uri());
+            $manage = $route->getName() === 'staff.availability.closures.store' ? ['can:manage-availability'] : [];
+            $this->assertSame(['web', 'auth', 'role:staff', 'can:use-availability', ...$manage], $route->gatherMiddleware(), $route->uri());
         }
 
         $this->get(route('staff.availability.index'))->assertRedirect();

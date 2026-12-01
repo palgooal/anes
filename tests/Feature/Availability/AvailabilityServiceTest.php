@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Availability\AvailabilityImpact;
 use App\Services\Availability\AvailabilityRefused;
 use App\Services\Availability\AvailabilityService;
+use App\Services\Availability\ProvisionalAvailabilityImpact;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -290,7 +291,7 @@ class AvailabilityServiceTest extends TestCase
         $this->assertSame(0, AvailabilityRule::query()->count());
     }
 
-    public function test_the_impact_check_runs_once_per_write_and_an_affected_booking_refuses_the_whole_change(): void
+    public function test_the_impact_check_runs_before_and_after_each_write_and_an_affected_booking_refuses_the_whole_change(): void
     {
         $impact = new class implements AvailabilityImpact
         {
@@ -302,7 +303,7 @@ class AvailabilityServiceTest extends TestCase
             {
                 $this->calls++;
 
-                return $this->answer;
+                return $this->calls % 2 === 0 ? $this->answer : [];
             }
 
             public function isProvisional(): bool
@@ -313,9 +314,9 @@ class AvailabilityServiceTest extends TestCase
         $this->app->instance(AvailabilityImpact::class, $impact);
 
         $rule = $this->service()->createRule($this->admin, $this->provider, $this->rule());
-        $this->assertSame(1, $impact->calls);
+        $this->assertSame(2, $impact->calls);
 
-        $impact->answer = ['ANS-0001', 'ANS-0002'];
+        $impact->answer = [7 => 'ANS-0001', 9 => 'ANS-0002'];
         $refused = $this->assertRefused(fn () => $this->service()->updateRule($this->admin, $rule, $this->rule(['end_time' => '10:00'])));
 
         $this->assertSame(['ANS-0001', 'ANS-0002'], $refused->affected);
@@ -325,6 +326,7 @@ class AvailabilityServiceTest extends TestCase
 
     public function test_writes_are_refused_while_bookings_are_switched_on_with_the_provisional_check(): void
     {
+        $this->app->bind(AvailabilityImpact::class, ProvisionalAvailabilityImpact::class);
         config(['anis_booking.mode' => 'demo']);
 
         $refused = $this->assertRefused(fn () => $this->service()->createRule($this->admin, $this->provider, $this->rule()));

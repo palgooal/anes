@@ -29,6 +29,14 @@ return [
     // enabled. It never opens the gate on its own (AVL-FR-18 and 19).
     'mode' => env('ANIS_BOOKING_MODE', 'off'),
 
+    // Real operation ("live") stays closed until the owner approves it after BKE-EXT-01,
+    // the backups (DLV-D08) and the MariaDB 11.4 test (SIM-D07). Deliberately not read
+    // from the environment: approving it is a reviewed change of this line.
+    'live_approved' => false,
+
+    // Demo mode separates bookings and their messages. It does not isolate the rest of the
+    // system (accounts, login codes, stored data): a demonstration needs its own database
+    // with fictitious data, and authorised numbers only.
     // Demo mode (DLV-D12): the only numbers that may book, international digits, comma separated.
     'demo_phones' => array_values(array_filter(array_map('trim', explode(',', (string) env('ANIS_BOOKING_DEMO_PHONES', ''))))),
 

@@ -1,9 +1,15 @@
 <?php
 
+use App\Models\Service;
+use App\Models\ServiceProvider;
+use App\Models\User;
 use App\Notifications\BookingConfirmationNotification;
-use App\Services\Availability\AvailabilityImpact;
+use App\Services\Availability\AvailabilityRefused;
+use App\Services\Availability\AvailabilityService;
+use App\Services\Booking\BookingAdmin;
 use App\Services\Booking\BookingRefused;
 use App\Services\Booking\BookingService;
+use App\Services\Catalog\ServiceManager;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -25,19 +31,8 @@ try {
     Notification::fake();
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 06:00:00', 'UTC'));
     $spec = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
-    config(['anis_booking.mode' => $spec['mode'], 'anis_booking.demo_phones' => $spec['mode'] === 'demo' ? ['966551234567', '966551234568'] : []]);
-    $app->instance(AvailabilityImpact::class, new class implements AvailabilityImpact
-    {
-        public function isProvisional(): bool
-        {
-            return false;
-        }
-
-        public function affectedBookings(?int $providerId): array
-        {
-            return [];
-        }
-    });
+    config(['anis_booking.live_approved' => true, 'anis_booking.mode' => $spec['mode'], 'anis_booking.demo_phones' => $spec['mode'] === 'demo' ? ['966551234567', '966551234568'] : []]);
+    config(['services_catalog.in_person_enabled' => $spec['op'] === 'withdraw']);
     DB::connection()->getPdo();
     file_put_contents($spec['ready'], 'ready');
     $deadline = microtime(true) + 30;
@@ -50,7 +45,22 @@ try {
     $engine = $app->make(BookingService::class);
     $phone = $spec['phone'] ?? '966551234567';
     $journey = $spec['journey'] ?? str_repeat('a', 40);
+    $admin = fn () => $app->make(BookingAdmin::class);
+    $actor = fn () => User::query()->findOrFail($spec['actor']);
+    $block = ['shape' => 'days', 'start_date' => '2026-12-06', 'end_date' => '2026-12-06', 'reason' => 'Race test closure'];
+    $at = fn () => CarbonImmutable::parse('2026-12-06 '.$spec['time'], 'UTC');
     $result = match ($spec['op']) {
+        'assign' => $admin()->assign($actor(), $spec['booking'], $spec['provider'])->id,
+        'reschedule' => $admin()->reschedule($actor(), $spec['booking'], $at())->id,
+        'cancel' => $admin()->cancel($actor(), $spec['booking'], 'Race test reason')->id,
+        'resend' => $admin()->resendConfirmation($actor(), $spec['booking'])->id,
+        'leave' => $app->make(AvailabilityService::class)->createBlock($actor(), ServiceProvider::query()->findOrFail($spec['provider']), $block)->id,
+        'closure' => $app->make(AvailabilityService::class)->createBlock($actor(), null, $block)->id,
+        'suspend' => User::query()->whereKey($spec['user'])->update(['status' => 'suspended']),
+        'withdraw' => $app->make(ServiceManager::class)->update($actor(), Service::query()->findOrFail($spec['service']), [
+            'name' => 'Race service', 'description' => 'Race test description', 'duration_minutes' => 60, 'supports_remote' => false, 'supports_in_person' => true,
+        ])->id,
+        'claim' => $engine->claim($actor(), 'ANS-AAAAAAAA'),
         'hold' => $engine->hold($spec['service'], CarbonImmutable::parse('2026-12-06 '.($spec['time'] ?? '07:00'), 'UTC'), [
             'phone' => $phone, 'name' => 'Race test', 'email' => 'race@example.test', 'city' => 'Test city',
             'hospital' => 'Test hospital', 'age' => 30, 'gender' => 'male',
@@ -63,6 +73,8 @@ try {
         'notices' => count(Notification::sentNotifications()[AnonymousNotifiable::class][''][BookingConfirmationNotification::class] ?? [])]);
 } catch (BookingRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
+} catch (AvailabilityRefused $e) {
+    echo json_encode(['result' => 'refused', 'reason' => 'availability', 'affected' => count($e->affected)]);
 } catch (Throwable $e) {
     echo json_encode(['result' => 'error', 'class' => $e::class, 'message' => $e->getMessage()]);
 }
