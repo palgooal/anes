@@ -154,6 +154,9 @@ Route::prefix('staff/bookings')->middleware(['auth', 'role:staff', 'can:manage-b
     Route::post('/search', [BookingAdminController::class, 'search'])->name('staff.bookings.search');
     Route::get('/reminders', [BookingAdminController::class, 'reminders'])->name('staff.bookings.reminders');
     Route::get('/readiness', [BookingAdminController::class, 'readiness'])->name('staff.bookings.readiness');
+    // A booking the administrator enters for a beneficiary (MB-D1 to D7).
+    Route::get('/create', [BookingAdminController::class, 'create'])->name('staff.bookings.create');
+    Route::post('/', [BookingAdminController::class, 'store'])->name('staff.bookings.store');
     Route::get('/{booking:reference}', [BookingAdminController::class, 'show'])->name('staff.bookings.show');
     Route::post('/{booking:reference}/assign', [BookingAdminController::class, 'assign'])->name('staff.bookings.assign');
     Route::post('/{booking:reference}/reschedule', [BookingAdminController::class, 'reschedule'])->name('staff.bookings.reschedule');

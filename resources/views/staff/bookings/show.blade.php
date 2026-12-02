@@ -5,6 +5,7 @@
         'booking.assigned' => 'إسناد', 'booking.reassigned' => 'إعادة إسناد', 'booking.rescheduled' => 'إعادة جدولة', 'booking.cancelled' => 'إلغاء',
         'booking.exception_24h' => 'استثناء من مهلة ٢٤ ساعة', 'booking.completed' => 'اكتمال الجلسة', 'booking.no_show' => 'عدم حضور',
         'booking.confirmation_resent' => 'إعادة إرسال التأكيد', 'booking.reminded' => 'تسجيل تذكير',
+        'booking.created_by_staff' => 'حجز إداري نيابةً عن المستفيد',
     ];
 @endphp
 
@@ -49,7 +50,7 @@
       <dl class="kv">
         <dt>الاسم</dt><dd>{{ $booking->name }}</dd>
         <dt>الجوال</dt><dd><span class="num">{{ $booking->phone }}</span></dd>
-        <dt>البريد</dt><dd class="break-all"><bdi>{{ $booking->email }}</bdi></dd>
+        <dt>البريد</dt><dd class="break-all">@if ($booking->email)<bdi>{{ $booking->email }}</bdi>@else لم يُدخل @endif</dd>
         <dt>المدينة</dt><dd>{{ $booking->city }}</dd>
         <dt>المستشفى</dt><dd>{{ $booking->hospital }}</dd>
         <dt>العمر</dt><dd>{{ $toArabic($booking->age) }}</dd>
@@ -149,6 +150,9 @@
           @if (isset($entry->changes['starts_at']))
             @php($moved = array_map(fn ($at) => \Carbon\CarbonImmutable::parse($at, 'UTC'), $entry->changes['starts_at']))
             <p>الموعد: من <span class="num">{{ $time->localDate($moved['old']) }} {{ $time->localTime($moved['old']) }}</span> إلى <span class="num">{{ $time->localDate($moved['new']) }} {{ $time->localTime($moved['new']) }}</span></p>
+          @endif
+          @if (($entry->changes['identity_attested']['new'] ?? false) === true)
+            <p>أقرّ المدير بالتحقق من هوية المستفيد ورقم جواله وموافقته، دون رمز تحقق.</p>
           @endif
           @if ($entry->reason)<p>السبب: {{ $entry->reason }}</p>@endif
         </div></article>

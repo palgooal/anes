@@ -10,11 +10,13 @@ use App\Services\Availability\AvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\RemovesBookingsWithoutEmail;
 use Tests\TestCase;
 
 class BookingConcurrencyTest extends TestCase
 {
     use DatabaseMigrations;
+    use RemovesBookingsWithoutEmail;
 
     /** The booking mode; BookingConcurrencyLiveTest runs every race again in "live". */
     protected const MODE = 'demo';
@@ -44,6 +46,7 @@ class BookingConcurrencyTest extends TestCase
         foreach ($this->files as $file) {
             @unlink($file);
         }
+        $this->removeBookingsWithoutEmail();
         parent::tearDown();
     }
 
@@ -93,6 +96,30 @@ class BookingConcurrencyTest extends TestCase
         ]);
         $this->assertEqualsCanonicalizing(['ok', 'refused'], array_column($results, 'result'));
         $this->assertDatabaseCount('bookings', 1);
+    }
+
+    public function test_an_administrator_booking_and_a_website_hold_cannot_reserve_the_same_capacity(): void
+    {
+        $service = $this->service();
+        $admin = User::factory()->admin()->create()->id;
+        $results = $this->race([
+            ['op' => 'hold', 'service' => $service->id],
+            ['op' => 'staff', 'service' => $service->id, 'phone' => '966551234568', 'actor' => $admin],
+        ]);
+        $this->assertEqualsCanonicalizing(['ok', 'refused'], array_column($results, 'result'));
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
+    public function test_two_administrator_bookings_cannot_reserve_the_same_capacity(): void
+    {
+        $service = $this->service();
+        $admin = User::factory()->admin()->create()->id;
+        $results = $this->race([
+            ['op' => 'staff', 'service' => $service->id, 'actor' => $admin],
+            ['op' => 'staff', 'service' => $service->id, 'phone' => '966551234568', 'actor' => $admin],
+        ]);
+        $this->assertEqualsCanonicalizing(['ok', 'refused'], array_column($results, 'result'));
+        $this->assertSame(1, Booking::query()->where('status', 'confirmed')->count());
     }
 
     public function test_partial_overlap_across_services_cannot_double_book_provider(): void

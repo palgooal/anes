@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Staff;
 use App\AuditSubject;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Staff\Catalog\CatalogFailureMessages;
+use App\Http\Requests\Staff\StoreStaffBookingRequest;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Service;
@@ -106,14 +107,47 @@ class BookingAdminController extends Controller
         ]);
     }
 
+    /**
+     * The form of a booking the administrator enters (MB-D1 to D7). The slots are the
+     * website's for the current mode: advisory, BookingAdmin decides again under lock.
+     */
+    public function create(Request $request): View
+    {
+        $gate = $this->bookings->gate();
+        $service = filter_var($request->query('service'), FILTER_VALIDATE_INT) ?: null;
+        $date = $this->date($request->query('date'));
+        $slots = null;
+
+        if ($gate['open'] && $service && $date) {
+            try {
+                $slots = $this->bookings->availableSlots($service, $date, $date);
+            } catch (AvailabilityRefused) {
+                $slots = [];
+            }
+        }
+
+        return view('staff.bookings.create', [
+            'gate' => $gate, 'service' => $service, 'date' => $date, 'slots' => $slots, 'today' => $this->time->today(),
+            'services' => Service::query()->active()->ordered()->get(['id', 'name', 'duration_minutes']),
+        ]);
+    }
+
+    public function store(StoreStaffBookingRequest $request): RedirectResponse
+    {
+        return $this->attempt('أُنشئ الحجز وأُكّد. أسند المرشد الآن.', fn () => $this->bookings->createForBeneficiary(
+            $request->user(), (int) $request->validated('service_id'), CarbonImmutable::parse($request->validated('starts_at')),
+            $request->beneficiary(), $request->boolean('attested'),
+        ));
+    }
+
     public function assign(Request $request, Booking $booking): RedirectResponse
     {
-        return $this->attempt($booking, 'حُفظ إسناد الحجز.', fn () => $this->bookings->assign($request->user(), $booking->id, $request->integer('provider')));
+        return $this->attempt('حُفظ إسناد الحجز.', fn () => $this->bookings->assign($request->user(), $booking->id, $request->integer('provider')));
     }
 
     public function reschedule(Request $request, Booking $booking): RedirectResponse
     {
-        return $this->attempt($booking, 'حُدد الموعد الجديد. أبلغ المستفيد به.', fn () => $this->bookings->reschedule(
+        return $this->attempt('حُدد الموعد الجديد. أبلغ المستفيد به.', fn () => $this->bookings->reschedule(
             $request->user(), $booking->id, $this->instant($request->input('starts_at')),
             $request->boolean('keep'), $request->boolean('exception'), $request->string('reason')->toString(),
         ));
@@ -121,7 +155,7 @@ class BookingAdminController extends Controller
 
     public function cancel(Request $request, Booking $booking): RedirectResponse
     {
-        return $this->attempt($booking, 'أُلغي الحجز. أبلغ المستفيد بذلك.', fn () => $this->bookings->cancel(
+        return $this->attempt('أُلغي الحجز. أبلغ المستفيد بذلك.', fn () => $this->bookings->cancel(
             $request->user(), $booking->id, $request->string('reason')->toString(), $request->boolean('exception'),
         ));
     }
@@ -131,17 +165,17 @@ class BookingAdminController extends Controller
         $result = $request->input('result');
         abort_unless(in_array($result, ['completed', 'no_show'], true), 422);
 
-        return $this->attempt($booking, 'سُجلت نتيجة الجلسة.', fn () => $this->bookings->close($request->user(), $booking->id, $result === 'completed'));
+        return $this->attempt('سُجلت نتيجة الجلسة.', fn () => $this->bookings->close($request->user(), $booking->id, $result === 'completed'));
     }
 
     public function resend(Request $request, Booking $booking): RedirectResponse
     {
-        return $this->attempt($booking, 'سُجلت محاولة إرسال التأكيد، ونتيجتها في «إشعار التأكيد».', fn () => $this->bookings->resendConfirmation($request->user(), $booking->id));
+        return $this->attempt('سُجلت محاولة إرسال التأكيد، ونتيجتها في «إشعار التأكيد».', fn () => $this->bookings->resendConfirmation($request->user(), $booking->id));
     }
 
     public function reminded(Request $request, Booking $booking): RedirectResponse
     {
-        return $this->attempt($booking, 'سُجل التذكير.', fn () => $this->bookings->markReminded($request->user(), $booking->id),
+        return $this->attempt('سُجل التذكير.', fn () => $this->bookings->markReminded($request->user(), $booking->id),
             redirect()->route('staff.bookings.reminders', $booking->is_demo ? ['kind' => 'demo'] : []));
     }
 
@@ -181,12 +215,14 @@ class BookingAdminController extends Controller
     }
 
     /**
+     * Run one BookingAdmin operation, then show the booking it returns, or $target.
+     *
      * @param  Closure(): Booking  $operation
      */
-    private function attempt(Booking $booking, string $status, Closure $operation, ?RedirectResponse $target = null): RedirectResponse
+    private function attempt(string $status, Closure $operation, ?RedirectResponse $target = null): RedirectResponse
     {
         try {
-            $operation();
+            $booking = $operation();
 
             return ($target ?? redirect()->route('staff.bookings.show', $booking))->with('status', $status);
         } catch (BookingRefused|AvailabilityRefused $refused) {

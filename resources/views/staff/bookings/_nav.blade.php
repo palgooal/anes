@@ -1,6 +1,7 @@
 {{-- Sub-navigation of the bookings area, the demo/real switch, and refusals. --}}
 <nav class="filter-links" aria-label="الحجوزات">
   <a href="{{ route('staff.bookings.index') }}" @class(['on' => $current === 'index']) @if ($current === 'index') aria-current="page" @endif>كل الحجوزات</a>
+  <a href="{{ route('staff.bookings.create') }}" @class(['on' => $current === 'create']) @if ($current === 'create') aria-current="page" @endif>حجز جديد</a>
   <a href="{{ route('staff.bookings.reminders') }}" @class(['on' => $current === 'reminders']) @if ($current === 'reminders') aria-current="page" @endif>تذكير جلسات الغد</a>
   <a href="{{ route('staff.bookings.readiness') }}" @class(['on' => $current === 'readiness']) @if ($current === 'readiness') aria-current="page" @endif>جاهزية الحجز</a>
 </nav>

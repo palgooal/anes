@@ -65,6 +65,10 @@ try {
             'phone' => $phone, 'name' => 'Race test', 'email' => 'race@example.test', 'city' => 'Test city',
             'hospital' => 'Test hospital', 'age' => 30, 'gender' => 'male',
         ], $journey)->id,
+        'staff' => $admin()->createForBeneficiary($actor(), $spec['service'], CarbonImmutable::parse('2026-12-06 '.($spec['time'] ?? '07:00'), 'UTC'), [
+            'phone' => $phone, 'name' => 'Race test', 'email' => '', 'city' => 'Test city',
+            'hospital' => 'Test hospital', 'age' => 30, 'gender' => 'male',
+        ], true)->reference,
         'send' => $engine->sendCode($spec['booking'], $phone, $journey),
         'confirm' => $engine->confirm($spec['booking'], $phone, $journey)->reference,
         'verify' => $engine->verifyCode($spec['booking'], $phone, $journey, 'invalid'),

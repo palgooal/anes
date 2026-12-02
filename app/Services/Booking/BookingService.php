@@ -49,6 +49,9 @@ class BookingService
         'gender' => ['required', 'in:male,female'],
     ];
 
+    /** The email rule of a booking the administrator enters (MB-D5). */
+    public const OPTIONAL_EMAIL_RULES = ['nullable', 'email:rfc', 'max:191'];
+
     public function __construct(
         protected AvailabilityService $availability,
         private AvailabilityImpact $impact,
@@ -91,7 +94,7 @@ class BookingService
     }
 
     /** Demo and real bookings never see, block or turn into one another (BKE-FR-28). */
-    private function isDemo(): bool
+    protected function isDemo(): bool
     {
         return config('anis_booking.mode') === 'demo';
     }
@@ -158,16 +161,11 @@ class BookingService
             $profiles = ServiceProvider::query()->whereHas('services', fn ($q) => $q->where('services.id', $serviceId))
                 ->orWhereIn('id', $old->pluck('reserved_provider_id'))->get(['id', 'user_id']);
             User::query()->whereKey($profiles->pluck('user_id'))->orderBy('id')->sharedLock()->get();
-            $service = Service::query()->whereKey($serviceId)->sharedLock()->first();
-            ServiceProvider::query()->whereKey($profiles->pluck('id'))->orderBy('id')->lockForUpdate()->get();
-            if (! DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first()) {
-                throw new LogicException('Missing closures lock.');
-            }
+            $service = $this->lockServiceAndProfiles($serviceId, $profiles->pluck('id')->all());
 
             // Read eligibility and availability before taking any booking row locks.
             $date = $this->time->localDate($startsAt);
-            $slot = collect($this->availability->candidateSlots($serviceId, $date, $date, currentRead: true, providerIds: $profiles->pluck('id')->all()))
-                ->first(fn ($slot) => $slot['starts_at']->equalTo($startsAt));
+            $slot = $this->lockedSlot($serviceId, $startsAt, $profiles->pluck('id')->all());
 
             $holds = Booking::query()->where('phone', $data['phone'])->where('is_demo', $this->isDemo())->where('status', 'held')->lockForUpdate()->get();
             $current = null;
@@ -190,11 +188,7 @@ class BookingService
             if (! $slot) {
                 return new BookingRefused('slot');
             }
-            // Only profiles actually locked by this transaction may reserve capacity.
-            $slot['provider_ids'] = array_values(array_intersect($slot['provider_ids'], $profiles->pluck('id')->all()));
-            $busy = $this->occupancy($slot['provider_ids'], $this->time->startOfLocalDay($date), $this->time->endOfLocalDay($date),
-                [...$moved->modelKeys(), ...($current ? [$current->id] : [])], true);
-            $free = $this->freeProviders($slot, $busy, config('anis_booking.buffer_minutes'));
+            [$free, $busy] = $this->freeAt($slot, $date, [...$moved->modelKeys(), ...($current ? [$current->id] : [])]);
             if ($free === []) {
                 return new BookingRefused('slot');
             }
@@ -468,8 +462,58 @@ class BookingService
         return false;
     }
 
+    /**
+     * The part of the total lock order that follows the provider accounts: the service,
+     * the profiles in ascending order, then the shared closures lock (BKE-TD-10).
+     *
+     * @param  list<int>  $profileIds
+     */
+    protected function lockServiceAndProfiles(int $serviceId, array $profileIds): ?Service
+    {
+        $service = Service::query()->whereKey($serviceId)->sharedLock()->first();
+        ServiceProvider::query()->whereKey($profileIds)->orderBy('id')->lockForUpdate()->get();
+        if (! DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first()) {
+            throw new LogicException('Missing closures lock.');
+        }
+
+        return $service;
+    }
+
+    /**
+     * The slot starting at $startsAt, current read, offered by the given locked profiles
+     * only. Null when the service, eligibility, availability, lead time or horizon refuse it.
+     *
+     * @param  list<int>  $profileIds
+     * @return ?array{starts_at: CarbonImmutable, ends_at: CarbonImmutable, provider_ids: list<int>}
+     */
+    protected function lockedSlot(int $serviceId, CarbonImmutable $startsAt, array $profileIds): ?array
+    {
+        $date = $this->time->localDate($startsAt);
+        $slot = collect($this->availability->candidateSlots($serviceId, $date, $date, currentRead: true, providerIds: $profileIds))
+            ->first(fn ($slot) => $slot['starts_at']->equalTo($startsAt));
+        if ($slot) {
+            // Only profiles actually locked by this transaction may reserve capacity.
+            $slot['provider_ids'] = array_values(array_intersect($slot['provider_ids'], $profileIds));
+        }
+
+        return $slot;
+    }
+
+    /**
+     * The slot's free providers and the locked occupancy of that local day.
+     *
+     * @param  list<int>  $except  Bookings of the same journey.
+     * @return array{0: list<int>, 1: list<Booking>}
+     */
+    protected function freeAt(array $slot, string $date, array $except = []): array
+    {
+        $busy = $this->occupancy($slot['provider_ids'], $this->time->startOfLocalDay($date), $this->time->endOfLocalDay($date), $except, true);
+
+        return [$this->freeProviders($slot, $busy, config('anis_booking.buffer_minutes')), $busy];
+    }
+
     /** Unambiguous and random: it reveals neither an order nor a count. */
-    private function newReference(): string
+    protected function newReference(): string
     {
         do {
             $reference = 'ANS-';
@@ -643,7 +687,7 @@ class BookingService
         }
     }
 
-    private function lockPhone(string $phone): void
+    protected function lockPhone(string $phone): void
     {
         // InnoDB INSERT IGNORE takes a shared duplicate-key lock. Concurrent
         // upgrades to FOR UPDATE can deadlock; a no-op upsert takes X directly.
@@ -653,7 +697,7 @@ class BookingService
         }
     }
 
-    private function assertOpen(string $phone): void
+    protected function assertOpen(string $phone): void
     {
         $gate = $this->gate();
         $mode = $gate['mode'];
@@ -681,10 +725,21 @@ class BookingService
         return PhoneNumber::normalize($phone) ?? throw new BookingRefused('input');
     }
 
-    private function beneficiary(array $data): array
+    /**
+     * The seven fields, allow-listed. The email is optional only for a booking the
+     * administrator enters (MB-D5): an empty one is stored as null, never replaced.
+     *
+     * @return array<string, mixed>
+     */
+    protected function beneficiary(array $data, bool $optionalEmail = false): array
     {
         $data['phone'] = is_string($data['phone'] ?? null) ? $this->phone($data['phone']) : null;
-        $validator = Validator::make($data, self::BENEFICIARY_RULES);
+        $rules = self::BENEFICIARY_RULES;
+        if ($optionalEmail) {
+            $data['email'] = in_array($data['email'] ?? null, [null, ''], true) ? null : $data['email'];
+            $rules['email'] = self::OPTIONAL_EMAIL_RULES;
+        }
+        $validator = Validator::make($data, $rules);
         if ($validator->fails()) {
             throw new BookingRefused('input');
         }

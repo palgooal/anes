@@ -4,6 +4,7 @@ namespace App\Services\Booking;
 
 use App\AuditAction;
 use App\AuditSubject;
+use App\DeliveryMethod;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Service;
@@ -14,7 +15,9 @@ use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use LogicException;
+use SensitiveParameter;
 
 /**
  * Administration of confirmed bookings (BKE-FR-12 to 20). Every write re-reads the
@@ -22,10 +25,79 @@ use LogicException;
  * entry and the booking event in its own transaction. A booking is only ever compared
  * with bookings of its own kind, demo or real, whatever the current mode. These
  * operations stay available while the gate is closed: existing bookings must be served.
+ * Entering a new booking (createForBeneficiary) does not: it needs the open gate (MB-D7).
  */
 class BookingAdmin extends BookingService
 {
     public const NOTICE_HOURS = 24;
+
+    /**
+     * A booking the administrator enters for a beneficiary (MB-D1 to D7). The gate, the
+     * slots, the lead time, the horizon and the locks are those of a website booking.
+     * No code is sent and the phone is never marked verified: the administrator attests
+     * instead, and the actor, the attestation and the source are audited. The booking is
+     * confirmed at once, awaits assignment, and its notice goes out after commit.
+     *
+     * @param  array<string, mixed>  $data  The seven beneficiary fields; the email may be empty.
+     */
+    public function createForBeneficiary(User $actor, int $serviceId, CarbonImmutable $startsAt, #[SensitiveParameter] array $data, bool $attested): Booking
+    {
+        $this->assertOutsideTransaction();
+        if (! $attested) {
+            throw new BookingRefused('attestation');
+        }
+        $data = $this->beneficiary($data, optionalEmail: true);
+        $this->assertOpen($data['phone']);
+        $this->availability->validateSlotSettings();
+        $startsAt = $startsAt->utc();
+
+        [$booking, $service] = $this->transaction(function () use ($actor, $serviceId, $startsAt, $data) {
+            // Total lock order of a hold: catalog, phone, accounts, service, profiles, closures, bookings.
+            $this->lockCatalog();
+            $this->lockPhone($data['phone']);
+            $this->assertOpen($data['phone']);
+            $profiles = ServiceProvider::query()->whereHas('services', fn ($q) => $q->where('services.id', $serviceId))->get(['id', 'user_id']);
+            $actor = User::query()->whereKey([...$profiles->pluck('user_id'), $actor->getKey()])->orderBy('id')->lockForUpdate()->get()->find($actor->getKey());
+            if (! $actor || Gate::forUser($actor)->denies('manage-bookings')) {
+                return new BookingRefused('forbidden');
+            }
+            $service = $this->lockServiceAndProfiles($serviceId, $profiles->pluck('id')->all());
+            $slot = $service ? $this->lockedSlot($serviceId, $startsAt, $profiles->pluck('id')->all()) : null;
+            if (! $slot) {
+                return new BookingRefused('slot');
+            }
+            $date = $this->time->localDate($startsAt);
+            [$free, $busy] = $this->freeAt($slot, $date);
+            if ($free === []) {
+                return new BookingRefused('slot');
+            }
+
+            $now = CarbonImmutable::now('UTC');
+            $booking = new Booking;
+            $booking->forceFill($data + [
+                'service_id' => $serviceId, 'reserved_provider_id' => $this->leastBusy($free, $busy, $date),
+                'delivery_method' => DeliveryMethod::Remote,
+                'starts_at' => $startsAt, 'ends_at' => $slot['ends_at'],
+                'duration_minutes' => $service->duration_minutes, 'buffer_minutes' => config('anis_booking.buffer_minutes'),
+                // Never held: the hold ended when it began. A random token nobody knows, so
+                // no website journey can ever reach this booking.
+                'status' => 'confirmed', 'hold_expires_at' => $now, 'journey_token' => hash('sha256', Str::random(64)),
+                'is_demo' => $this->isDemo(), 'reference' => $this->newReference(), 'confirmed_at' => $now, 'confirmation_status' => 'pending',
+            ])->saveOrFail();
+            AuditLog::record($actor, AuditAction::BookingCreatedByStaff, AuditSubject::Booking, $booking->id, [
+                'status' => ['old' => null, 'new' => 'confirmed'],
+                'source' => ['old' => null, 'new' => 'staff'],
+                'identity_attested' => ['old' => null, 'new' => true],
+            ]);
+            $this->event($booking, 'created_by_staff');
+            $this->event($booking, 'confirmed');
+
+            return [$booking, $service];
+        });
+        $this->notifyConfirmed($booking, $service);
+
+        return $booking;
+    }
 
     public function assign(User $actor, int $bookingId, int $providerId): Booking
     {

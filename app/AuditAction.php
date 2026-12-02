@@ -31,4 +31,5 @@ enum AuditAction: string
     case BookingNoShow = 'booking.no_show';
     case BookingConfirmationResent = 'booking.confirmation_resent';
     case BookingReminded = 'booking.reminded';
+    case BookingCreatedByStaff = 'booking.created_by_staff';
 }

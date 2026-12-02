@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use RuntimeException;
+use Tests\Support\RemovesBookingsWithoutEmail;
 use Tests\TestCase;
 
 /**
@@ -25,6 +26,7 @@ use Tests\TestCase;
 class BookingAdminHttpTest extends TestCase
 {
     use DatabaseMigrations;
+    use RemovesBookingsWithoutEmail;
 
     private User $admin;
 
@@ -62,7 +64,7 @@ class BookingAdminHttpTest extends TestCase
     {
         $this->booking('ANS-AAAAAAAA');
         $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with($route->uri(), 'staff/bookings'));
-        $this->assertCount(11, $routes);
+        $this->assertCount(13, $routes);
         foreach ($routes as $route) {
             $this->assertSame(['web', 'auth', 'role:staff', 'can:manage-bookings'], $route->gatherMiddleware(), $route->uri());
             $url = '/'.str_replace('{booking}', 'ANS-AAAAAAAA', $route->uri());
@@ -136,6 +138,43 @@ class BookingAdminHttpTest extends TestCase
         $this->post(route('staff.bookings.close', 'ANS-BBBBBBBB'), ['result' => 'cancelled'])->assertStatus(422);
         $this->post(route('staff.bookings.close', 'ANS-BBBBBBBB'), ['result' => 'no_show'])->assertRedirect();
         $this->assertSame('no_show', $started->fresh()->status);
+    }
+
+    public function test_the_new_booking_page_follows_the_gate(): void
+    {
+        $this->actingAs($this->admin);
+        $create = route('staff.bookings.create', ['service' => $this->service->id, 'date' => '2026-12-06']);
+        $this->get($create)->assertOk()->assertSee('الحجز غير متاح حاليًا')->assertDontSee('أكّد الحجز');
+
+        config(['anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => ['966551234567']]);
+        $this->get(route('staff.bookings.index'))->assertSee('حجز جديد');
+        $this->get($create)->assertOk()->assertSee('رقم جوال مصرح به')->assertSee('2026-12-06T07:00:00+00:00')
+            ->assertSee('البريد الإلكتروني (اختياري)')->assertSee('أقرّ بأني تحققت من هوية المستفيد');
+        $this->get(route('staff.bookings.create', ['service' => $this->service->id, 'date' => '2026-12-07']))->assertSee('لا مواعيد متاحة');
+    }
+
+    public function test_the_administrator_enters_a_booking_through_the_form(): void
+    {
+        config(['anis_booking.mode' => 'demo', 'anis_booking.demo_phones' => ['966551234567']]);
+        $this->actingAs($this->admin);
+        $create = route('staff.bookings.create', ['service' => $this->service->id, 'date' => '2026-12-06']);
+        $fields = ['service_id' => $this->service->id, 'starts_at' => '2026-12-06T07:00:00+00:00', 'name' => 'اسم تجريبي', 'phone' => '0551234567',
+            'email' => '', 'city' => 'الرياض', 'hospital' => 'مستشفى تجريبي', 'age' => '٧٠', 'gender' => 'male'];
+
+        $this->from($create)->post(route('staff.bookings.store'), ['name' => ''] + $fields)
+            ->assertRedirect($create)->assertSessionHasErrors(['name', 'attested'])->assertSessionDoesntHaveErrors(['email', 'age']);
+        $this->from($create)->post(route('staff.bookings.store'), ['email' => 'not-an-email', 'attested' => '1'] + $fields)->assertSessionHasErrors('email');
+        $this->assertDatabaseCount('bookings', 0);
+
+        $response = $this->post(route('staff.bookings.store'), ['attested' => '1'] + $fields);
+        $booking = Booking::query()->sole();
+        $response->assertRedirect(route('staff.bookings.show', $booking->reference))->assertSessionHas('status');
+        $this->assertSame(['966551234567', 70, null], [$booking->phone, $booking->age, $booking->email]);
+        $this->get(route('staff.bookings.show', $booking->reference))->assertOk()->assertSee('بانتظار الإسناد')->assertSee('لم يُدخل')
+            ->assertSee('حجز إداري نيابةً عن المستفيد')->assertSee('دون رمز تحقق');
+
+        $this->from($create)->post(route('staff.bookings.store'), ['attested' => '1'] + $fields)
+            ->assertRedirect($create)->assertSessionHasErrors(['booking' => 'الموعد غير متاح. اختر موعدًا آخر.']);
     }
 
     public function test_a_database_failure_returns_the_general_message_without_details(): void
