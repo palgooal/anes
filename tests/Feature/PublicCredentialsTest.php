@@ -90,7 +90,7 @@ class PublicCredentialsTest extends TestCase
     /** @return array<string, array{0: string}> */
     public static function scripts(): array
     {
-        return array_filter(self::publicFiles(), fn (array $file) => preg_match('#/(?:site|dashboard)[^/]*\.js$#', $file[0]) === 1);
+        return array_filter(self::publicFiles(), fn (array $file) => preg_match('#/site[^/]*\.js$#', $file[0]) === 1);
     }
 
     #[DataProvider('scripts')]

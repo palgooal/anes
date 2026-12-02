@@ -47,10 +47,9 @@ class BookingAdminController extends Controller
         $search = $request->boolean('search') ? (string) $request->session()->get('bookings.search', '') : '';
 
         $base = fn () => Booking::query()->where('is_demo', $demo);
-        $unassigned = fn ($q) => $q->where('status', 'confirmed')->whereNull('assigned_at')->where('starts_at', '>', $now);
 
         $bookings = $base()->with(['service', 'provider.user'])
-            ->when($needs === 'assign', $unassigned)
+            ->when($needs === 'assign', fn ($q) => $q->awaitingAssignment($now))
             ->when($needs === 'attention', fn ($q) => $q->needsAttention($now))
             ->when($status === 'held', fn ($q) => $q->where('status', 'held')->where('hold_expires_at', '>', $now), fn ($q) => $q->whereNotNull('reference'))
             ->when($status !== '' && $status !== 'held', fn ($q) => $q->where('status', $status))
@@ -66,7 +65,7 @@ class BookingAdminController extends Controller
             'bookings' => $bookings, 'demo' => $demo, 'status' => $status, 'needs' => $needs, 'service' => $service,
             'from' => $from, 'to' => $to, 'search' => $search,
             'services' => Service::query()->ordered()->get(['id', 'name']),
-            'counts' => ['assign' => $base()->tap($unassigned)->count(), 'attention' => $base()->needsAttention($now)->count()],
+            'counts' => ['assign' => $base()->awaitingAssignment($now)->count(), 'attention' => $base()->needsAttention($now)->count()],
         ]);
     }
 

@@ -3,21 +3,16 @@
 @php
     $user = auth()->user();
 
-    /*
-     * Administration tabs. "team" and "svc" are Blade pages; the others are still
-     * rendered by resources/js/dashboard.js and open there (?tab=key).
-     */
+    // Administration tabs. A page appears here once it really works; the rest of the
+    // approved scope stays open in the documents, not as a placeholder.
     $tabs = [
-        ['key' => 'ov', 'label' => 'نظرة عامة', 'url' => route('staff.dashboard', ['tab' => 'ov'])],
-        ['key' => 'req', 'label' => 'الطلبات الواردة', 'url' => route('staff.dashboard', ['tab' => 'req'])],
+        ['key' => 'ov', 'label' => 'نظرة عامة', 'url' => route('staff.dashboard')],
         ['key' => 'team', 'label' => 'الفريق', 'url' => route('staff.team'), 'badge' => $pendingCount],
-        ['key' => 'bene', 'label' => 'المستفيدون', 'url' => route('staff.dashboard', ['tab' => 'bene'])],
-        ['key' => 'msgs', 'label' => 'الرسائل', 'url' => route('staff.dashboard', ['tab' => 'msgs'])],
     ];
 
     // ANIS-SERVICES-001: only for whoever holds the manage-services permission (TD-03).
     if ($user->can('manage-services')) {
-        array_splice($tabs, 4, 0, [['key' => 'svc', 'label' => 'الخدمات ومقدمو الخدمة', 'url' => route('staff.services.index')]]);
+        $tabs[] = ['key' => 'svc', 'label' => 'الخدمات ومقدمو الخدمة', 'url' => route('staff.services.index')];
     }
 
     // BKE-FR-26: bookings, only for whoever manages them.
@@ -34,7 +29,11 @@
     if ($user->role->isBeneficiary()) {
         $tabs = [['key' => 'home', 'label' => 'صفحتي', 'url' => route('portal')], ['key' => 'bk', 'label' => 'حجوزاتي', 'url' => route('portal.bookings')]];
     } elseif ($user->cannot('manage-team')) {
-        $tabs = [['key' => 'home', 'label' => 'لوحتي', 'url' => route('staff.dashboard')], ['key' => 'svc', 'label' => 'توافري', 'url' => route('staff.availability.index')]];
+        $tabs = [['key' => 'home', 'label' => 'لوحتي', 'url' => route('staff.dashboard')]];
+
+        if ($user->can('use-availability')) {
+            $tabs[] = ['key' => 'svc', 'label' => 'توافري', 'url' => route('staff.availability.index')];
+        }
     }
     $area = $user->role->isBeneficiary() ? 'صفحة المستفيد' : ($user->can('manage-team') ? 'لوحة الإدارة' : 'لوحة '.$user->role->label());
 @endphp

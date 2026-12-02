@@ -1,42 +1,96 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{{ auth()->user()->role->label() }} · {{ config('app.name') }}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Amiri:wght@400;700&display=swap">
-@vite(['resources/css/dashboard.css', 'resources/js/dashboard.js'])
-</head>
-<body>
-<div class="app" dir="rtl" lang="ar">
-<header class="top"><div class="wrap bar">
-  <div class="brand">
-    <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="var(--role)"/><path d="M11 32V19a9 9 0 0 1 18 0v13z" fill="#fff"/><path d="M15 32V20a5 5 0 0 1 10 0v12z" fill="var(--role)"/><circle cx="20" cy="23" r="2.4" fill="var(--sun)"/></svg>
-    <span>خدمة الدعم والمساندة لمرضى الرعاية التلطيفية<small id="role-label"></small></span>
-  </div>
-  <div class="ub"><span class="who" id="who"></span><button class="btn btn-g btn-s" type="button" id="out" hidden>خروج</button></div>
-</div></header>
-<div class="demo"><div class="wrap">نموذج تجريبي: البيانات والأسماء غير حقيقية، ولا يُحفظ شيء ولا يُرسل، وكل صفحة مستقلة عن غيرها في هذا النموذج.</div></div>
+{{-- The first page of every role (DashboardController). Each role receives its own data only. --}}
+@php
+    $toArabic = fn (int|string $n): string => strtr((string) $n, ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩']);
+    $user = auth()->user();
+    [$title, $subtitle] = match ($panel) {
+        'admin' => ['لوحة الإدارة', 'الحجوزات والفريق'],
+        'provider' => ['مرحباً بك', 'مواعيدك المسندة إليك'],
+        'beneficiary' => ['مرحباً، '.$user->name, 'صفحتك الخاصة في خدمة الدعم والمساندة'],
+        default => ['مرحباً بك', $user->role->label()],
+    };
+@endphp
 
-<main class="wrap">
-  <section id="dash" hidden>
-    <div class="hello"><div><h1 id="hi"></h1><p class="muted small" id="hi-sub"></p></div><div id="hi-act"></div></div>
-    <nav class="tabs" id="tabs" role="tablist"></nav>
-    <div id="pane"></div>
-  </section>
-</main>
+<x-staff-layout :title="$title" :subtitle="$subtitle" :active="$panel === 'admin' ? 'ov' : 'home'" :pending-count="$pendingCount ?? 0">
+  @if ($panel === 'beneficiary')
+    <x-slot:actions>
+      <a class="btn btn-wa btn-s" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener noreferrer">اطلب خدمة عبر واتساب</a>
+    </x-slot:actions>
+  @endif
 
-<div class="overlay" id="modal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
-  <header><h3 id="m-title"></h3><button class="x" type="button" id="m-x" aria-label="إغلاق">×</button></header>
-  <div id="m-body"></div>
-</div></div>
-<div class="toast" id="toast" role="status" hidden></div>
-</div>
+  @if ($panel === 'beneficiary')
+    @if (config('anis_booking.mode') === 'demo')
+      <p class="note"><b>تشغيل تجريبي.</b> تظهر هنا الحجوزات التجريبية فقط.</p>
+    @endif
+    <section class="grid gap-3" aria-labelledby="next-title">
+      <div class="sec-h"><h2 id="next-title">مواعيدك القادمة</h2><a class="btn btn-g btn-s" href="{{ route('portal.bookings') }}">كل حجوزاتي</a></div>
+      <div class="list">
+        @forelse ($upcoming as $booking)
+          @include('staff.bookings._row')
+        @empty
+          @if ($ownedCount === 0)
+            <p class="empty">لا توجد حجوزات في قائمتك بعد. أضف حجزك برقمه المرجعي من صفحة «حجوزاتي».</p>
+          @else
+            <p class="empty">لا توجد مواعيد قادمة.</p>
+          @endif
+        @endforelse
+      </div>
+    </section>
+  @elseif ($panel === 'admin')
+    @foreach ($kinds as $kind => $totals)
+      <section class="grid gap-3" aria-labelledby="totals-{{ $kind }}">
+        <div class="sec-h">
+          <h2 id="totals-{{ $kind }}">{{ $kind === 'demo' ? 'الحجوزات التجريبية' : 'الحجوزات الحقيقية' }}</h2>
+          <a class="btn btn-g btn-s" href="{{ route('staff.bookings.index', $kind === 'demo' ? ['kind' => 'demo'] : []) }}">عرض الحجوزات</a>
+        </div>
+        @if ($kind === 'demo')
+          <p class="note"><b>تشغيل تجريبي.</b> لا تدخل هذه الأعداد ضمن الحجوزات الحقيقية.</p>
+        @endif
+        <div class="kpis">
+          @foreach ([['upcoming', 'حجوزات قادمة', 'var(--accent)'], ['today', 'جلسات اليوم', 'var(--spirit)'], ['assign', 'بانتظار الإسناد', 'var(--sun)'], ['attention', 'تحتاج معالجة', 'var(--coral)']] as [$key, $label, $color])
+            <div class="kpi" style="--k: {{ $color }}" data-kpi="{{ $kind }}-{{ $key }}"><b>{{ $toArabic($totals[$key]) }}</b><span>{{ $label }}</span></div>
+          @endforeach
+        </div>
+      </section>
+    @endforeach
 
-{{-- Read by resources/js/dashboard.js: role panel, the signed-in user's names, WhatsApp number. --}}
-<script type="application/json" id="app-config">@json($config)</script>
-<form id="logout-form" method="POST" action="{{ route('logout') }}" hidden>@csrf</form>
-</body>
-</html>
+    <section class="grid gap-3" aria-labelledby="team-title">
+      <div class="sec-h">
+        <h2 id="team-title">الفريق المفعّل حسب الدور</h2>
+        <a class="btn btn-g btn-s" href="{{ route('staff.team') }}">إدارة الفريق</a>
+      </div>
+      <div class="kpis">
+        @foreach ($team as $member)
+          <div class="kpi" data-kpi="team-{{ $member['role'] }}"><b>{{ $toArabic($member['total']) }}</b><span>{{ $member['label'] }}</span></div>
+        @endforeach
+        <div class="kpi" style="--k: var(--coral)" data-kpi="team-pending"><b>{{ $toArabic($pendingCount) }}</b><span>طلبات انضمام بانتظار الموافقة</span></div>
+      </div>
+    </section>
+  @elseif ($panel === 'provider')
+    @foreach ($kinds as $kind => $data)
+      @if ($kind === 'demo')
+        <p class="note"><b>تشغيل تجريبي.</b> المواعيد التالية تجريبية ومنفصلة عن مواعيدك الحقيقية.</p>
+      @endif
+      <div class="kpis">
+        @foreach ([['upcomingCount', 'مواعيد قادمة', 'var(--accent)'], ['todayCount', 'جلسات اليوم', 'var(--role)'], ['completedCount', 'جلسات مكتملة', 'var(--ok)']] as [$key, $label, $color])
+          <div class="kpi" style="--k: {{ $color }}" data-kpi="{{ $kind }}-{{ $key }}"><b>{{ $toArabic($data[$key]) }}</b><span>{{ $label }}{{ $kind === 'demo' ? ' (تجريبي)' : '' }}</span></div>
+        @endforeach
+      </div>
+      <div class="two items-start">
+        @foreach ([['upcoming', 'المواعيد القادمة', 'لا توجد مواعيد مسندة إليك.'], ['past', 'المواعيد السابقة', 'لا توجد مواعيد سابقة.']] as [$key, $heading, $empty])
+          <section class="grid gap-3" aria-labelledby="{{ $kind }}-{{ $key }}">
+            <h2 id="{{ $kind }}-{{ $key }}" class="text-[1.15rem]">{{ $heading }}{{ $kind === 'demo' ? ' (تجريبي)' : '' }}</h2>
+            <div class="list">
+              @forelse ($data[$key] as $booking)
+                @include('staff.bookings._row')
+              @empty
+                <p class="empty">{{ $empty }}</p>
+              @endforelse
+            </div>
+          </section>
+        @endforeach
+      </div>
+    @endforeach
+  @else
+    <p class="empty">لا توجد مهام متاحة لحسابك حاليًا.</p>
+  @endif
+</x-staff-layout>

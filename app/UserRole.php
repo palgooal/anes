@@ -58,18 +58,6 @@ enum UserRole: string
     }
 
     /**
-     * The panel key the dashboard script understands.
-     */
-    public function panel(): string
-    {
-        return match ($this) {
-            self::Patient, self::Companion => 'patient',
-            self::Medical => 'med',
-            default => $this->value,
-        };
-    }
-
-    /**
      * Whether an account with this role may hold a service provider profile
      * (SVC-DEC-03): guides and fiqh consultants only. Medical is excluded for now,
      * Legal waits for the wills service, and Admin and beneficiaries never qualify.

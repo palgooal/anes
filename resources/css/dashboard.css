@@ -3,7 +3,7 @@
  * Built by Vite: npm run dev / npm run build.
  *
  * Shares colours, fonts and dark mode with the public site (theme.css).
- * --role is the dashboard's accent colour; the page script sets it per role
+ * --role is the dashboard's accent colour; the staff layout sets it per role
  * (spirit for the guide), so every component below reads var(--role).
  */
 @layer theme, base, components, utilities;
@@ -12,7 +12,6 @@
 @import "./theme.css";
 
 @source "../views/dashboard.blade.php";
-@source "../js/dashboard.js";
 @source "../views/staff";
 @source "../views/components/staff-layout.blade.php";
 
@@ -50,8 +49,7 @@
 }
 
 /* ---------- Components ----------
-   Most of the dashboard is rendered by JavaScript with these class names,
-   so they stay as reusable components written with @apply. */
+   Reusable components of the Blade pages, written with @apply. */
 @layer components {
   .app { direction: rtl; }
   .wrap {

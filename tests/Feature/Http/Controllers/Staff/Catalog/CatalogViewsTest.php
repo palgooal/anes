@@ -44,26 +44,20 @@ class CatalogViewsTest extends TestCase
         $this->assertMatchesRegularExpression('#<a href="'.preg_quote(route('staff.services.index'), '#').'"\s+class="on"\s+aria-current="page"\s*>\s*الخدمات ومقدمو الخدمة#u', $tabs);
     }
 
-    public function test_the_dashboard_script_gets_the_services_url_only_with_the_permission(): void
+    public function test_the_dashboard_links_the_services_only_with_the_permission(): void
     {
-        $this->actingAs($this->admin)->get(route('staff.dashboard'))->assertOk()
-            ->assertSee('"servicesUrl":'.json_encode(route('staff.services.index')), false);
+        $link = 'href="'.route('staff.services.index').'"';
+        $this->actingAs($this->admin)->get(route('staff.dashboard'))->assertOk()->assertSee($link, false);
 
         foreach ([UserRole::Guide, UserRole::Fiqh] as $role) {
-            $this->actingAs(User::factory()->role($role)->create())->get(route('staff.dashboard'))->assertOk()
-                ->assertSee('"servicesUrl":null', false);
+            $this->actingAs(User::factory()->role($role)->create())->get(route('staff.dashboard'))->assertOk()->assertDontSee($link, false);
         }
     }
 
-    public function test_the_in_browser_services_editor_is_gone(): void
+    public function test_the_in_browser_dashboard_is_gone(): void
     {
-        $script = file_get_contents(resource_path('js/dashboard.js'));
-
-        foreach (['ACT.svsave', 'ACT.svadd', 'ACT.tysave', 'ACT.ctadd', 'var SVC=', "{k:'svc',l:'الخدمات والمحتوى'", 'data-a="svsave"', 'data-a="svadd"'] as $removed) {
-            $this->assertStringNotContainsString($removed, $script);
-        }
-
-        $this->assertStringContainsString("APP.servicesUrl?{k:'svc',l:'الخدمات ومقدمو الخدمة',href:APP.servicesUrl", $script);
+        $this->assertFileDoesNotExist(resource_path('js/dashboard.js'));
+        $this->assertStringNotContainsString('dashboard.js', (string) file_get_contents(base_path('vite.config.js')));
     }
 
     public function test_the_approved_service_name_is_shown(): void
@@ -75,16 +69,18 @@ class CatalogViewsTest extends TestCase
         }
     }
 
-    public function test_the_other_tabs_are_unchanged(): void
+    public function test_the_administration_tabs_are_the_pages_that_work(): void
     {
         $page = $this->actingAs($this->admin)->get(route('staff.team'))->assertOk();
 
-        foreach (['ov' => 'نظرة عامة', 'req' => 'الطلبات الواردة', 'bene' => 'المستفيدون', 'msgs' => 'الرسائل'] as $tab => $label) {
-            $page->assertSee('href="'.route('staff.dashboard', ['tab' => $tab]).'"', false)->assertSee($label);
+        foreach (['staff.dashboard', 'staff.bookings.index', 'staff.team', 'staff.services.index', 'staff.whatsapp'] as $route) {
+            $page->assertSee('href="'.route($route).'"', false);
         }
 
-        $page->assertSee('href="'.route('staff.team').'"', false)->assertSee('href="'.route('staff.whatsapp').'"', false);
-        $page->assertSeeInOrder(['الطلبات الواردة', 'الفريق', 'المستفيدون', 'الخدمات ومقدمو الخدمة', 'الرسائل', 'إعدادات واتساب']);
+        $page->assertSeeInOrder(['نظرة عامة', 'الحجوزات', 'الفريق', 'الخدمات ومقدمو الخدمة', 'إعدادات واتساب']);
+        $tabs = substr($page->getContent(), strpos($page->getContent(), '<nav class="tabs"'));
+        $tabs = substr($tabs, 0, strpos($tabs, '</nav>'));
+        $this->assertSame(5, substr_count($tabs, '<a '));
     }
 
     // --- Service list ----------------------------------------------------------------------
@@ -413,16 +409,6 @@ class CatalogViewsTest extends TestCase
         foreach ([route('staff.services.show', $service), route('staff.providers.index'), route('staff.providers.show', $profile)] as $url) {
             $this->actingAs($this->admin)->get($url)->assertOk()->assertDontSee('>مؤهل للإسناد<', false);
         }
-    }
-
-    public function test_the_dashboard_script_no_longer_describes_the_old_services_tab(): void
-    {
-        $script = file_get_contents(resource_path('js/dashboard.js'));
-
-        foreach (['الخدمات والمحتوى', 'مسميات الخدمات', 'إضافة المحتوى'] as $old) {
-            $this->assertStringNotContainsString($old, $script);
-        }
-        $this->assertStringContainsString('إدارة الخدمات ومقدمي الخدمة', $script);
     }
 
     public function test_the_staff_script_scrolls_only_the_tab_bar_to_the_active_tab(): void

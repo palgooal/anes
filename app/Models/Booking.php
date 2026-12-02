@@ -100,6 +100,27 @@ class Booking extends Model
     }
 
     /**
+     * Bookings an administrator assigned to this account and that it still holds. Reserved
+     * capacity is not an assignment (DLV-D01), and a booking moved to someone else is not
+     * this account's any more.
+     *
+     * @param  Builder<Booking>  $query
+     */
+    #[Scope]
+    protected function assignedTo(Builder $query, User $user): void
+    {
+        $query->whereNotNull('assigned_at')->whereIn('status', ['confirmed', 'completed', 'no_show'])
+            ->whereHas('provider', fn ($provider) => $provider->where('user_id', $user->getKey()));
+    }
+
+    /** @param Builder<Booking> $query */
+    #[Scope]
+    protected function awaitingAssignment(Builder $query, CarbonImmutable $now): void
+    {
+        $query->where('status', 'confirmed')->whereNull('assigned_at')->where('starts_at', '>', $now);
+    }
+
+    /**
      * Confirmed bookings that have not ended and whose provider or service is no longer
      * valid (BKE-FR-19), sessions in progress included (SCOPE-3.14).
      *

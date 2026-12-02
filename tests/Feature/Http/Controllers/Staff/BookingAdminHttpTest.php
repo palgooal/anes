@@ -320,10 +320,15 @@ class BookingAdminHttpTest extends TestCase
 
     public function test_the_dashboards_link_the_new_pages_by_permission(): void
     {
-        $links = fn (User $user, string $route) => array_column($this->actingAs($user)->get(route($route))->viewData('config')['links'], 'l');
-        $this->assertSame(['الحجوزات'], $links($this->admin, 'staff.dashboard'));
-        $this->assertSame(['توافري'], $links($this->provider->user, 'staff.dashboard'));
+        $pages = ['staff.bookings.index', 'staff.availability.index', 'portal.bookings'];
+        $links = function (User $user, string $route) use ($pages): array {
+            $html = $this->actingAs($user)->get(route($route))->assertOk()->getContent();
+
+            return array_values(array_filter($pages, fn ($page) => str_contains($html, 'href="'.route($page).'"')));
+        };
+        $this->assertSame(['staff.bookings.index'], $links($this->admin, 'staff.dashboard'));
+        $this->assertSame(['staff.availability.index'], $links($this->provider->user, 'staff.dashboard'));
         $this->assertSame([], $links(User::factory()->create(), 'staff.dashboard'));
-        $this->assertSame(['حجوزاتي'], $links(User::factory()->patient()->create(), 'portal'));
+        $this->assertSame(['portal.bookings'], $links(User::factory()->patient()->create(), 'portal'));
     }
 }
