@@ -87,7 +87,6 @@
   .links a { @apply text-muted no-underline; }
   .links a:hover, .links a.on { @apply text-accent; }
   .userbox { @apply flex items-center gap-2; }
-  .hello { @apply hidden text-[.85rem] text-muted xs:inline; }
 
   .btn {
     @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border-0 px-[18px] py-2.5 font-display text-[.93rem] font-medium whitespace-nowrap no-underline;
@@ -150,13 +149,6 @@
   .svc p { @apply text-[.94rem] text-muted; }
   .svc ul { @apply m-0 ps-[18px] text-[.88rem] text-muted; }
   .svc .actions { @apply mt-1 flex flex-wrap gap-2; }
-  .svc.featured { background: linear-gradient(170deg, var(--spirit-soft), var(--bg) 70%); }
-  .staff { @apply grid gap-2 pt-3; border-top: 1px dashed var(--line); }
-  .person { @apply flex min-w-0 items-center gap-2.5; }
-  .avatar { @apply grid size-[38px] flex-none place-items-center rounded-[50%] bg-(--c) font-display text-[.8rem] font-semibold text-white; }
-  .person b { @apply block font-display text-[.93rem] font-medium; }
-  .person span { @apply text-[.8rem] text-muted; }
-  .badge { @apply ms-auto rounded-full bg-spirit px-2.5 py-0.5 font-display text-[.72rem] text-white; }
 
   /* steps */
   .steps { @apply m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-3.5 p-0; counter-reset: s; }
@@ -173,7 +165,6 @@
   .steps p { @apply text-[.9rem] text-muted; }
 
   /* contact */
-  .contact { @apply grid gap-[30px] lg:grid-cols-[.85fr_1.15fr]; }
   .channels { @apply mt-5 grid gap-2.5; }
   .channel { @apply flex items-center gap-3 rounded-xl border border-line bg-bg px-3.5 py-3; }
   .channel .ico { @apply grid size-[38px] flex-none place-items-center rounded-[10px] text-white; }
@@ -219,38 +210,17 @@
   .tile .ico { @apply grid size-11 place-items-center rounded-xl bg-spirit-soft text-spirit; }
   .tile p { @apply text-[.9rem] text-muted; }
   .tile .meta { @apply font-display text-[.78rem] text-spirit; }
-  .lock { @apply text-[.75rem] text-muted; }
 
-  /* scale */
+  /* booking steps */
   .stepper { @apply mb-[22px] flex flex-wrap gap-2; }
   .stepper span { @apply rounded-full bg-surface px-3 py-[5px] font-display text-[.82rem] text-muted; }
   .stepper span.on { @apply bg-spirit text-white; }
   .stepper span.done { @apply bg-spirit-soft text-spirit; }
-  .q { @apply grid gap-2.5 border-b border-line py-3.5; }
-  .q:last-of-type { @apply border-b-0; }
-  .q p { @apply font-medium; }
-  .likert { @apply grid grid-cols-5 gap-1.5; }
-  .likert label { @apply grid cursor-pointer place-items-center gap-0.5 rounded-[10px] border-[1.5px] border-line px-0.5 py-2 text-center text-[.74rem] font-normal; }
-  .likert input { @apply absolute size-px opacity-0; }
-  .likert label:has(input:checked) { @apply border-spirit bg-spirit-soft font-semibold text-ink; }
-  .likert label:has(input:focus-visible) { @apply outline-3 outline-offset-2 outline-spirit outline-solid; }
-  .meter { @apply my-2.5 h-3 overflow-hidden rounded-full bg-surface; }
-  .meter i { @apply block h-full rounded-full; background: linear-gradient(90deg, var(--mint), var(--spirit)); }
-  .slots { @apply grid gap-3; }
-  .day { @apply grid gap-2; }
-  .day b { @apply font-display text-[.92rem] font-medium; }
-  .day b small { @apply ms-1.5 font-normal text-muted; }
-  .times { @apply flex flex-wrap gap-2; }
-  .slot { @apply cursor-pointer rounded-[10px] border-[1.5px] border-line bg-bg px-3 py-1.5 text-[.86rem] text-ink; font-family: inherit; font-weight: inherit; line-height: inherit; }
-  .slot.sel { @apply border-spirit bg-spirit text-white; }
-  .slot[disabled] { @apply cursor-not-allowed line-through opacity-40; }
 
   /* tadabbur */
   .sess { @apply grid content-start gap-2.5 rounded-card border border-line bg-bg p-5; }
   .sess .when { @apply flex flex-wrap gap-2; }
   .pill { @apply rounded-full bg-surface px-2.5 py-[3px] font-display text-[.78rem] text-muted; }
-  .pill.g { @apply bg-spirit-soft text-spirit; }
-  .pill.w { @apply text-ink; background: color-mix(in srgb, var(--coral) 18%, var(--bg)); }
 
   /* ruqya */
   .ruqya { @apply grid max-w-[820px] gap-4; }
@@ -260,13 +230,6 @@
   .src { @apply text-[.8rem] text-muted; }
 
   /* zad */
-  .zadcol { @apply grid gap-3.5; }
-  .zadhead { @apply mb-1.5 flex items-center gap-3; }
-  .zadhead .ico { @apply grid size-11 flex-none place-items-center rounded-xl text-white; }
-  .group { @apply grid gap-2 rounded-[14px] border border-line bg-bg p-4; }
-  .group .g-top { @apply flex items-start justify-between gap-2.5; }
-  .group .sample { @apply rounded-[10px] bg-surface px-3 py-2.5 text-[.88rem]; }
-  .sub-on { @apply bg-ok! text-white! shadow-none!; }
   .two { @apply grid gap-[26px] lg:grid-cols-2; }
   .zbig { @apply mb-6 grid grid-cols-2 gap-3.5; }
   .zb { @apply grid cursor-pointer justify-items-center gap-2 rounded-card border-[1.5px] border-line bg-bg px-3 py-[22px] text-center text-ink; font: inherit; }
@@ -291,18 +254,8 @@
   .modal header { @apply flex items-center justify-between gap-2.5; }
   .x { @apply size-[34px] cursor-pointer rounded-[50%] border-0 bg-surface text-[1.1rem] text-ink; }
 
-  /* nafath / demo */
-  .demo-box { @apply flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-accent-soft p-4; }
-  .demo-box div { @apply min-w-[200px] flex-1; }
-  #btn-demo { @apply hidden sm:inline-flex; }
-  #btn-demo[hidden] { @apply hidden!; }
+  /* demo label */
   .demo-tag { @apply ms-1.5 rounded-full bg-sun px-2 py-px font-display text-[.7rem] text-sun-ink; }
-  .nafath { @apply grid gap-2.5 rounded-[14px] border-[1.5px] border-dashed border-ok p-4; background: color-mix(in srgb, var(--ok) 7%, var(--bg)); }
-  .nafath .code { @apply text-center font-display text-[2rem] font-bold text-ok; }
-  .or { @apply flex items-center gap-2.5 text-[.85rem] text-muted; }
-  .or::before, .or::after { content: ""; @apply h-px flex-1 bg-line; }
-  .verified { @apply text-[.75rem] font-semibold text-ok; }
-
 
   /* instant banner */
   .instant {
@@ -332,7 +285,6 @@
   .post .cover .free { @apply absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-0.5 font-display text-[.75rem] font-semibold text-ok; }
   .post .body { @apply grid content-start gap-2 px-[18px] pt-4 pb-[18px]; }
   .post .meta { @apply flex flex-wrap gap-x-3.5 gap-y-1 text-[.8rem] text-muted; }
-  .post .by { @apply text-[.85rem] text-muted; }
   .post .btn { @apply mt-1.5 justify-self-start; }
 
   /* faq */
@@ -346,128 +298,15 @@
   .faq details[open] summary::after { @apply rotate-45; }
   .faq details p { @apply pb-4 text-muted; }
 
-  /* record */
-  .tabs { @apply mb-[22px] flex gap-1.5 overflow-x-auto border-b border-line; }
-  .tabs button {
-    @apply cursor-pointer bg-transparent px-3.5 py-2.5 whitespace-nowrap text-muted;
-    font: inherit; font-family: var(--display); font-size: .92rem;
-    border: 0; border-bottom: 3px solid transparent;
-  }
-  .tabs button.on { @apply text-accent; border-bottom-color: var(--accent); }
-  .pcard { @apply mb-[22px] flex flex-wrap items-center gap-x-7 gap-y-3.5 rounded-card bg-surface px-5 py-[18px]; }
-  .pcard .who { @apply flex items-center gap-3; }
-  .pcard .big { @apply grid size-[52px] place-items-center rounded-[50%] bg-accent font-display font-semibold text-white; }
-  .pcard dl { @apply m-0 flex flex-wrap gap-x-[22px] gap-y-1.5 text-[.85rem]; }
-  .pcard dt { @apply text-muted; }
-  .pcard dd { @apply m-0 font-medium; }
-  .kpis { @apply mb-[22px] grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-3; }
-  .kpi { @apply rounded-[14px] border border-line bg-bg px-4 py-3.5; }
-  .kpi b { @apply block font-display text-[1.5rem] tabular-nums; }
-  .kpi span { @apply text-[.82rem] text-muted; }
-  .list { @apply grid gap-2.5; }
-  .appt {
-    @apply grid grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-[14px] border border-s-[5px] border-line bg-bg px-4 py-3.5;
-    border-inline-start-color: var(--c, var(--accent));
-  }
-  .appt .date { @apply min-w-14 text-center font-display leading-[1.2]; }
-  .appt .date b { @apply block text-[1.4rem]; }
-  .appt .date span { @apply text-[.75rem] text-muted; }
-  .appt h4 { @apply text-[.98rem]; }
-  .appt p { @apply text-[.84rem] text-muted; }
-  @media (max-width: 520px) { .appt { @apply grid-cols-[auto_1fr]; } .appt .act { @apply col-span-full; } }
-  .status { @apply inline-block rounded-full px-2.5 py-0.5 font-display text-[.74rem]; }
-  .status.up { @apply bg-accent-soft text-accent; }
-  .status.done { @apply text-ok; background: color-mix(in srgb, var(--ok) 16%, var(--bg)); }
-  .status.cx { @apply bg-surface text-muted line-through; }
-  .mgrid { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-4; }
-  .mgrid .card { @apply grid content-start gap-2.5; }
-  .mgrid ul { @apply m-0 ps-[18px] text-[.92rem]; }
-  .sym { @apply grid grid-cols-[110px_1fr_34px] items-center gap-2.5 text-[.88rem]; }
-  .sym .bar { @apply h-2.5 overflow-hidden rounded-full bg-surface; }
-  .sym .bar i { @apply block h-full rounded-full; }
-  .sym b { @apply text-left tabular-nums; }
-  .rep { @apply flex items-center gap-3.5 rounded-[14px] border border-line bg-bg px-4 py-3.5; }
-  .rep .ico { @apply grid size-[42px] flex-none place-items-center rounded-[10px] text-(--c); background: color-mix(in srgb, var(--c) 18%, var(--bg)); }
-  .rep div { @apply min-w-0 flex-1; }
-  .rep p { @apply text-[.82rem] text-muted; }
+  /* empty states and documents */
   .empty { @apply rounded-[14px] border-[1.5px] border-dashed border-line p-[22px] text-center text-muted; }
   .doc-body { @apply grid gap-2.5 text-[.95rem]; }
   .doc-body h4 { @apply text-[.95rem] text-accent; }
 
-  /* provider */
-  .joinstrip { @apply mt-[22px] flex flex-wrap items-center justify-between gap-3.5 rounded-card border-[1.5px] border-dashed border-line bg-surface px-5 py-[18px]; }
-  .joinstrip div { @apply min-w-[220px] flex-1; }
-  .acts { @apply col-span-full flex flex-wrap gap-1.5 pt-2.5; border-top: 1px dashed var(--line); }
-  .appt.pv { @apply grid-cols-[auto_1fr_auto]; }
-  .status.wait { @apply text-ink; background: color-mix(in srgb, var(--sun) 30%, var(--bg)); }
-  .status.res { @apply text-ink; background: color-mix(in srgb, var(--mint) 20%, var(--bg)); }
-  .status.ref { @apply text-ink; background: color-mix(in srgb, var(--grape) 18%, var(--bg)); }
-  .typebadge { @apply rounded-full bg-accent px-2.5 py-0.5 font-display text-[.75rem] text-white; }
-  .typebadge.g { @apply bg-spirit; }
-  .pts { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-3.5; }
-  .pt { @apply grid content-start gap-2 rounded-[14px] border border-line bg-bg p-4; }
-  .pt .chips2 { @apply flex flex-wrap gap-1.5; }
-  .pt .acts { border-top: 1px dashed var(--line); }
-  .tasks { @apply mb-[22px] grid gap-2.5; }
-  .task {
-    @apply flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3.5;
-    background: color-mix(in srgb, var(--sun) 16%, var(--bg));
-    border-color: color-mix(in srgb, var(--sun) 45%, var(--bg));
-  }
-  .task.done { @apply border-line bg-surface; }
-  .task.ref { background: color-mix(in srgb, var(--grape) 10%, var(--bg)); border-color: color-mix(in srgb, var(--grape) 35%, var(--bg)); }
-  .task div { @apply min-w-[200px] flex-1; }
-  .rng { @apply grid gap-1.5 font-medium; }
-  .rng span { @apply flex justify-between gap-2.5; }
-  .rng output { @apply min-w-[2ch] text-left font-display text-accent; }
-  .rng input { @apply border-0 p-0 accent-accent; background: none; }
-  .apps { @apply grid gap-2.5; }
-  .app { @apply grid grid-cols-[1fr_auto] items-center gap-2.5 rounded-[14px] border border-line bg-bg px-4 py-3.5; }
-  .app p { @apply text-[.84rem] text-muted; }
-  .app .acts { @apply col-auto border-0 p-0; }
-  @media (max-width: 560px) { .app { @apply grid-cols-1; } }
-  .checks { @apply flex flex-wrap gap-2; }
-  .checks label { @apply flex cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-line px-3 py-[5px] text-[.86rem] font-normal; }
-  .checks input { @apply w-auto accent-spirit; }
-  .checks label:has(input:checked) { @apply border-spirit bg-spirit-soft; }
+  /* fieldsets, sections and session types */
   .fs { @apply m-0 grid gap-2 border-0 p-0; }
   .fs legend { @apply mb-1.5 p-0 text-[.9rem] font-medium; }
-  .dsec { @apply grid gap-3 rounded-[14px] border border-line p-3.5; }
-  .dsec > b { @apply font-display text-[.85rem] text-spirit; }
-  .dv { @apply grid grid-cols-[150px_1fr] gap-x-3 gap-y-1 text-[.9rem]; }
-  .dv dt { @apply text-muted; }
-  .dv dd { @apply m-0; }
-  @media (max-width: 480px) { .dv { @apply grid-cols-1; } .dv dd { @apply mb-1.5; } }
-  .hist { @apply grid gap-2; }
-  .hist .h { @apply flex items-center justify-between gap-2.5 rounded-xl border border-line px-3 py-2.5; }
-  .hist .h p { @apply text-[.82rem] text-muted; }
-  .hist .h.unread { @apply border-accent bg-accent-soft; }
-  .hist .h.unread b::before { content: "●"; @apply ml-1.5 align-middle text-[.7em] text-coral; }
-  .prepost { @apply flex flex-wrap items-center gap-2 rounded-[10px] bg-spirit-soft px-3 py-2 text-[.85rem]; }
-  .prepost b { @apply font-display; }
-  .plan { @apply grid gap-3.5 rounded-card border border-line p-5; background: linear-gradient(170deg, var(--spirit-soft), var(--bg) 80%); }
-  .plan ol { @apply m-0 grid gap-1.5 ps-5; }
-  .plan .meta2 { @apply flex flex-wrap gap-2; }
-  .rx { @apply grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-[14px] border border-line bg-bg px-4 py-3.5; }
-  .rx .ico { @apply grid size-10 place-items-center rounded-[10px] bg-spirit-soft text-spirit; }
-  .rx p { @apply text-[.84rem] text-muted; }
-  .rx .done-today { @apply bg-ok! text-white! shadow-none!; }
-  @media (max-width: 520px) { .rx { @apply grid-cols-[auto_1fr]; } .rx > button { @apply col-span-full justify-self-start; } }
   .sec-h { @apply mt-[26px] mb-3 flex items-center justify-between gap-2.5; }
-  #tab-sc-n:not(:empty), .nbadge:not(:empty), #ad-pend-n:not(:empty) { @apply ms-1 rounded-full bg-coral px-[7px] py-0 text-[.72rem] text-white; }
-  .bars { @apply grid gap-[9px]; }
-  .bar-row { @apply grid grid-cols-[minmax(0,140px)_1fr_28px] items-center gap-2.5 text-[.86rem]; }
-  .bar-row .tr { @apply h-3 overflow-hidden rounded-full bg-surface; }
-  .bar-row i { @apply block h-full rounded-full; }
-  .bar-row b { @apply text-left tabular-nums; }
-  .legend2 { @apply flex gap-4 text-[.8rem] text-muted; }
-  .legend2 span::before { content: ""; @apply ml-1.5 inline-block size-2.5 rounded-[3px] bg-(--k) align-middle; }
-  .dcard { @apply grid gap-2.5 rounded-[14px] border border-t-4 border-line border-t-(--c) bg-bg p-4; }
-  .subs { @apply flex flex-wrap gap-1.5; }
-  .subs span { @apply inline-flex items-center gap-1 rounded-full bg-surface py-[3px] ps-3 pe-1.5 text-[.84rem]; }
-  .subs button { @apply cursor-pointer border-0 bg-transparent px-1 py-0 text-[1.05rem] leading-none text-muted; }
-  .inl { @apply flex flex-wrap gap-2; }
-  .inl input { @apply min-w-40 flex-1; }
   .stypes { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-2.5; }
   .stype { @apply relative grid cursor-pointer content-start gap-1.5 rounded-[14px] border-[1.5px] border-line bg-bg px-4 py-3.5 font-normal; }
   .stype input { @apply absolute size-px opacity-0; }
@@ -491,8 +330,6 @@
   .path b { @apply font-display text-[1.1rem]; }
   .path .d { @apply text-[.9rem] text-muted; }
   .path .rec { @apply absolute top-3.5 left-3.5 rounded-full bg-sun px-2.5 py-px font-display text-[.72rem] text-sun-ink; }
-  .intake { @apply grid gap-2 rounded-xl bg-spirit-soft px-3.5 py-3 text-[.88rem]; }
-  .intake .inl select { @apply min-w-[180px] flex-1; }
   .chips { @apply flex flex-wrap gap-2; }
   .chips .chip {
     @apply rounded-full border bg-spirit-soft px-3.5 py-[7px] font-display text-[.88rem] text-ink hover:border-spirit;

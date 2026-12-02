@@ -27,11 +27,9 @@
       <a href="#services" data-nav="services">خدماتنا</a>
       <a href="#spiritual" data-nav="spiritual">الدعم الروحي</a>
       <a href="#blog" data-nav="blog">المدونة</a>
-      <a href="#record" data-nav="record" id="nav-rec" hidden>سجلي</a>
       <a href="#contact" data-nav="contact">راسلنا</a>
     </nav>
     <div class="userbox">
-      <span hidden><span class="hello" id="hello" hidden></span><button class="btn btn-ghost btn-sm demo-btn" type="button" id="btn-demo">استعراض تجريبي</button><a class="btn btn-primary btn-sm" href="#register" id="btn-auth">تسجيل</a><button class="btn btn-ghost btn-sm" id="btn-out" type="button" hidden>خروج</button></span>
       @auth
       <a class="btn btn-ghost btn-sm" href="{{ route('dashboard') }}" aria-label="صفحتي" title="صفحتي"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="hidden xs:inline">صفحتي</span></a>
       @else
@@ -66,8 +64,8 @@
       <p class="tagline">حين يتعب الجسد، تحتاج الروح من يؤنسها</p>
       <div class="mchips"><span>جلسات الدعم الروحي</span><span>التدبر</span><span>الرقية</span><span>زاد المريض</span><span>الفقد والمواساة</span><span>الاستشارة الفقهية</span><span>الوصايا</span></div>
       <div class="mstats">
-        <div><b>٧</b>خدمات</div>
-        <div><b>٦</b>أنواع جلسات</div>
+        <div><b>٧</b>أقسام تعريفية</div>
+        <div><b>واتساب</b>للطلب والمتابعة</div>
         <div><b>عن بُعد</b>من سرير المريض</div>
       </div>
       <p class="aff">هذه الخدمة تابعة لجمعية الدعم الديني والروحي لمرضى الطب التلطيفي، ترخيص <span class="num">1000630400</span></p>
@@ -83,7 +81,7 @@
         <h2>نرعى الروح كما يُرعى الجسد</h2>
         <span class="first"><i></i>خدمة متخصصة في الدعم الديني والروحي لمرضى الرعاية التلطيفية</span>
         <p>مرحلة المرض مرحلة قلق وأسئلة: عن المعنى، والأجر، والمصير، وكيف يعبد المريض ربه وهو على فراشه. والخدمة متخصصة في الإجابة عن هذه الحاجة، بمرشدين مؤهلين شرعياً ومدرَّبين على مرافقة المرضى وأسرهم.</p>
-        <p>نبدأ بفهم احتياج المستفيد عبر مقياس قبلي، ثم نرافقه بجلسات مختارة لحاله، ونتابعه بخطة واضحة عبر واتساب أو المنصة، ونسند أسرته في رحلتها حتى بعد الفقد.</p>
+        <p>نبدأ بفهم احتياج المستفيد عبر مقياس قبلي، ثم نرافقه بجلسات مختارة لحاله، ونتابعه عبر واتساب، ونسند أسرته في رحلتها حتى بعد الفقد.</p>
       </div>
       <div class="pillars" id="pillars"></div>
     </div>
@@ -105,8 +103,6 @@
     <div class="cards" id="sv-grid"></div>
     <div class="sec-h"><h3>أنواع جلسات الدعم الروحي</h3><a class="small" href="#spiritual-support">تفاصيل الجلسات</a></div>
     <div class="chips mt-0" id="sv-types"></div>
-    <div class="sec-h"><h3>فريق المرشدين</h3></div>
-    <div class="cards" id="sv-team"></div>
   </div>
 </section>
 
@@ -115,10 +111,10 @@
     <div class="instant bg-[linear-gradient(135deg,var(--spirit),color-mix(in_srgb,var(--spirit)_55%,var(--accent)))]">
       <div>
         <h2>تحدّث مع مرشد اليوم</h2>
-        <p>ضاق صدرك أو جاءك خبر صعب؟ نصلك بالمرشد المناوب خلال ساعة، دون مقياس ودون انتظار.</p>
-        <button class="btn text-spirit" type="button" id="instant-btn">احجز الآن ←</button>
+        <p>ضاق صدرك أو جاءك خبر صعب؟ راسلنا عبر واتساب، ونرتّب لك التواصل مع مرشد في أقرب وقت متاح.</p>
+        <a class="btn text-spirit" data-wa="ضاق صدري وأرغب في التحدث مع مرشد" target="_blank" rel="noopener">اطلب عبر واتساب ←</a>
       </div>
-      <div class="orbit" aria-hidden="true"><span class="o1">ع ب</span><span class="o2">أ ق</span><span class="o3">ص ش</span><span class="o4">م ح</span><i class="live"></i></div>
+      <div class="orbit" aria-hidden="true"><span class="o1"></span><span class="o2"></span><span class="o3"></span><span class="o4"></span><i class="live"></i></div>
     </div>
   </div>
 </section>
@@ -144,7 +140,7 @@
     <div class="head">
       <p class="eyebrow">مدونة الخدمة</p>
       <h2>ندوات وبرامج روحية مجانية</h2>
-      <p class="lead">يقدّمها مرشدو الخدمة للمرضى والمرافقين ومن يهمّه الأمر. سجّل مجاناً عبر واتساب، أو اقرأ مقالات التوعية.</p>
+      <p class="lead">موضوعات يقدّمها مرشدو الخدمة للمرضى والمرافقين. اطلب الانضمام عبر واتساب، ونبلغك بالموعد عند تحديده، أو اقرأ مقالات التوعية.</p>
     </div>
     <div class="filters" role="group" aria-label="تصفية المدونة">
       <button type="button" class="on" data-f="all">الكل</button>
@@ -180,86 +176,8 @@
       <p class="license">خدمة الدعم والمساندة لمرضى الرعاية التلطيفية<br><span class="small muted">الدعم الديني والروحي لمرضى الرعاية التلطيفية</span><br>هذه الخدمة تابعة لجمعية الدعم الديني والروحي لمرضى الطب التلطيفي، ترخيص <span class="num">1000630400</span></p>
       <p class="urgent">الخدمة لا تقدّم خدمات طبية أو طوارئ. عند تدهور مفاجئ اتصل بالرقم <b class="num">997</b> أو توجّه إلى أقرب طوارئ.</p>
     </div>
-    <form class="card" id="contact-form" novalidate hidden>
-      <fieldset class="border-0 p-0 m-0 grid gap-2">
-        <legend class="font-medium text-[.9rem] mb-1.5">نوع الرسالة</legend>
-        <div class="seg">
-          <label><input type="radio" name="ctype" id="ct-1" value="شكوى">شكوى</label>
-          <label><input type="radio" name="ctype" id="ct-2" value="مقترح">مقترح</label>
-          <label><input type="radio" name="ctype" id="ct-3" value="استفسار" checked>استفسار</label>
-        </div>
-      </fieldset>
-      <div class="row">
-        <label for="c-name">الاسم<input id="c-name" autocomplete="name"><span class="err" id="ce-name"></span></label>
-        <label for="c-phone">رقم الجوال<input id="c-phone" inputmode="tel" dir="ltr" placeholder="05XXXXXXXX"><span class="err" id="ce-phone"></span></label>
-      </div>
-      <label for="c-msg">الرسالة<textarea id="c-msg"></textarea><span class="err" id="ce-msg"></span></label>
-      <button class="btn btn-primary" type="submit">أرسل الرسالة</button>
-      <div class="ok-msg" id="c-ok" hidden></div>
-    </form>
   </div>
 </section>
-</div>
-
-<!-- ================= REGISTER ================= -->
-<div data-view="register" hidden>
-  <div class="wrap">
-    <nav class="crumbs"><a href="#home">الرئيسية</a><span>التسجيل</span></nav>
-    <div class="vhead">
-      <p class="eyebrow">التسجيل</p>
-      <h2>سجّل لتحجز وتطّلع على الأقسام الداخلية</h2>
-      <p class="lead" id="reg-why">التسجيل مطلوب مرة واحدة للمريض أو المرافق قبل أي حجز.</p>
-    </div>
-    <div class="two pb-15">
-      <form class="card" id="reg-form" novalidate>
-        <div class="demo-box">
-          <div><b>تريد أن ترى الموقع بعد التسجيل؟</b><p class="small muted">ادخل بحساب تجريبي جاهز، وتصفّح كل الأقسام والسجل والحجز.</p></div>
-          <button class="btn btn-primary demo-btn" type="button">استعرض الآن</button>
-        </div>
-        <div class="or">أو سجّل بياناتك</div>
-        <div class="nafath">
-          <b>الدخول عبر نفاذ</b>
-          <p class="small muted">يُستكمل الاسم ورقم الهوية وتاريخ الميلاد والجنس تلقائياً من النفاذ الوطني الموحد.</p>
-          <button class="btn btn-ghost" type="button" id="nafath-start">التحقق عبر نفاذ</button>
-          <div id="nafath-wait" hidden>
-            <p class="small">افتح تطبيق نفاذ واختر الرقم:</p>
-            <p class="code num" id="nafath-code">٤٧</p>
-            <button class="btn btn-primary btn-sm" type="button" id="nafath-ok">تم التأكيد في التطبيق</button>
-            <p class="small muted mt-1.5">نسخة عرض: يملأ الزر بيانات تجريبية. الربط الفعلي يتطلب اعتماد المنصة لدى نفاذ.</p>
-          </div>
-        </div>
-        <div class="or">أو أدخل بياناتك</div>
-        <fieldset class="border-0 p-0 m-0 grid gap-2">
-          <legend class="font-medium text-[.9rem] mb-1.5">هل أنت المريض أم المرافق؟</legend>
-          <div class="seg">
-            <label><input type="radio" name="role" id="r-patient" value="مريض" checked>أنا المريض</label>
-            <label><input type="radio" name="role" id="r-comp" value="مرافق">أنا مرافق</label>
-          </div>
-        </fieldset>
-        <label for="r-name">الاسم الكامل <span class="verified" data-v hidden>تم التحقق</span><input id="r-name" autocomplete="name"><span class="err" id="re-name"></span></label>
-        <div class="row">
-          <label for="r-phone">رقم الجوال<input id="r-phone" inputmode="tel" dir="ltr" placeholder="05XXXXXXXX"><span class="err" id="re-phone"></span></label>
-          <label for="r-id">رقم الهوية أو الإقامة <span class="verified" data-v hidden>تم التحقق</span><input id="r-id" inputmode="numeric" dir="ltr" maxlength="10" placeholder="1XXXXXXXXX"><span class="err" id="re-id"></span></label>
-        </div>
-        <div class="row">
-          <label for="r-dob">تاريخ الميلاد <span class="verified" data-v hidden>تم التحقق</span><input id="r-dob" type="date"><span class="err" id="re-dob"></span></label>
-          <label for="r-gender">الجنس<select id="r-gender"><option value="">اختر</option><option>ذكر</option><option>أنثى</option></select><span class="err" id="re-gender"></span></label>
-        </div>
-        <div class="row">
-          <label for="r-region">المنطقة<select id="r-region"></select><span class="err" id="re-region"></span></label>
-          <label for="r-hosp">المستشفى التابع له المريض<input id="r-hosp" placeholder="مثال: مستشفى الملك فهد"><span class="err" id="re-hosp"></span></label>
-        </div>
-        <button class="btn btn-primary" type="submit">أكمل التسجيل</button>
-      </form>
-      <div class="card grid gap-3 content-start bg-surface">
-        <h3>لماذا نطلب هذه البيانات؟</h3>
-        <p class="muted small">رقم الهوية وتاريخ الميلاد للتحقق من الشخص وربط ملفه بالمستشفى. المنطقة والمستشفى لتنسيق الرعاية مع الفريق المعالج. رقم الجوال لإرسال تأكيد الموعد ورابط الجلسة.</p>
-        <h3>المرافق</h3>
-        <p class="muted small">يستطيع المرافق التسجيل ليحجز للمريض أو ليستفيد من الخدمات لنفسه، مثل جلسات الدعم النفسي وبرنامج الفقد والمواساة.</p>
-        <p class="info">هذه نسخة عرض: البيانات لا تُحفظ ولا تُرسل، وتُمسح عند إغلاق الصفحة.</p>
-      </div>
-    </div>
-  </div>
 </div>
 
 <!-- ================= SPIRITUAL PORTAL ================= -->
@@ -285,8 +203,6 @@
         </div>
       </div>
       <div class="tiles" id="sp-tiles"></div>
-      <p class="lock mt-4" id="lock-note" hidden>يلزم التسجيل للدخول إلى الأقسام الداخلية.</p>
-      <button class="btn btn-ghost btn-sm demo-btn mt-2" type="button" id="portal-demo" hidden>استعراض تجريبي دون تسجيل</button>
     </div>
   </section>
 </div>
@@ -298,7 +214,7 @@
     <div class="vhead">
       <h2>جلسات الدعم الروحي</h2>
       <p class="lead">جلسات فردية مع مرشد ديني وروحي، تُطلب عبر واتساب، وتختار طريقة البدء التي تناسبك.</p>
-      <p class="pnote">(تنويه: يُطلب الدعم الروحي عبر واتساب. وبإمكان المريض إجراء المقياس القبلي الذي يرسله له المرشد، ليحدد له الجلسة المناسبة، أو اختيار جلسة مباشرة وإجراء المقياس لاحقاً. وتظهر نتيجة المقياس للمرشد فقط، ويرشّح النظام نوع الجلسة وخطتها، فيختار المرشد الأنسب للمريض ويبدأ معه الجلسة الأولى، ثم يرسل له خطة متابعة الجلسة عبر واتساب. وإن اختار المريض جلسة مباشرة، اختار من مواعيد المرشد المتاحة، ثم تبدأ الجلسة، ثم يفعّل المرشد متابعته على هذه الجلسة وخطتها.)</p>
+      <p class="pnote">(تنويه: يُطلب الدعم الروحي عبر واتساب. ويمكن البدء بالمقياس القبلي الذي يرسله المرشد ليحدد الجلسة المناسبة، أو اختيار جلسة مباشرة وإجراء المقياس لاحقاً.)</p>
     </div>
     <div class="paths">
       <div class="path cursor-default"><span class="rec">موصى به</span><b>ابدأ بالمقياس القبلي</b><span class="d">يرسل لك المرشد مقياساً قصيراً عبر واتساب، ويطّلع على نتيجتك ويحدد لك الجلسة المناسبة وخطتها.</span><a class="btn btn-wa btn-sm justify-self-start" data-wa="أرغب في البدء بالمقياس القبلي لجلسات الدعم الروحي" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>اطلب المقياس عبر واتساب</a></div>
@@ -308,42 +224,6 @@
     <p class="info mb-3.5" id="ssd-demo" hidden><span class="demo-tag">تشغيل تجريبي</span> الحجوزات في هذا الوضع للتجربة فقط، وللأرقام المصرح بها.</p>
     <p class="info mb-3.5" id="ssd-closed" hidden>الحجز عبر الموقع غير متاح حاليًا. يمكنك طلب الجلسة عبر واتساب.</p>
     <div class="stypes" id="ssd-types"></div>
-    <div hidden>
-    <div class="paths" id="ss-paths">
-      <button class="path" type="button" data-path="scale"><span class="rec">موصى به</span><b>ابدأ بالمقياس القبلي</b><span class="d">تجيب عن مقياس قصير، فيطّلع المرشد على نتيجتك ويحدد لك الجلسة المناسبة وخطتها، ثم تختار موعدك.</span></button>
-      <button class="path" type="button" data-path="direct"><b>اختر جلسة مباشرة</b><span class="d">تختار نوع الجلسة بنفسك وتحجز موعدها، وتجري المقياس لاحقاً.</span></button>
-    </div>
-    <div class="stepper" id="ss-stepper" hidden><span id="st1" class="on"></span><span id="st2"></span></div>
-
-    <form class="card max-w-[820px]" id="scale-form" novalidate hidden>
-      <label class="max-w-[320px]" for="s-about">أجيب عن<select id="s-about"><option>نفسي</option><option>المريض الذي أرافقه</option></select></label>
-      <p class="small muted">ضع علامة على مدى انطباق كل عبارة خلال الأسبوعين الماضيين. تظهر إجاباتك ونتيجتها للمرشد فقط.</p>
-      <div id="scale-items"></div>
-      <span class="err" id="scale-err"></span>
-      <button class="btn btn-spirit" type="submit">أرسل إجاباتي إلى المرشد</button>
-      <p class="info"><b>تنويه:</b> عبارات هذا المقياس مبدئية للعرض فقط، وستُضاف المقاييس المعتمدة لاحقاً.</p>
-    </form>
-
-    <div class="max-w-[820px] grid gap-4.5">
-      <div class="card grid gap-2 bg-spirit-soft border-transparent" id="ss-sent" hidden>
-        <h3>أُرسلت إجاباتك إلى المرشد</h3>
-        <p class="muted">تظهر النتيجة للمرشد فقط. سيطّلع عليها ويحدد لك نوع الجلسة المناسبة وخطتها، ويبدأ معك الجلسة الأولى. اختر الآن موعدك من مواعيده المتاحة.</p>
-      </div>
-      <div class="card grid gap-3.5" id="ss-types-card" hidden>
-        <h3>اختر نوع الجلسة</h3>
-        <p class="small muted">اختر ما يناسب حالك الآن. ويصلك المقياس القبلي في صفحة سجلي لتجريه لاحقاً.</p>
-        <div class="stypes" id="ss-types" role="radiogroup" aria-label="نوع الجلسة"></div>
-      </div>
-      <div class="card grid gap-3.5" id="ss-slots-card" hidden>
-        <h3>اختر موعدك من مواعيد المرشد المتاحة</h3>
-        <label class="max-w-[360px]" for="ss-guide">المرشد<select id="ss-guide"></select></label>
-        <div class="slots" id="ss-slots"></div>
-        <button class="btn btn-spirit" type="button" id="ss-book" disabled>احجز الجلسة</button>
-        <div class="ok-msg" id="ss-ok" hidden></div>
-      </div>
-      <button class="btn btn-ghost btn-sm justify-self-start" type="button" id="ss-change" hidden>تغيير الطريقة</button>
-    </div>
-    </div>
   </div>
 </div>
 
@@ -353,7 +233,7 @@
     <nav class="crumbs"><a href="#home">الرئيسية</a><span><a href="#spiritual">الدعم الروحي</a></span><span>جلسات التدبر</span></nav>
     <div class="vhead">
       <h2>جلسات التدبر</h2>
-      <p class="lead">لقاءات جماعية مرئية، يقود كل منها مرشد. اختر الجلسة المناسبة واطلب مقعدك عبر واتساب.</p>
+      <p class="lead">لقاءات جماعية مرئية في تدبّر آيات الصبر والرجاء والطمأنينة. اختر الموضوع واطلب الانضمام عبر واتساب، ونبلغك بالموعد عند تحديده.</p>
     </div>
     <div class="cards" id="tad-list"></div>
   </div>
@@ -469,7 +349,6 @@
         <a class="btn btn-wa mt-3.5" data-wa="أرغب في الاشتراك في برنامج الباقيات الصالحات" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>اشترك في البرنامج</a>
       </section>
     </div>
-    <div hidden><div id="zad-1"></div><div id="zad-2"></div></div>
   </div>
 </div>
 
@@ -496,14 +375,13 @@
       </div>
       <div class="card grid gap-3.5 content-start bg-spirit-soft border-transparent">
         <h3>كيف تطلب الاستشارة؟</h3>
-        <div class="flex flex-wrap gap-2"><a class="btn btn-wa" id="bot-ask" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>أرسل سؤالك للبوت</a><button class="btn btn-spirit" type="button" data-sp-book="fiqh">احجز جلسة</button></div>
+        <div class="flex flex-wrap gap-2"><a class="btn btn-wa" id="bot-ask" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>أرسل سؤالك للبوت</a><a class="btn btn-ghost" data-wa="أرغب في طلب جلسة استشارة فقهية" target="_blank" rel="noopener">اطلب جلسة عبر واتساب</a></div>
         <ol class="side-steps text-ink">
           <li>ترسل سؤالك إلى البوت الفقهي عبر واتساب.</li>
           <li>يجيبك البوت فوراً إن وُجد الجواب في المرجع الفقهي المعتمد.</li>
           <li>إن لم يوجد الجواب، يُحال سؤالك إلى المستشار الفقهي.</li>
           <li>يصلك رد المستشار على واتساب.</li>
         </ol>
-        <div class="staff [border-top:1px_dashed_var(--line)]"><div class="person [--c:var(--spirit)]"><span class="avatar">ص ش</span><div><b>د. صالح الشهري</b><span>مرشد فقهي، فقه المريض</span></div></div><div class="person [--c:var(--spirit)]"><span class="avatar">أ ق</span><div><b>أ. أمل القرشي</b><span>مرشدة فقهية</span></div></div></div>
       </div>
     </div>
   </div>
@@ -533,9 +411,8 @@
       </div>
       <div class="card grid gap-3.5 content-start bg-spirit-soft border-transparent">
         <h3>كيف تطلب الاستشارة؟</h3>
-        <p class="muted small">احجز جلسة، ويمكن أن يحضرها أحد أفراد أسرتك إن رغبت، أو أرسل سؤالك مكتوباً، ويصلك الرد عبر واتساب.</p>
-        <div class="flex flex-wrap gap-2"><button class="btn btn-spirit" type="button" data-sp-book="wills">احجز جلسة</button><button class="btn btn-ghost" type="button" data-sp-ask="wills">أرسل سؤالك</button></div>
-        <div class="staff [border-top:1px_dashed_var(--line)]"><div class="person [--c:var(--spirit)]"><span class="avatar">س ع</span><div><b>د. سليمان العمري</b><span>مستشار في الوصايا والمواريث</span></div></div><div class="person [--c:var(--spirit)]"><span class="avatar">ص ش</span><div><b>د. صالح الشهري</b><span>مرشد فقهي</span></div></div></div>
+        <p class="muted small">اطلب جلسة، ويمكن أن يحضرها أحد أفراد أسرتك إن رغبت، أو أرسل سؤالك مكتوباً، ويصلك الرد عبر واتساب.</p>
+        <div class="flex flex-wrap gap-2"><a class="btn btn-wa" data-wa="أرغب في طلب جلسة استشارة الوصايا" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>اطلب جلسة عبر واتساب</a><a class="btn btn-ghost" data-wa="لدي سؤال في الوصايا:" target="_blank" rel="noopener">أرسل سؤالك</a></div>
       </div>
     </div>
   </div>
@@ -553,314 +430,20 @@
     <div class="cards">
       <div class="sess">
         <span class="ico w-11 h-11 rounded-xl grid place-items-center bg-spirit-soft text-spirit">${I.drop}</span>
-        <h3>حجز جلسة مواساة</h3>
+        <h3>جلسة مواساة</h3>
         <p class="muted">جلسة فردية أو عائلية مع مرشد مختص بالفقد، مرئية أو صوتية.</p>
-        <button class="btn btn-spirit justify-self-start" type="button" id="loss-book">احجز جلسة</button>
+        <a class="btn btn-wa justify-self-start" data-wa="أرغب في طلب جلسة مواساة" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>اطلب جلسة عبر واتساب</a>
       </div>
       <div class="sess">
         <span class="ico w-11 h-11 rounded-xl grid place-items-center bg-accent-soft text-accent">${I.send}</span>
         <h3>برنامج الفقد والمواساة</h3>
-        <p class="muted">برنامج مستمر على تلجرام: رسائل تعزية، ولقاءات دورية، ومجتمع يفهم ما تمرّ به.</p>
-        <a class="btn btn-primary justify-self-start" id="tg-link" href="#loss">انضم عبر تلجرام</a>
-        <p class="small muted" id="tg-note">يُضاف رابط قناة البرنامج هنا.</p>
+        <p class="muted">برنامج مستمر: رسائل تعزية، ولقاءات دورية، ومجتمع يفهم ما تمرّ به.</p>
+        <a class="btn btn-wa justify-self-start" data-wa="أرغب في الانضمام إلى برنامج الفقد والمواساة" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>اطلب الانضمام عبر واتساب</a>
       </div>
     </div>
   </div>
 </div>
 
-<!-- ================= PROVIDER AUTH ================= -->
-<div data-view="provider-auth" hidden>
-  <div class="wrap pb-15">
-    <nav class="crumbs"><a href="#home">الرئيسية</a><span>بوابة مقدمي الخدمة</span></nav>
-    <div class="vhead"><p class="eyebrow">للمرشدين الدينيين والروحيين</p><h2>بوابة المرشدين</h2><p class="lead">ادخل إلى لوحتك، أو قدّم طلب انضمام. لا يُفعّل الحساب إلا بعد موافقة إدارة الخدمة.</p></div>
-    <div class="tabs" id="pa-tabs" role="tablist">
-      <button type="button" class="on" data-pa="login" role="tab">تسجيل الدخول</button>
-      <button type="button" data-pa="join" role="tab">طلب انضمام</button>
-    </div>
-    <div class="two" data-papane="login">
-      <form class="card" id="pl-form" novalidate>
-        <label for="pl-email">البريد الإلكتروني<input id="pl-email" type="email" dir="ltr" autocomplete="username"></label>
-        <label for="pl-pass">كلمة المرور<input id="pl-pass" type="password" dir="ltr" autocomplete="current-password"></label>
-        <span class="err" id="pl-err"></span>
-        <button class="btn btn-primary" type="submit">دخول</button>
-      </form>
-      <div class="card grid gap-3 content-start bg-surface">
-        <h3>استعراض تجريبي</h3>
-        <p class="small muted">ادخل بحساب معتمد جاهز لترى لوحة مقدم الخدمة.</p>
-      </div>
-    </div>
-    <div class="two" data-papane="join" hidden>
-      <form class="card" id="pj-form" novalidate>
-        <fieldset class="border-0 p-0 m-0 grid gap-2">
-          <legend class="font-medium text-[.9rem] mb-1.5">نوع الحساب</legend>
-          <div class="seg">
-            <label><input type="radio" name="ptype" id="pt-guide" value="مرشد" checked>مرشد ديني وروحي</label>
-          </div>
-        </fieldset>
-        <label for="pj-name">الاسم الكامل<input id="pj-name" autocomplete="name"><span class="err" id="pje-name"></span></label>
-        <div class="row">
-          <label for="pj-email">البريد الإلكتروني<input id="pj-email" type="email" dir="ltr" autocomplete="email"><span class="err" id="pje-email"></span></label>
-          <label for="pj-phone">رقم الجوال<input id="pj-phone" inputmode="tel" dir="ltr" placeholder="05XXXXXXXX"><span class="err" id="pje-phone"></span></label>
-        </div>
-        <div class="row">
-          <label for="pj-id">رقم الهوية أو الإقامة<input id="pj-id" inputmode="numeric" dir="ltr" maxlength="10"><span class="err" id="pje-id"></span></label>
-          <label for="pj-gender">الجنس<select id="pj-gender"><option value="">اختر</option><option>ذكر</option><option>أنثى</option></select><span class="err" id="pje-gender"></span></label>
-        </div>
-        <label for="pj-spec">التخصص<select id="pj-spec"></select><span class="small muted" id="pj-spec-hint"></span><span class="err" id="pje-spec"></span></label>
-        <div class="row">
-          <label for="pj-lic"><span id="pj-lic-label">رقم التصنيف المهني</span><input id="pj-lic"><span class="err" id="pje-lic"></span></label>
-          <label for="pj-years">سنوات الخبرة<input id="pj-years" type="number" min="0" max="60" inputmode="numeric"><span class="err" id="pje-years"></span></label>
-        </div>
-        <label for="pj-bio">نبذة مختصرة<textarea id="pj-bio" placeholder="تظهر للمرضى في صفحة القسم"></textarea></label>
-        <div class="row">
-          <label for="pj-pass">كلمة المرور<input id="pj-pass" type="password" dir="ltr" autocomplete="new-password"><span class="err" id="pje-pass"></span></label>
-          <label for="pj-pass2">تأكيد كلمة المرور<input id="pj-pass2" type="password" dir="ltr" autocomplete="new-password"><span class="err" id="pje-pass2"></span></label>
-        </div>
-        <label class="flex gap-2 items-start font-normal" for="pj-agree"><input class="w-auto mt-1.5" type="checkbox" id="pj-agree">أقرّ بصحة البيانات، وأوافق على مراجعة الإدارة لمؤهلاتي قبل تفعيل الحساب.</label>
-        <span class="err" id="pje-agree"></span>
-        <button class="btn btn-primary" type="submit">أرسل طلب الانضمام</button>
-      </form>
-      <div class="card grid gap-3 content-start bg-surface">
-        <h3>كيف يُفعّل حسابك؟</h3>
-        <ol class="side-steps"><li>تقدّم بطلب الانضمام وتختار تخصصك.</li><li>تراجع الإدارة بياناتك ومؤهلاتك.</li><li>عند الموافقة يُفعّل حسابك وتصلك رسالة.</li><li>تظهر لك المواعيد والمرضى في لوحتك.</li></ol>
-        <p class="info">كلمة المرور ٨ أحرف على الأقل، فيها حروف وأرقام.</p>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ================= PROVIDER DASHBOARD ================= -->
-<div data-view="provider" hidden>
-  <div class="wrap pb-15">
-    <nav class="crumbs"><a href="#home">الرئيسية</a><span>لوحة مقدم الخدمة</span></nav>
-    <div class="py-6 max-w-[720px]" id="pv-pending" hidden></div>
-    <div id="pv-dash" hidden>
-      <div class="vhead"><h2 id="pv-hello"></h2><p class="lead">مواعيدك ومرضاك وإحصاءاتك. المقاييس ونماذج الختام التي ترسلها تصل إلى صفحة "سجلي" عند المريض.</p></div>
-      <div class="pcard">
-        <div class="who"><span class="big" id="pv-init"></span><div><b class="font-display" id="pv-name"></b><p class="small" id="pv-spec"></p></div></div>
-        <dl><div><dt>حالة الحساب</dt><dd><span class="status done">مفعّل</span></dd></div><div><dt>البريد</dt><dd class="num" id="pv-email"></dd></div><div><dt>الجوال</dt><dd class="num" id="pv-phone"></dd></div><div><dt>الخبرة</dt><dd id="pv-years"></dd></div></dl>
-      </div>
-      <div class="kpis" id="pv-kpis"></div>
-      <div class="tabs" id="pv-tabs" role="tablist">
-        <button type="button" class="on" data-pv="up" role="tab">المواعيد القادمة</button>
-        <button type="button" data-pv="done" role="tab">المواعيد المنجزة</button>
-        <button type="button" data-pv="pts" role="tab">مرضاي</button>
-        <button type="button" data-pv="inbox" role="tab">الرسائل <span id="pv-in-n" class="nbadge"></span></button>
-        <button type="button" data-pv="profile" role="tab">الملف الشخصي</button>
-      </div>
-      <div data-pvpane="up"><div class="list" id="pv-up"></div></div>
-      <div data-pvpane="done" hidden><div class="list" id="pv-done"></div></div>
-      <div data-pvpane="pts" hidden><div class="pts" id="pv-pts"></div></div>
-      <div data-pvpane="inbox" hidden><div class="hist" id="pv-inbox"></div></div>
-      <div data-pvpane="profile" hidden>
-        <div class="two">
-          <form class="card" id="pp-form" novalidate>
-            <h3>البيانات الشخصية والتخصص</h3>
-            <label for="pp-name">الاسم الكامل<input id="pp-name"><span class="err" id="ppe-name"></span></label>
-            <div class="row">
-              <label for="pp-email">البريد الإلكتروني<input id="pp-email" type="email" dir="ltr"><span class="err" id="ppe-email"></span></label>
-              <label for="pp-phone">رقم الجوال<input id="pp-phone" dir="ltr" inputmode="tel"><span class="err" id="ppe-phone"></span></label>
-            </div>
-            <div class="row">
-              <label for="pp-spec">التخصص<select id="pp-spec"></select><span class="small muted" id="pp-spec-hint"></span></label>
-              <label for="pp-years">سنوات الخبرة<input id="pp-years" type="number" min="0" max="60"></label>
-            </div>
-            <label for="pp-bio">نبذة مختصرة<textarea id="pp-bio"></textarea></label>
-            <button class="btn btn-primary" type="submit">احفظ التعديلات</button>
-            <div class="ok-msg" id="pp-ok" hidden></div>
-          </form>
-          <form class="card content-start" id="pw-form" novalidate>
-            <h3>تغيير كلمة المرور</h3>
-            <label for="pw-cur">كلمة المرور الحالية<input id="pw-cur" type="password" dir="ltr" autocomplete="current-password"><span class="err" id="pwe-cur"></span></label>
-            <label for="pw-new">كلمة المرور الجديدة<input id="pw-new" type="password" dir="ltr" autocomplete="new-password"><span class="err" id="pwe-new"></span></label>
-            <label for="pw-new2">تأكيد كلمة المرور الجديدة<input id="pw-new2" type="password" dir="ltr" autocomplete="new-password"><span class="err" id="pwe-new2"></span></label>
-            <button class="btn btn-primary" type="submit">غيّر كلمة المرور</button>
-            <div class="ok-msg" id="pw-ok" hidden></div>
-          </form>
-        </div>
-      </div>
-      <p class="info mt-5.5">نسخة عرض: المرضى والمواعيد تجريبية. لترى ما يصل إلى المريض، اضغط "خروج" ثم "استعراض تجريبي" كمريض، وافتح "سجلي".</p>
-    </div>
-  </div>
-</div>
-
-<!-- ================= ADMIN ================= -->
-<div data-view="admin-login" hidden>
-  <div class="wrap pb-15">
-    <nav class="crumbs"><a href="#home">الرئيسية</a><span>دخول الإدارة</span></nav>
-    <div class="vhead"><p class="eyebrow">الإدارة</p><h2>دخول مدير النظام</h2><p class="lead">لوحة الإدارة لها كل الصلاحيات: الأقسام والمحتوى، وحسابات مقدمي الخدمة، والإحصاءات، والرسائل.</p></div>
-    <div class="two">
-      <form class="card" id="al-form" novalidate>
-        <label for="al-email">البريد الإلكتروني<input id="al-email" type="email" dir="ltr" autocomplete="username"></label>
-        <label for="al-pass">كلمة المرور<input id="al-pass" type="password" dir="ltr" autocomplete="current-password"></label>
-        <span class="err" id="al-err"></span>
-        <button class="btn btn-primary" type="submit">دخول</button>
-      </form>
-      <div class="card grid gap-3 content-start bg-surface">
-        <h3>استعراض تجريبي</h3>
-        <p class="info">في النسخة الفعلية تكون لوحة الإدارة على رابط خاص، بتحقق ثنائي، ولا تظهر في الموقع العام.</p>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div data-view="admin" hidden>
-  <div class="wrap pb-15">
-    <nav class="crumbs"><a href="#home">الرئيسية</a><span>لوحة الإدارة</span></nav>
-    <div class="vhead"><p class="eyebrow" id="ad-eyebrow">مدير النظام</p><h2 id="ad-title">لوحة الإدارة</h2><p class="lead" id="ad-lead">كل ما تغيّره هنا يظهر فوراً في الموقع وحسابات المستفيدين ومقدمي الخدمة.</p><p class="pnote" id="ad-perms"></p></div>
-    <div class="tabs" id="ad-tabs" role="tablist">
-      <button type="button" class="on" data-ad-tab="ov" role="tab">نظرة عامة</button>
-      <button type="button" data-ad-tab="prov" role="tab">المرشدون <span id="ad-pend-n"></span></button>
-      <button type="button" data-ad-tab="depts" role="tab">الخدمات</button>
-      <button type="button" data-ad-tab="content" role="tab">المحتوى</button>
-      <button type="button" data-ad-tab="msgs" role="tab">الرسائل</button>
-      <button type="button" data-ad-tab="mgrs" role="tab" id="ad-mgrs-tab">مدراء الأقسام</button>
-    </div>
-    <div data-adpane="ov">
-      <div class="kpis" id="ov-kpis"></div>
-      <div class="two">
-        <div class="card grid gap-3 content-start"><h3>مقدمو الخدمة المعتمدون حسب التخصص</h3><div id="ov-bars" class="bars"></div></div>
-        <div class="card grid gap-3 content-start"><h3>آخر النشاط</h3><div id="ov-act" class="hist"></div></div>
-      </div>
-    </div>
-    <div data-adpane="prov" hidden>
-      <div class="kpis" id="ad-kpis"></div>
-      <div class="apps" id="ad-list"></div>
-    </div>
-    <div data-adpane="depts" hidden>
-      <div hidden><div class="apps" id="ad-depts"></div></div>
-      <div id="ad-sp-wrap">
-      <div class="sec-h"><h3 class="mt-0">خدماتنا</h3><span class="small muted">تظهر في بوابة الدعم الروحي</span></div>
-      <div class="apps" id="ad-tiles"></div>
-      <form class="card mt-3.5" id="nt-form" novalidate>
-        <h3>إضافة قسم أو جلسة جديدة داخل الدعم الديني والروحي</h3>
-        <p class="small muted">يظهر القسم أو الجلسة فوراً بطاقةً في بوابة الدعم الروحي، بصفحة خاصة وزر حجز اختياري.</p>
-        <div class="row">
-          <label for="nt-title">اسم القسم<input id="nt-title" placeholder="مثال: جلسة الاستشارة الأسرية"><span class="err" id="nte-title"></span></label>
-          <label for="nt-meta">عبارة مختصرة تحت البطاقة<input id="nt-meta" placeholder="مثال: جلسة فردية"></label>
-        </div>
-        <label for="nt-desc">وصف قصير<input id="nt-desc"><span class="err" id="nte-desc"></span></label>
-        <label for="nt-body">محتوى صفحة القسم<textarea class="min-h-[120px]" id="nt-body" placeholder="فقرة في كل سطر"></textarea></label>
-        <label class="flex gap-2 items-center font-normal" for="nt-book"><input class="w-auto" type="checkbox" id="nt-book" checked>إظهار زر حجز جلسة في القسم</label>
-        <button class="btn btn-spirit" type="submit">أضف القسم</button>
-        <div class="ok-msg" id="nt-ok" hidden></div>
-      </form>
-      </div>
-    </div>
-    <div data-adpane="content" hidden>
-      <div class="two">
-        <form class="card" id="nb-form" novalidate>
-          <h3>إضافة إلى المدونة</h3>
-          <fieldset class="fs"><legend>النوع</legend><div class="seg"><label for="nb-k1"><input type="radio" name="nb-k" id="nb-k1" value="ندوة" checked>ندوة</label><label for="nb-k2"><input type="radio" name="nb-k" id="nb-k2" value="برنامج">برنامج</label><label for="nb-k3"><input type="radio" name="nb-k" id="nb-k3" value="مقال">مقال</label></div></fieldset>
-          <label for="nb-t">العنوان<input id="nb-t"><span class="err" id="nbe-t"></span></label>
-          <label for="nb-by">المقدّم أو الكاتب<input id="nb-by"><span class="err" id="nbe-by"></span></label>
-          <div class="row" id="nb-when"><label for="nb-d">اليوم<select id="nb-d"></select></label><label for="nb-time">الوقت<input id="nb-time" value="٨:٠٠ م"></label></div>
-          <label for="nb-len"><span id="nb-len-l">المدة</span><input id="nb-len" value="ساعة واحدة"></label>
-          <label for="nb-body" id="nb-body-w" hidden>نص المقال (فقرة في كل سطر)<textarea class="min-h-[120px]" id="nb-body"></textarea></label>
-          <button class="btn btn-primary" type="submit">انشر في المدونة</button>
-          <div class="ok-msg" id="nb-ok" hidden></div>
-        </form>
-        <div class="grid gap-5.5 content-start">
-          <form class="card" id="nz-form" novalidate>
-            <h3>إضافة مجموعة إلى زاد المريض</h3>
-            <label for="nz-sec">القسم<select id="nz-sec"><option value="1">استثمار العمر</option><option value="2">زاد للسكينة</option></select></label>
-            <label for="nz-t">اسم المجموعة<input id="nz-t"><span class="err" id="nze-t"></span></label>
-            <label for="nz-d">الوصف<input id="nz-d"><span class="err" id="nze-d"></span></label>
-            <div class="row"><label for="nz-f">التكرار<select id="nz-f"><option>يومي</option><option>أسبوعي</option><option>جلسة شهرية</option></select></label><label for="nz-s">نموذج من المحتوى<input id="nz-s"></label></div>
-            <button class="btn btn-spirit" type="submit">أضف المجموعة</button>
-            <div class="ok-msg" id="nz-ok" hidden></div>
-          </form>
-          <form class="card" id="nf-form" novalidate>
-            <h3>إضافة سؤال شائع</h3>
-            <label for="nf-q">السؤال<input id="nf-q"><span class="err" id="nfe-q"></span></label>
-            <label for="nf-a">الإجابة<textarea id="nf-a"></textarea><span class="err" id="nfe-a"></span></label>
-            <button class="btn btn-primary" type="submit">أضف السؤال</button>
-            <div class="ok-msg" id="nf-ok" hidden></div>
-          </form>
-        </div>
-      </div>
-    </div>
-    <div data-adpane="mgrs" hidden>
-      <div class="two">
-        <div class="grid gap-3 content-start"><h3>مدراء الأقسام</h3><div class="apps" id="mg-list"></div></div>
-        <form class="card" id="mg-form" novalidate>
-          <h3>إضافة مدير قسم</h3>
-          <p class="small muted">يدخل مدير القسم من صفحة دخول الإدارة، ويرى قسمه فقط: مقدمو الخدمة فيه، وأقسامه الفرعية، وإحصاءاته، ومراسلة فريقه والمستفيدين.</p>
-          <label for="mg-name">الاسم<input id="mg-name"><span class="err" id="mge-name"></span></label>
-          <label for="mg-email">البريد الإلكتروني<input id="mg-email" type="email" dir="ltr"><span class="err" id="mge-email"></span></label>
-          <label for="mg-sec">القسم<select id="mg-sec"><option value="spiritual">قسم الدعم الديني والروحي</option></select></label>
-          <label for="mg-pass">كلمة مرور مبدئية<input id="mg-pass" type="password" dir="ltr" autocomplete="new-password"><span class="err" id="mge-pass"></span></label>
-          <button class="btn btn-primary" type="submit">أضف المدير</button>
-          <div class="ok-msg" id="mg-ok" hidden></div>
-        </form>
-      </div>
-    </div>
-    <div data-adpane="msgs" hidden>
-      <div class="two">
-        <form class="card" id="ms-form" novalidate>
-          <h3>رسالة جديدة</h3>
-          <label for="ms-to">إلى<select id="ms-to">
-            <option value="person">شخص محدد</option>
-            <option value="providers">كل مقدمي الخدمة</option>
-            
-            <option value="guides">كل المرشدين</option>
-            <option value="patients">كل المرضى</option>
-            <option value="companions">كل المرافقين</option>
-            <option value="beneficiaries">كل المستفيدين (مرضى ومرافقين)</option>
-            <option value="all">الجميع</option>
-          </select></label>
-          <label for="ms-person" id="ms-person-w">المستلم<select id="ms-person"></select><span class="err" id="mse-person"></span></label>
-          <label for="ms-sub">العنوان<input id="ms-sub"><span class="err" id="mse-sub"></span></label>
-          <label for="ms-body">نص الرسالة<textarea class="min-h-[120px]" id="ms-body"></textarea><span class="err" id="mse-body"></span></label>
-          <button class="btn btn-primary" type="submit">أرسل الرسالة</button>
-          <div class="ok-msg" id="ms-ok" hidden></div>
-        </form>
-        <div class="card grid gap-3 content-start"><h3>الرسائل المرسلة</h3><div class="hist" id="ms-sent"></div></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ================= SPIRITUAL CUSTOM SECTION ================= -->
-<div data-view="spcustom" hidden>
-  <div class="wrap pb-15">
-    <nav class="crumbs"><a href="#home">الرئيسية</a><span><a href="#spiritual">الدعم الروحي</a></span><span id="spc-crumb"></span></nav>
-    <div class="vhead"><h2 id="spc-title"></h2><p class="lead" id="spc-desc"></p></div>
-    <div class="card grid gap-3 max-w-[820px]" id="spc-body"></div>
-  </div>
-</div>
-
-<!-- ================= RECORD ================= -->
-<div data-view="record" hidden>
-  <div class="wrap pb-15">
-    <nav class="crumbs"><a href="#home">الرئيسية</a><span>سجلي</span></nav>
-    <div class="vhead"><h2>سجلي</h2><p class="lead" id="rec-sub">حجوزاتك ومواعيدك ومقاييسك ومتابعتك الروحية في مكان واحد.</p></div>
-    <div class="pcard">
-      <div class="who"><span class="big" id="rec-init"></span><div><b class="font-display" id="rec-name"></b><p class="small muted" id="rec-role"></p></div></div>
-      <dl><div><dt>رقم الملف</dt><dd class="num">LT-2026-0418</dd></div><div><dt>المنطقة</dt><dd id="rec-region"></dd></div><div><dt>المستشفى</dt><dd id="rec-hosp"></dd></div><div><dt>المرشد المسؤول</dt><dd>أ. عبدالرحمن البقمي</dd></div></dl>
-    </div>
-    <div class="kpis" id="rec-kpis"></div>
-    <div id="rec-tasks"></div>
-    <div class="tabs" role="tablist">
-      <button type="button" class="on" data-tab="bookings" role="tab">حجوزاتي</button>
-      <button type="button" data-tab="inbox" role="tab">رسائلي <span id="tab-in-n" class="nbadge"></span></button>
-      <button type="button" data-tab="appts" role="tab">مواعيدي</button>
-      <button type="button" data-tab="scales" role="tab">مقاييسي <span id="tab-sc-n"></span></button>
-      <button type="button" data-tab="spirit" role="tab">الدعم الروحي</button>
-      <button type="button" data-tab="zadsubs" role="tab">زاد المريض</button>
-      <button type="button" data-tab="reports" role="tab">تقارير الجلسات</button>
-    </div>
-    <div data-pane="bookings"><div class="list" id="rec-bookings"></div></div>
-    <div data-pane="appts" hidden><h3 class="mb-3">القادمة</h3><div class="list" id="rec-up"></div><h3 class="mt-[26px] mx-0 mb-3">السابقة</h3><div class="list" id="rec-past"></div></div>
-    <div data-pane="inbox" hidden><div class="hist" id="rec-inbox"></div></div>
-    <div data-pane="scales" hidden><div id="rec-scales"></div></div>
-    <div data-pane="spirit" hidden><div id="rec-spirit"></div></div>
-    <div data-pane="zadsubs" hidden><div id="rec-zad"></div></div>
-    <div data-pane="medical" hidden><div class="mgrid" id="rec-medical"></div></div>
-    <div data-pane="reports" hidden><div class="list" id="rec-reports"></div></div>
-    <p class="info mt-5.5">التقارير والمواعيد بيانات تجريبية لعرض الفكرة. ولا يطّلع على سجل المستفيد إلا مرشده ومن يأذن له.</p>
-  </div>
-</div>
 
 </main>
 
@@ -921,13 +504,12 @@
           <a class="btn btn-wa w-full" data-wa="أرغب في طلب خدمة من خدمة الدعم والمساندة لمرضى الرعاية التلطيفية" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>راسلنا على واتساب</a>
           <p class="text-center text-[.8rem] text-muted">رقم واتساب الخدمة: <span class="num wa-num"></span></p>
         </div>
-        <form id="news-form" hidden><input id="news-email"></form><p id="news-msg" hidden></p>
       </div>
     </div>
 
     <div class="mt-12 flex flex-col gap-2 border-t border-line pt-6 text-center text-[.8rem] leading-[1.8] text-muted lg:flex-row lg:items-center lg:justify-between lg:text-start">
       <span>© ٢٠٢٦ خدمة الدعم والمساندة لمرضى الرعاية التلطيفية. جميع الحقوق محفوظة.</span>
-      <span class="lg:max-w-[60ch] lg:text-end">المحتوى التوعوي لا يغني عن سؤال أهل العلم والطبيب المختص. أسماء المرشدين والمواعيد في هذه النسخة تجريبية.</span>
+      <span class="lg:max-w-[60ch] lg:text-end">المحتوى التوعوي لا يغني عن سؤال أهل العلم والطبيب المختص.</span>
     </div>
   </div>
 </footer>
@@ -937,7 +519,7 @@
   <a href="#services" data-nav="services"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>خدماتنا</a>
   <a href="#spiritual" data-nav="spiritual" class="sp"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V11a7 7 0 0 1 14 0v10z"/></svg>الدعم الروحي</a>
   <a href="#blog" data-nav="blog"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/></svg>المدونة</a>
-  <a href="#record" data-nav="record" hidden><span id="mb-rec">سجلي</span></a><a class="wa" data-wa="أرغب في طلب خدمة من خدمة الدعم والمساندة لمرضى الرعاية التلطيفية" target="_blank" rel="noopener"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>واتساب</a>
+  <a class="wa" data-wa="أرغب في طلب خدمة من خدمة الدعم والمساندة لمرضى الرعاية التلطيفية" target="_blank" rel="noopener"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6z"/></svg>واتساب</a>
 </nav>
 
 <div class="overlay" id="doc-modal" hidden>
