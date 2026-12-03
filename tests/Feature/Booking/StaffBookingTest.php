@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
-use Tests\Support\RemovesBookingsWithoutEmail;
+use Tests\Support\RemovesRowsBlockingRollback;
 use Tests\TestCase;
 
 /**
@@ -34,7 +34,7 @@ use Tests\TestCase;
 class StaffBookingTest extends TestCase
 {
     use DatabaseMigrations;
-    use RemovesBookingsWithoutEmail;
+    use RemovesRowsBlockingRollback;
 
     private const PHONE = '966551234567';
 
@@ -224,7 +224,7 @@ class StaffBookingTest extends TestCase
         $booking = $this->create();
 
         try {
-            $this->artisan('migrate:rollback', ['--step' => 1]);
+            $this->artisan('migrate:rollback', ['--step' => 2]);
             $this->fail('The rollback must be refused.');
         } catch (RuntimeException $refused) {
             $this->assertStringContainsString('Rollback refused', $refused->getMessage());
@@ -240,7 +240,7 @@ class StaffBookingTest extends TestCase
     {
         $booking = $this->create(['email' => 'person@example.test']);
 
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
         $this->assertSame([false, false], $this->emailMigrationState());
 
         $this->artisan('migrate')->assertSuccessful();

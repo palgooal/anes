@@ -5,20 +5,21 @@ namespace Tests\Support;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The rollback that DatabaseMigrations runs after each test refuses while a booking has
- * no email, exactly as it must on a real database (MB-D5). A test that creates such
- * bookings removes its own rows before that rollback.
+ * The rollback that DatabaseMigrations runs after each test refuses, exactly as it must
+ * on a real database, while a booking has no email (MB-D5) or a session result or review
+ * exists (SR controls). A test that creates such rows removes its own before that
+ * rollback, on an isolated test database only.
  */
-trait RemovesBookingsWithoutEmail
+trait RemovesRowsBlockingRollback
 {
     protected function tearDown(): void
     {
-        $this->removeBookingsWithoutEmail();
+        $this->removeRowsBlockingRollback();
 
         parent::tearDown();
     }
 
-    protected function removeBookingsWithoutEmail(): void
+    protected function removeRowsBlockingRollback(): void
     {
         if (! isset($this->app)) {
             return;
@@ -27,6 +28,10 @@ trait RemovesBookingsWithoutEmail
         TestDatabaseGuard::assertSafe($this->app);
         while (DB::transactionLevel() > 0) {
             DB::rollBack();
+        }
+        if (DB::getSchemaBuilder()->hasTable('session_results')) {
+            DB::table('session_results')->delete();
+            DB::table('session_result_reviews')->delete();
         }
         $ids = DB::table('bookings')->whereNull('email')->pluck('id');
         DB::table('booking_events')->whereIn('booking_id', $ids)->delete();

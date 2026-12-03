@@ -14,4 +14,6 @@ enum AuditSubject: string
     case AvailabilityRule = 'availability_rule';
     case AvailabilityBlock = 'availability_block';
     case Booking = 'booking';
+    // The session result of a booking: subject_id is the booking's id (SR-4).
+    case SessionResult = 'session_result';
 }

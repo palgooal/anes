@@ -8,7 +8,8 @@
     @forelse ($bookings as $booking)
       <article class="item" style="--c: {{ $booking->status === 'confirmed' ? 'var(--role)' : 'var(--line)' }}">
         <div class="col-span-full grid gap-1">
-          <div class="sec-h"><h4>{{ $booking->service->name }}</h4><span class="tags">@include('staff.bookings._status')</span></div>
+          {{-- SR-7: a simplified status, never a reason, a note or a correction. --}}
+          <div class="sec-h"><h4>{{ $booking->service->name }}</h4><span class="tags">@if ($booking->is_demo)<span class="pill wait">تجريبي</span>@endif<span @class(['pill', 'role' => $booking->status === 'confirmed' && $booking->starts_at->isFuture(), 'cx' => $booking->status === 'cancelled'])>{{ $booking->beneficiaryStatusLabel() }}</span></span></div>
           <p><span class="num">{{ $booking->localDate() }} {{ $booking->localTime() }}</span> بتوقيت الرياض · {{ $booking->delivery_method->label() }}</p>
           <p>الرقم المرجعي: <bdi>{{ $booking->reference }}</bdi></p>
           @if ($booking->assigned_at && $booking->status !== 'cancelled')

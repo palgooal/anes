@@ -7,6 +7,7 @@ use App\Models\AvailabilityRule;
 use App\Models\Booking;
 use App\Models\Service;
 use App\Models\ServiceProvider;
+use App\Models\SessionResultReview;
 use App\Models\User;
 use App\Services\Availability\AvailabilityService;
 use App\Services\Booking\BookingAdmin;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use RuntimeException;
-use Tests\Support\RemovesBookingsWithoutEmail;
+use Tests\Support\RemovesRowsBlockingRollback;
 use Tests\TestCase;
 
 /**
@@ -26,7 +27,7 @@ use Tests\TestCase;
 class BookingAdminHttpTest extends TestCase
 {
     use DatabaseMigrations;
-    use RemovesBookingsWithoutEmail;
+    use RemovesRowsBlockingRollback;
 
     private User $admin;
 
@@ -62,12 +63,13 @@ class BookingAdminHttpTest extends TestCase
 
     public function test_every_booking_route_needs_an_active_administrator(): void
     {
-        $this->booking('ANS-AAAAAAAA');
+        $booking = $this->booking('ANS-AAAAAAAA');
+        $review = SessionResultReview::factory()->create(['booking_id' => $booking->id]);
         $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with($route->uri(), 'staff/bookings'));
-        $this->assertCount(13, $routes);
+        $this->assertCount(18, $routes);
         foreach ($routes as $route) {
             $this->assertSame(['web', 'auth', 'role:staff', 'can:manage-bookings'], $route->gatherMiddleware(), $route->uri());
-            $url = '/'.str_replace('{booking}', 'ANS-AAAAAAAA', $route->uri());
+            $url = '/'.str_replace(['{booking}', '{review}'], ['ANS-AAAAAAAA', $review->id], $route->uri());
             $this->actingAs($this->provider->user)->call($route->methods()[0], $url)->assertForbidden();
             $this->actingAs(User::factory()->patient()->create())->call($route->methods()[0], $url)->assertRedirect(route('portal'));
         }
@@ -134,7 +136,7 @@ class BookingAdminHttpTest extends TestCase
 
         $started = $this->booking('ANS-BBBBBBBB');
         $this->travelTo(CarbonImmutable::parse('2026-12-06 07:30:00', 'UTC'));
-        $this->get(route('staff.bookings.show', 'ANS-BBBBBBBB'))->assertSee('نتيجة الجلسة')->assertDontSee('إعادة الإسناد');
+        $this->get(route('staff.bookings.show', 'ANS-BBBBBBBB'))->assertSee('إغلاق الحجز إداريًا')->assertDontSee('إعادة الإسناد');
         $this->post(route('staff.bookings.close', 'ANS-BBBBBBBB'), ['result' => 'cancelled'])->assertStatus(422);
         $this->post(route('staff.bookings.close', 'ANS-BBBBBBBB'), ['result' => 'no_show'])->assertRedirect();
         $this->assertSame('no_show', $started->fresh()->status);
@@ -282,7 +284,7 @@ class BookingAdminHttpTest extends TestCase
         $show()->assertSee('مقدم الخدمة لم يعد صالحًا')->assertSee('إسناد المرشد')->assertSee('ألغِ الحجز');
 
         $this->travelTo(CarbonImmutable::parse('2026-12-06 07:30:00', 'UTC'));
-        $show()->assertSee('الجلسة جارية')->assertSee('نتيجة الجلسة')->assertDontSee('ألغِ الحجز')->assertDontSee('إسناد المرشد');
+        $show()->assertSee('الجلسة جارية')->assertSee('إغلاق الحجز إداريًا')->assertDontSee('ألغِ الحجز')->assertDontSee('إسناد المرشد');
         $this->get(route('staff.bookings.index', ['needs' => 'attention']))->assertSee('ANS-AAAAAAAA');
     }
 

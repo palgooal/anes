@@ -82,7 +82,9 @@ class BookingAdminController extends Controller
 
     public function show(Request $request, Booking $booking): View
     {
-        $booking->load(['service', 'provider.user']);
+        // The session result: the operational state only, never its content (SR-4).
+        $booking->load(['service', 'provider.user', 'currentResult:id,booking_id,version,outcome,recorded_by,created_at', 'currentResult.author:id,name',
+            'openReview:id,booking_id,kind,status,proposed_outcome,created_at']);
         $now = CarbonImmutable::now('UTC');
         $open = $booking->status === 'confirmed' && $booking->starts_at > $now;
         $date = $this->date($request->query('date'));
@@ -102,6 +104,7 @@ class BookingAdminController extends Controller
             'providers' => $open ? $this->bookings->assignableProviders($booking) : collect(),
             'attention' => Booking::query()->whereKey($booking->id)->needsAttention($now)->exists(),
             'history' => AuditLog::query()->with('actor')->where('subject_type', AuditSubject::Booking)->where('subject_id', $booking->id)->orderByDesc('id')->get(),
+            'resultHistory' => AuditLog::query()->with('actor')->where('subject_type', AuditSubject::SessionResult)->where('subject_id', $booking->id)->orderByDesc('id')->get(),
             'names' => ServiceProvider::query()->with('user')->get()->mapWithKeys(fn (ServiceProvider $provider) => [$provider->id => $provider->user->name]),
             'time' => $this->time,
         ]);

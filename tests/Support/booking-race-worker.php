@@ -10,6 +10,9 @@ use App\Services\Booking\BookingAdmin;
 use App\Services\Booking\BookingRefused;
 use App\Services\Booking\BookingService;
 use App\Services\Catalog\ServiceManager;
+use App\Services\Sessions\SessionResultRefused;
+use App\Services\Sessions\SessionResults;
+use App\SessionOutcome;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -69,6 +72,8 @@ try {
             'phone' => $phone, 'name' => 'Race test', 'email' => '', 'city' => 'Test city',
             'hospital' => 'Test hospital', 'age' => 30, 'gender' => 'male',
         ], true)->reference,
+        'result' => $app->make(SessionResults::class)->record($actor(), $spec['booking'], SessionOutcome::Completed, null, 'Race note')->id,
+        'approve' => $app->make(SessionResults::class)->approve($actor(), $spec['review'], 'Race decision')->id,
         'send' => $engine->sendCode($spec['booking'], $phone, $journey),
         'confirm' => $engine->confirm($spec['booking'], $phone, $journey)->reference,
         'verify' => $engine->verifyCode($spec['booking'], $phone, $journey, 'invalid'),
@@ -76,6 +81,8 @@ try {
     echo json_encode(['result' => 'ok', 'value' => $result,
         'notices' => count(Notification::sentNotifications()[AnonymousNotifiable::class][''][BookingConfirmationNotification::class] ?? [])]);
 } catch (BookingRefused $e) {
+    echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
+} catch (SessionResultRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
 } catch (AvailabilityRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => 'availability', 'affected' => count($e->affected)]);

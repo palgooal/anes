@@ -7,16 +7,18 @@ use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
 use App\Services\Availability\AvailabilityService;
+use App\Services\Sessions\SessionResults;
+use App\SessionOutcome;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\RemovesBookingsWithoutEmail;
+use Tests\Support\RemovesRowsBlockingRollback;
 use Tests\TestCase;
 
 class BookingConcurrencyTest extends TestCase
 {
     use DatabaseMigrations;
-    use RemovesBookingsWithoutEmail;
+    use RemovesRowsBlockingRollback;
 
     /** The booking mode; BookingConcurrencyLiveTest runs every race again in "live". */
     protected const MODE = 'demo';
@@ -46,7 +48,7 @@ class BookingConcurrencyTest extends TestCase
         foreach ($this->files as $file) {
             @unlink($file);
         }
-        $this->removeBookingsWithoutEmail();
+        $this->removeRowsBlockingRollback();
         parent::tearDown();
     }
 
@@ -61,6 +63,45 @@ class BookingConcurrencyTest extends TestCase
         ]);
 
         return $service;
+    }
+
+    /** A confirmed session of yesterday, assigned to its provider, of this mode's kind. */
+    private function pastSession(): Booking
+    {
+        $service = $this->service();
+
+        return Booking::factory()->create([
+            'service_id' => $service->id, 'reserved_provider_id' => $service->providers()->sole()->id, 'status' => 'confirmed',
+            'starts_at' => '2026-11-30 07:00:00', 'ends_at' => '2026-11-30 08:00:00', 'duration_minutes' => 60,
+            'reference' => 'ANS-RRRRRRRR', 'confirmed_at' => now()->subDays(2), 'assigned_at' => now()->subDays(2), 'is_demo' => static::MODE === 'demo',
+        ]);
+    }
+
+    public function test_a_session_result_is_recorded_once_under_concurrency(): void
+    {
+        $booking = $this->pastSession();
+        $author = $booking->provider->user_id;
+        $results = $this->race(array_fill(0, 3, ['op' => 'result', 'booking' => $booking->id, 'actor' => $author]));
+
+        $this->assertEqualsCanonicalizing(['ok', 'refused', 'refused'], array_column($results, 'result'));
+        $this->assertSame(1, DB::table('session_results')->count());
+    }
+
+    public function test_a_correction_is_approved_once_under_concurrency(): void
+    {
+        config(['anis_booking.mode' => static::MODE]);
+        $booking = $this->pastSession();
+        $author = $booking->provider->user;
+        $engine = app(SessionResults::class);
+        $engine->record($author, $booking->id, SessionOutcome::Completed, null, null);
+        $review = $engine->requestCorrection($author, $booking->id, SessionOutcome::Incomplete, 'Race reason', null, 'Race request');
+        $admin = User::factory()->admin()->create()->id;
+
+        $results = $this->race(array_fill(0, 3, ['op' => 'approve', 'review' => $review->id, 'actor' => $admin]));
+
+        $this->assertEqualsCanonicalizing(['ok', 'refused', 'refused'], array_column($results, 'result'));
+        $this->assertSame([1, 2], DB::table('session_results')->orderBy('version')->pluck('version')->all());
+        $this->assertSame('approved', DB::table('session_result_reviews')->value('status'));
     }
 
     public function test_two_phones_cannot_reserve_the_same_capacity(): void

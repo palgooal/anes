@@ -6,10 +6,16 @@
       <span class="tags">
         @if ($booking->status === 'confirmed' && $booking->ends_at->isPast())
           @if ($booking->is_demo)<span class="pill wait">تجريبي</span>@endif
-          <span class="pill wait">بانتظار تسجيل النتيجة من الإدارة</span>
+          <span class="pill wait">انتهى الموعد</span>
         @else
           @include('staff.bookings._status')
         @endif
+        {{-- SR-3: from the start of the session, the provider documents its result. --}}
+        @can('record-session-results')
+          @if (in_array($booking->status, ['confirmed', 'completed', 'no_show'], true) && $booking->starts_at->isPast())
+            <a class="pill wait" href="{{ route('staff.sessions.show', $booking->reference) }}">نتيجة الجلسة</a>
+          @endif
+        @endcan
       </span>
     </div>
     <p><span class="num">{{ $booking->localDate() }} {{ $booking->localTime() }}</span> بتوقيت الرياض · {{ $booking->delivery_method->label() }}</p>

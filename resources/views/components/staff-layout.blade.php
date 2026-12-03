@@ -34,6 +34,11 @@
         if ($user->can('use-availability')) {
             $tabs[] = ['key' => 'svc', 'label' => 'توافري', 'url' => route('staff.availability.index')];
         }
+
+        // SR-3: a provider's own session results.
+        if ($user->can('record-session-results')) {
+            $tabs[] = ['key' => 'sess', 'label' => 'جلساتي', 'url' => route('staff.sessions.index')];
+        }
     }
     $area = $user->role->isBeneficiary() ? 'صفحة المستفيد' : ($user->can('manage-team') ? 'لوحة الإدارة' : 'لوحة '.$user->role->label());
 @endphp

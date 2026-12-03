@@ -123,7 +123,7 @@
     </div>
   @elseif ($started)
     <section class="card grid gap-2.5" aria-labelledby="close-title">
-      <h2 id="close-title" class="text-[1.15rem]">نتيجة الجلسة</h2>
+      <h2 id="close-title" class="text-[1.15rem]">إغلاق الحجز إداريًا</h2>
       <p class="small muted">تُسجَّل مرة واحدة ولا يمكن التراجع عنها.</p>
       <div class="flex flex-wrap gap-2">
         @foreach (['completed' => 'اكتملت الجلسة', 'no_show' => 'لم يحضر'] as $result => $label)
@@ -136,6 +136,67 @@
       </div>
     </section>
   @endif
+
+  {{-- Session result (SR-2, SR-4 to SR-6): the operational state only. Content needs a documented access. --}}
+  @php
+    $resultActions = [
+        'session_result.recorded' => 'توثيق النتيجة', 'session_result.correction_requested' => 'طلب تصحيح من المرشد',
+        'session_result.review_opened' => 'فتح مراجعة', 'session_result.correction_approved' => 'اعتماد تصحيح',
+        'session_result.review_rejected' => 'رفض أو إغلاق دون تغيير', 'session_result.viewed' => 'اطلاع موثّق على المحتوى',
+    ];
+    $result = $booking->currentResult;
+  @endphp
+  <section class="card grid gap-3" aria-labelledby="result-title" id="result">
+    <h2 id="result-title" class="text-[1.15rem]">نتيجة الجلسة</h2>
+    @error('result')
+      <p class="note" role="alert">{{ $message }}</p>
+    @enderror
+    @if (! $result)
+      <p class="muted">{{ $booking->starts_at->isFuture() ? 'لم يبدأ الموعد بعد.' : 'بانتظار توثيق المرشد. لا تُستنتج النتيجة من حالة الحجز.' }}</p>
+    @else
+      <dl class="kv">
+        <dt>الحالة</dt><dd>{{ $result->outcome->label() }}</dd>
+        <dt>النسخة</dt><dd><span class="num">{{ $toArabic($result->version) }}</span></dd>
+        <dt>وثّقها</dt><dd>{{ $result->author->name }}</dd>
+        @if ($booking->openReview)
+          <dt>المراجعة</dt><dd>{{ $booking->openReview->statusLabel() }}</dd>
+        @endif
+      </dl>
+      @if ($booking->resultConflicts())
+        <p class="note" role="status"><b>تعارض يحتاج مراجعة:</b> حالة الحجز «{{ $booking->statusLabel() }}» تختلف عن نتيجة الجلسة. لا يتغير أي منهما تلقائيًا.</p>
+      @endif
+      <div class="two items-start">
+        <form method="POST" action="{{ route('staff.bookings.result.view', $booking->reference) }}" class="grid gap-2.5" aria-labelledby="view-title">
+          @csrf
+          <h3 id="view-title">اطلاع موثّق على المحتوى</h3>
+          <p class="small muted">السبب والملاحظة ومحتوى التصحيحات لا تظهر إلا بعد تسجيل سبب الاطلاع واسمك ووقته.</p>
+          <label for="view-why">سبب الاطلاع<textarea id="view-why" name="why" rows="2" maxlength="1000" required aria-describedby="view-why-hint"></textarea></label>
+          <p id="view-why-hint" class="small muted">اكتب الغرض الإداري فقط، مثل «متابعة طلب تصحيح». لا تكتب اسم المستفيد أو حالته أو أي محتوى من الجلسة: يُحفظ السبب نصًا في سجل التدقيق ويظهر لكل مدير.</p>
+          <button class="btn btn-g btn-s justify-self-start" type="submit">اطّلع على المحتوى</button>
+        </form>
+        @unless ($booking->openReview)
+          <form method="POST" action="{{ route('staff.bookings.result.review', $booking->reference) }}" class="grid gap-2.5" aria-labelledby="review-title" data-confirm="فتح مراجعة لهذه النتيجة؟ تظهر للمستفيد «قيد المراجعة».">
+            @csrf
+            <h3 id="review-title">فتح مراجعة النتيجة</h3>
+            <p class="small muted">بعد استيفاء إجراءات الجمعية. لا تتغير النتيجة إلا باعتماد تصحيح يقدمه المرشد.</p>
+            <label for="review-why">سبب فتح المراجعة<textarea id="review-why" name="why" rows="2" maxlength="1000" required></textarea></label>
+            <button class="btn btn-g btn-s justify-self-start" type="submit">افتح المراجعة</button>
+          </form>
+        @endunless
+      </div>
+    @endif
+    @if ($resultHistory->isNotEmpty())
+      <div class="list">
+        @foreach ($resultHistory as $entry)
+          <article class="item"><div class="col-span-full grid gap-1">
+            <div class="sec-h"><h4>{{ $resultActions[$entry->action->value] ?? $entry->action->value }}</h4><span class="small muted num">{{ $time->localDate($entry->created_at) }} {{ $time->localTime($entry->created_at) }}</span></div>
+            <p>{{ $entry->actor->name }}</p>
+            @if ($entry->reason)<p>سبب الاطلاع: {{ $entry->reason }}</p>@endif
+          </div></article>
+        @endforeach
+      </div>
+    @endif
+  </section>
 
   <section class="grid gap-3" aria-labelledby="history-title">
     <h2 id="history-title" class="text-[1.15rem]">سجل الإجراءات الإدارية</h2>

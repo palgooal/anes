@@ -5,6 +5,7 @@ namespace App\Models;
 use App\AccountStatus;
 use App\DeliveryMethod;
 use App\Services\Availability\BusinessTime;
+use App\SessionOutcome;
 use App\UserRole;
 use Carbon\CarbonImmutable;
 use Database\Factories\BookingFactory;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Booking extends Model
 {
@@ -51,6 +53,54 @@ class Booking extends Model
     public function provider(): BelongsTo
     {
         return $this->belongsTo(ServiceProvider::class, 'reserved_provider_id');
+    }
+
+    /**
+     * The current version of the session result (SR-2): separate from the booking's status.
+     *
+     * @return HasOne<SessionResult, $this>
+     */
+    public function currentResult(): HasOne
+    {
+        return $this->hasOne(SessionResult::class)->ofMany('version', 'max');
+    }
+
+    /** @return HasOne<SessionResultReview, $this> */
+    public function openReview(): HasOne
+    {
+        return $this->hasOne(SessionResultReview::class)->where('status', 'open');
+    }
+
+    /**
+     * What the beneficiary sees (SR-7): never a reason, a note or a correction. A result is
+     * never inferred from the booking's status or from the time (SCOPE-6.6). Expects
+     * currentResult and openReview loaded.
+     */
+    public function beneficiaryStatusLabel(): string
+    {
+        if ($this->status === 'cancelled') {
+            return 'ملغى';
+        }
+        if ($this->starts_at > CarbonImmutable::now('UTC')) {
+            return 'موعد مؤكد';
+        }
+        if ($this->openReview?->kind === SessionResultReview::KIND_REVIEW) {
+            return 'قيد المراجعة';
+        }
+
+        return $this->currentResult?->outcome->label() ?? 'بانتظار التوثيق';
+    }
+
+    /**
+     * The booking's closure and the session result disagree (SR-2, SCOPE-6.7): flagged for
+     * review, never synchronised. Expects currentResult loaded.
+     */
+    public function resultConflicts(): bool
+    {
+        $outcome = $this->currentResult?->outcome;
+
+        return $outcome !== null && (($this->status === 'completed' && $outcome !== SessionOutcome::Completed)
+            || ($this->status === 'no_show' && $outcome === SessionOutcome::Completed));
     }
 
     public function statusLabel(): string

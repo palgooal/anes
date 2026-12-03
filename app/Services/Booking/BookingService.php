@@ -584,7 +584,7 @@ class BookingService
      */
     public function ownedBy(User $user): Collection
     {
-        return Booking::query()->with(['service', 'provider.user'])->where('user_id', $user->getKey())->where('is_demo', $this->isDemo())
+        return Booking::query()->with(['service', 'provider.user', 'currentResult', 'openReview'])->where('user_id', $user->getKey())->where('is_demo', $this->isDemo())
             ->whereNotNull('reference')->orderByDesc('starts_at')->limit(100)->get();
     }
 

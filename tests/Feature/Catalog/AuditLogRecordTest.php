@@ -107,7 +107,7 @@ class AuditLogRecordTest extends TestCase
         $admin = User::factory()->admin()->create();
 
         foreach (AuditAction::cases() as $action) {
-            $needsReason = in_array($action, [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h], true);
+            $needsReason = in_array($action, [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed], true);
 
             foreach ([null, 'سبب تشغيلي عام للاختبار.'] as $reason) {
                 $valid = $needsReason === ($reason !== null);

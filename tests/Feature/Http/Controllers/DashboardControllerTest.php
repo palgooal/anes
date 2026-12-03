@@ -197,7 +197,10 @@ class DashboardControllerTest extends TestCase
 
         $page = $this->page($provider->user);
         $page->assertSee('خدمة فعلية')->assertSee('2026-12-07 10:00')->assertSeeInOrder(['المواعيد القادمة', 'ANS-DDDDDDDD', 'ANS-AAAAAAAA', 'المواعيد السابقة', 'ANS-FFFFFFFF', 'ANS-EEEEEEEE', 'ANS-CCCCCCCC', 'ANS-BBBBBBBB'])
-            ->assertSee('بانتظار تسجيل النتيجة من الإدارة')->assertSee('اكتملت الجلسة')->assertSee('لم يحضر');
+            ->assertSee('انتهى الموعد')->assertSee(route('staff.sessions.show', 'ANS-EEEEEEEE'))->assertSee(route('staff.sessions.show', 'ANS-DDDDDDDD'))
+            ->assertDontSee(route('staff.sessions.show', 'ANS-AAAAAAAA'))->assertSee('اكتملت الجلسة')->assertSee('لم يحضر');
+        // Only the ended session says so; the one in progress keeps its confirmed status.
+        $this->assertSame(1, substr_count($page->getContent(), 'انتهى الموعد'));
         $this->assertSame([2, 1, 2], array_map(fn ($key) => $this->kpi($page, "real-{$key}"), ['upcomingCount', 'todayCount', 'completedCount']));
 
         foreach (self::PERSONAL as $field => $value) {

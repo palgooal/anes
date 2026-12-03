@@ -17,6 +17,8 @@ use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
 use App\Http\Controllers\Staff\Catalog\ServiceOrderController;
 use App\Http\Controllers\Staff\Catalog\ServiceProviderController;
 use App\Http\Controllers\Staff\Catalog\ServiceStatusController;
+use App\Http\Controllers\Staff\SessionResultAdminController;
+use App\Http\Controllers\Staff\SessionResultController;
 use App\Http\Controllers\Staff\TeamController;
 use App\Http\Controllers\Staff\TeamMemberStatusController;
 use App\Http\Controllers\Staff\WhatsAppSettingsController;
@@ -154,6 +156,8 @@ Route::prefix('staff/bookings')->middleware(['auth', 'role:staff', 'can:manage-b
     Route::post('/search', [BookingAdminController::class, 'search'])->name('staff.bookings.search');
     Route::get('/reminders', [BookingAdminController::class, 'reminders'])->name('staff.bookings.reminders');
     Route::get('/readiness', [BookingAdminController::class, 'readiness'])->name('staff.bookings.readiness');
+    // Open session-result reviews and correction requests, without content (SR-5, SR-6).
+    Route::get('/reviews', [SessionResultAdminController::class, 'pending'])->name('staff.bookings.reviews');
     // A booking the administrator enters for a beneficiary (MB-D1 to D7).
     Route::get('/create', [BookingAdminController::class, 'create'])->name('staff.bookings.create');
     Route::post('/', [BookingAdminController::class, 'store'])->name('staff.bookings.store');
@@ -164,6 +168,22 @@ Route::prefix('staff/bookings')->middleware(['auth', 'role:staff', 'can:manage-b
     Route::post('/{booking:reference}/close', [BookingAdminController::class, 'close'])->name('staff.bookings.close');
     Route::post('/{booking:reference}/resend', [BookingAdminController::class, 'resend'])->name('staff.bookings.resend');
     Route::post('/{booking:reference}/reminded', [BookingAdminController::class, 'reminded'])->name('staff.bookings.reminded');
+    // Session results (SR-4 to SR-6): documented access, reviews and decisions.
+    Route::post('/{booking:reference}/result/view', [SessionResultAdminController::class, 'view'])->name('staff.bookings.result.view');
+    Route::post('/{booking:reference}/result/review', [SessionResultAdminController::class, 'openReview'])->name('staff.bookings.result.review');
+    Route::post('/{booking:reference}/result/reviews/{review}/approve', [SessionResultAdminController::class, 'approve'])->name('staff.bookings.result.approve');
+    Route::post('/{booking:reference}/result/reviews/{review}/reject', [SessionResultAdminController::class, 'reject'])->name('staff.bookings.result.reject');
+});
+
+/*
+| A provider's own session results (SR-1, SR-3, SR-5). SessionResults checks the booking,
+| the assignment and the author under lock.
+*/
+Route::prefix('staff/sessions')->middleware(['auth', 'role:staff', 'can:record-session-results'])->group(function () {
+    Route::get('/', [SessionResultController::class, 'index'])->name('staff.sessions.index');
+    Route::get('/{booking:reference}', [SessionResultController::class, 'show'])->name('staff.sessions.show');
+    Route::post('/{booking:reference}/result', [SessionResultController::class, 'store'])->name('staff.sessions.store');
+    Route::post('/{booking:reference}/correction', [SessionResultController::class, 'correction'])->name('staff.sessions.correction');
 });
 
 /*
