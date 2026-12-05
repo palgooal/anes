@@ -224,7 +224,7 @@ class StaffBookingTest extends TestCase
         $booking = $this->create();
 
         try {
-            $this->artisan('migrate:rollback', ['--step' => 2]);
+            $this->artisan('migrate:rollback', ['--step' => 3]);
             $this->fail('The rollback must be refused.');
         } catch (RuntimeException $refused) {
             $this->assertStringContainsString('Rollback refused', $refused->getMessage());
@@ -240,7 +240,7 @@ class StaffBookingTest extends TestCase
     {
         $booking = $this->create(['email' => 'person@example.test']);
 
-        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 3])->assertSuccessful();
         $this->assertSame([false, false], $this->emailMigrationState());
 
         $this->artisan('migrate')->assertSuccessful();

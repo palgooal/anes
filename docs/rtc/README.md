@@ -1,0 +1,255 @@
+# ANIS-RTC — Documentation Index
+
+| Field | Value |
+|---|---|
+| Path | `docs/rtc/README.md` |
+| Index type | Subordinate workstream index (DOC-POL-03). The central index remains [`DOCUMENT-REGISTER.md`](../00-governance/DOCUMENT-REGISTER.md) (DOC-POL-02) |
+| Created | 2026-12-05 by ANIS-DOC-ORG-03 (documentation migration); updated 2026-12-05 by ANIS-DOC-ORG-03A (missing-source completion) ANIS-DOC-ORG-04 (central register integration) ANIS-DOC-ORG-05A (final documentation corrections, see §12) and ANIS-DOC-ORG-05B (Git isolation and staging review, see §13) |
+| Status | Pending Owner Review. RTC documents are registered in DOCUMENT-REGISTER.md as DR-17 to DR-24 (ANIS-DOC-ORG-04, see §11). Registration is documentary only |
+
+> **RTC is a proposed scope expansion. Documentation migration does not authorize implementation or change the current MVP scope.**
+>
+> The current approved MVP uses an external meeting link for remote sessions (LNK) and excludes an internal meeting system (Project Overview 12.1). Nothing in this folder changes that.
+
+## 1. Project and RTC scope
+- **ANIS-RTC** studies an optional integrated audio and video channel for one-to-one remote sessions inside ANIS, alongside the external meeting link.
+- It is proposed through ANIS-CR-004, which is a draft not approved by the owner or the association.
+- **Current status of RTC-01:** Revised Draft (v0.2.0), Pending Independent Review & Owner Acceptance.
+- **Not selected:** no provider, SDK, server, deployment model, residency location, retention duration or budget.
+- **Not started:** RTC-02 to RTC-10.
+
+## 2. Directory map
+```text
+docs/rtc/
+├── README.md                          this index
+├── DOCUMENTATION-GOVERNANCE.md        owner decisions DOC-DEC-001..003 and policies DOC-POL-01..15
+├── MIGRATION-MANIFEST.md              file-by-file migration record with SHA-256
+├── REGISTER-INTEGRATION-REPORT.md     ANIS-DOC-ORG-04 central register integration report
+├── 00-assessment/
+│   ├── RTC-00-ASSESSMENT.md
+│   ├── RTC-00-OWNER-CONDITIONAL-ACCEPTANCE.md
+│   └── RTC-00-CORRECTIONS-REPORT.md
+└── 01-requirements/
+    ├── ANIS-RTC-001.md
+    ├── ANIS-CR-004-DRAFT.md
+    ├── RTC-DECISION-MATRIX.md
+    ├── ANIS-RTC-004-TRACEABILITY.md
+    ├── reviews/v0.2.0/                review documents 06 to 09 of revision 0.2.0
+    ├── data/                          structured source and generators
+    └── archive/v0.1/                  revision 0.1, superseded, byte-identical
+```
+Not yet present: `01-requirements/baselines/` (see §8). No placeholder file was created for it.
+
+## 3. Document inventory (RTC-00 records and current RTC-01 revision 0.2.0)
+| Document | Link | Version | Status (as stated in the document) | Generated? |
+|---|---|---|---|---|
+| RTC-00 Assessment Report | [00-assessment/RTC-00-ASSESSMENT.md](00-assessment/RTC-00-ASSESSMENT.md) | As delivered 2026-12-04 (no version number) | **Conditionally accepted by the owner in principle, with corrections** (see the next row). Not approved beyond that. Some findings were later corrected by the Corrections Report (e.g. RTC-F05: the SRS does mention remote sessions «في الزوم»). Sanitized copy: local paths only | No |
+| RTC-00 Owner Conditional Acceptance (historical record) | [00-assessment/RTC-00-OWNER-CONDITIONAL-ACCEPTANCE.md](00-assessment/RTC-00-OWNER-CONDITIONAL-ACCEPTANCE.md) | Owner message, 2026-12-04 | Historical record of the owner's conditional acceptance of RTC-00 and authorization of RTC-01. Preserved text; only the chat transport wrapper was removed | No |
+| RTC-00 Corrections Report | [00-assessment/RTC-00-CORRECTIONS-REPORT.md](00-assessment/RTC-00-CORRECTIONS-REPORT.md) | 0.2.0 | Revised Draft — Pending Independent Review & Owner Acceptance | No |
+| ANIS-RTC-001 Requirements | [01-requirements/ANIS-RTC-001.md](01-requirements/ANIS-RTC-001.md) | 0.2.0 | Revised Draft — Pending Independent Review & Owner Acceptance | Yes (`gen.py`) |
+| ANIS-CR-004 Change Request | [01-requirements/ANIS-CR-004-DRAFT.md](01-requirements/ANIS-CR-004-DRAFT.md) | 0.2.0 | Draft — Pending Owner Review & Association Approval | No |
+| RTC Decision Matrix | [01-requirements/RTC-DECISION-MATRIX.md](01-requirements/RTC-DECISION-MATRIX.md) | 0.2.0 | Revised Draft — Pending Independent Review & Owner Acceptance | No |
+| Traceability Matrix | [01-requirements/ANIS-RTC-004-TRACEABILITY.md](01-requirements/ANIS-RTC-004-TRACEABILITY.md) | 0.2.0 | Revised Draft; every row "Not verified" | Yes (`gen.py`) |
+| Findings Disposition Register | [06-Engineering-Findings-Disposition-Register.md](01-requirements/reviews/v0.2.0/06-Engineering-Findings-Disposition-Register.md) | 0.2.0 | Revised Draft | Yes (`gen06.py`) |
+| Pending Approvals Register | [07-Pending-Association-and-Legal-Approvals-Register.md](01-requirements/reviews/v0.2.0/07-Pending-Association-and-Legal-Approvals-Register.md) | 0.2.0 | Revised Draft | No |
+| Revision Change Log | [08-Revision-Change-Log.md](01-requirements/reviews/v0.2.0/08-Revision-Change-Log.md) | 0.2.0 | Revised Draft; **sanitized copy** | No |
+| Revision Validation Report | [09-Revision-Validation-Report.md](01-requirements/reviews/v0.2.0/09-Revision-Validation-Report.md) | 0.2.0 | Self-check, not an independent review; **sanitized copy** | No |
+
+**About the traceability ID:** `ANIS-RTC-004` (Traceability & Acceptance) was named by the owner in the RTC-00 conditional acceptance and is now registered as DR-20 (ANIS-DOC-ORG-04, §11). Registering the ID does not approve the document's content.
+
+**Requirement counts in revision 0.2.0:** 131 active requirements, 20 acceptance criteria, 11 retired IDs. These are verified by regeneration (see MIGRATION-MANIFEST §5). They are counts only, not approval.
+
+## 4. Historical revisions
+| Revision | Location | Status |
+|---|---|---|
+| 0.1 | [01-requirements/archive/v0.1/](01-requirements/archive/v0.1/) (4 files, original names and bytes) | **Superseded by 0.2.0.** The archived files keep their original status lines, which were not edited |
+| 0.2.0 | §3 above | Current revision, pending review |
+
+0.1 files:
+- [01-RTC-00-Corrections-Report.md](01-requirements/archive/v0.1/01-RTC-00-Corrections-Report.md)
+- [02-ANIS-RTC-001-Requirements-Draft.md](01-requirements/archive/v0.1/02-ANIS-RTC-001-Requirements-Draft.md)
+- [03-ANIS-CR-004-Draft.md](01-requirements/archive/v0.1/03-ANIS-CR-004-Draft.md)
+- [04-ANIS-RTC-Decision-Matrix-Draft.md](01-requirements/archive/v0.1/04-ANIS-RTC-Decision-Matrix-Draft.md)
+
+## 5. Original package filename mapping
+| Review package file (0.2.0) | Repository path (relative to `docs/rtc/`) |
+|---|---|
+| `01-RTC-00-Corrections-Report.md` | `00-assessment/RTC-00-CORRECTIONS-REPORT.md` |
+| `02-ANIS-RTC-001-Requirements-Draft.md` | `01-requirements/ANIS-RTC-001.md` |
+| `03-ANIS-CR-004-Draft.md` | `01-requirements/ANIS-CR-004-DRAFT.md` |
+| `04-ANIS-RTC-Decision-Matrix-Draft.md` | `01-requirements/RTC-DECISION-MATRIX.md` |
+| `05-Requirements-Traceability-Matrix.md` | `01-requirements/ANIS-RTC-004-TRACEABILITY.md` |
+| `06-` to `09-…` | `01-requirements/reviews/v0.2.0/` (names unchanged) |
+
+Cross-references inside the documents use the package names (e.g. "file 05", "Validation Report (09)"). Use this table to resolve them. The documents were not rewritten.
+
+**Packages** (kept outside the repository; checksums in MIGRATION-MANIFEST §6):
+- `ANIS-RTC-01-Review-Pack.zip` (0.1);
+- `ANIS-RTC-01-Review-Pack-v0.2.0.zip` (0.2.0).
+
+## 6. Stage map (RTC-00 to RTC-10)
+Stage numbers and document numbers are separate sequences (finding RTC-F29). For example, RTC-02 produces ANIS-RTC-003.
+
+| Stage | Purpose | Document | Folder | Status |
+|---|---|---|---|---|
+| RTC-00 | Existing system assessment | RTC-00 assessment report; RTC-00 Corrections Report | `00-assessment/` | Conditionally accepted by the owner (principle); corrections at 0.2.0 |
+| RTC-01 | Requirements, change request, decisions | ANIS-RTC-001, ANIS-CR-004, decision matrix, ANIS-RTC-004 (proposed) | `01-requirements/` | Revised Draft 0.2.0, pending review |
+| RTC-02 | Privacy, recording and retention | ANIS-RTC-003 | created when authorized | Not started |
+| RTC-03 | Architecture, technology and cost evaluation | ANIS-RTC-002 | created when authorized | Not started |
+| RTC-04 | Proof of concept (only after approval) | PoC report | created when authorized | Not started |
+| RTC-05 to RTC-10 | Later stages (architecture, integration, UI, recording, operations, security acceptance), as proposed in ANIS-DOC-ORG-01 | — | created when authorized | Not started; not defined in detail |
+
+## 7. Source data and generators
+| Source | Produces |
+|---|---|
+| [`data/reqdata.py`](01-requirements/data/reqdata.py) + [`data/gen.py`](01-requirements/data/gen.py) | ANIS-RTC-001 (package file 02), ANIS-RTC-004 traceability (05), consistency statistics |
+| `data/reqdata.py` + [`data/gen06.py`](01-requirements/data/gen06.py) | Findings register (06) |
+
+- Generated documents are not edited by hand (DOC-POL-08).
+- See [`data/README.md`](01-requirements/data/README.md) for how to regenerate.
+
+## 8. Pending source documents (open findings)
+| Document | Expected path | State |
+|---|---|---|
+| RTC-00 assessment report | `00-assessment/RTC-00-ASSESSMENT.md` | **Migrated by ANIS-DOC-ORG-03A** (path-sanitized copy; MIG-F01 closed) |
+| ANIS-RTC Owner Requirements Baseline v1.0 | `01-requirements/baselines/ANIS-RTC-Owner-Requirements-Baseline-v1.0.md` | **Missing Source — Awaiting Owner Delivery** |
+| Approved wording of RTC-DEV, ENC, ADM, CMP, OUT, OPS | — | Evidence gaps EG-01 to EG-06; the current text is candidate wording |
+| Visual verification of SRS pages 11–18 | — | RTC-F05 PARTIAL |
+
+## 9. Pending approvals
+- **Owner:**
+  - acceptance of RTC-01 0.2.0;
+  - confirmation or replacement of the candidate wording;
+  - open questions OQ-RTC-01 to 07.
+- **Association:**
+  - CR-004 scope expansion;
+  - AQ-RTC-01 to 12, including budget.
+- **Legal:** LQ-RTC-01 to 06, including residency (RTC-DEC-09, deferred).
+
+Details: [07-Pending-Association-and-Legal-Approvals-Register.md](01-requirements/reviews/v0.2.0/07-Pending-Association-and-Legal-Approvals-Register.md).
+
+## 10. Related documents
+- Central register: [DOCUMENT-REGISTER.md](../00-governance/DOCUMENT-REGISTER.md)
+- Decision log: [DECISION-LOG.md](../00-governance/DECISION-LOG.md): §10.15 documentation decisions DOC-DEC; §10.16 RTC study-decision pointers RTC-DEC-01 to 16.
+- Change requests: [CHANGE-REQUESTS.md](../00-governance/CHANGE-REQUESTS.md): ANIS-CR-004 registered as Proposed (§2 and §2.1).
+- Governance: [DOCUMENTATION-GOVERNANCE.md](DOCUMENTATION-GOVERNANCE.md)
+- Migration record: [MIGRATION-MANIFEST.md](MIGRATION-MANIFEST.md)
+- Register integration: [REGISTER-INTEGRATION-REPORT.md](REGISTER-INTEGRATION-REPORT.md)
+
+## 11. Central register integration (ANIS-DOC-ORG-04)
+Authority: DOC-DEC-009. Registration is documentary only. **It does not authorize RTC implementation, approve ANIS-CR-004 or change the MVP scope.**
+
+### 11.1 Confirmed identities and classification
+| Register ID | Document ID | Artifact | Classification | Supporting artifacts (not separately registered) |
+|---|---|---|---|---|
+| DR-17 | — (no formal ID) | [RTC-00 Assessment](00-assessment/RTC-00-ASSESSMENT.md) | Primary document (study report) | [Owner conditional acceptance](00-assessment/RTC-00-OWNER-CONDITIONAL-ACCEPTANCE.md): historical evidence, kept separate (DOC-DEC-008) |
+| DR-18 | — | [RTC-00 Corrections Report](00-assessment/RTC-00-CORRECTIONS-REPORT.md) | Supporting document (of DR-17) | [archive v0.1](01-requirements/archive/v0.1/01-RTC-00-Corrections-Report.md): archived revision |
+| DR-19 | ANIS-RTC-001 | [Requirements](01-requirements/ANIS-RTC-001.md) | Primary document | [`data/reqdata.py`](01-requirements/data/reqdata.py): structured source; [`data/gen.py`](01-requirements/data/gen.py), [`data/gen06.py`](01-requirements/data/gen06.py): generator scripts; [archive v0.1](01-requirements/archive/v0.1/02-ANIS-RTC-001-Requirements-Draft.md): archived revision |
+| DR-20 | ANIS-RTC-004 | [Traceability & Acceptance](01-requirements/ANIS-RTC-004-TRACEABILITY.md) | Supporting document with its own ID (of DR-19) | generated by `gen.py` |
+| DR-21 | ANIS-CR-004 | [Change request draft](01-requirements/ANIS-CR-004-DRAFT.md) | Primary document (change request) | [archive v0.1](01-requirements/archive/v0.1/03-ANIS-CR-004-Draft.md) |
+| DR-22 | — | [RTC Decision Matrix](01-requirements/RTC-DECISION-MATRIX.md) | Supporting document (of DR-19, DR-21) | [archive v0.1](01-requirements/archive/v0.1/04-ANIS-RTC-Decision-Matrix-Draft.md) |
+| DR-23 | — | [Review artifacts 06–09](01-requirements/reviews/v0.2.0/) | Review artifacts (grouped) | 06 generated by `gen06.py` |
+| DR-24 | — | [Governance](DOCUMENTATION-GOVERNANCE.md), [this index](README.md), [migration manifest](MIGRATION-MANIFEST.md), [integration report](REGISTER-INTEGRATION-REPORT.md) | Governance document; documentation index; migration records (grouped) | — |
+
+**Reserved IDs (not assigned):**
+- ANIS-RTC-002 is reserved for the RTC-03 output (Architecture & Technology Evaluation).
+- ANIS-RTC-003 is reserved for the RTC-02 output (Privacy, Recording & Retention).
+
+**Pending source:** the Owner Requirements Baseline v1.0 is listed in register §3 as missing, not as an existing document.
+
+### 11.2 Registration status
+| Item | Result |
+|---|---|
+| ANIS-CR-004 | Registered in CHANGE-REQUESTS.md as **Proposed — Pending Owner Final Acceptance, Association Approval and Applicable Legal Review**. The draft was not changed |
+| RTC study decisions | DECISION-LOG.md §10.16: pointer entries for RTC-DEC-01 to 16 with their source statuses (10 provisionally approved, 3 owner approved, 1 baseline approved with E2EE deferred, 1 partially deferred, 1 deferred) |
+| Documentation decisions | DECISION-LOG.md §10.15: DOC-DEC-001 to 003 and 007 to 010. **DOC-DEC-004 to 006 have no source in the available history and are recorded as unverified** (status at ORG-04; corrected by ANIS-DOC-ORG-05A, see §12) |
+
+### 11.3 Outstanding findings (after ANIS-DOC-ORG-04; historical, superseded by §12.3)
+| ID | Status |
+|---|---|
+| MIG-F01 | Closed — RTC-00 assessment preserved |
+| MIG-F02 | **Open** — Owner Requirements Baseline v1.0 missing |
+| MIG-F03 | Open — candidate wording EG-01 to EG-06 |
+| MIG-F04 | Partial — RTC-F05 SRS visual verification |
+| MIG-F05 | Closed — ANIS-RTC-004 identity verified (owner-named in the RTC-00 conditional acceptance; no conflict) and registered as DR-20 |
+| MIG-F06 | Closed — central register integration verified (REGISTER-INTEGRATION-REPORT §8) |
+| MIG-F07 | Mitigated — README §5 mapping; internal textual references remain for a later revision |
+| MIG-F08 | Open — enforced OS-level network isolation was not verified during regeneration |
+| ORG-04-F01 | Open — meaning of DOC-DEC-004 to 006 not available in the evidence; awaiting owner source |
+
+
+## 12. Final documentation corrections (ANIS-DOC-ORG-05A)
+Authority: DOC-DEC-013, from the owner message «ANIS-DOC-ORG-05A — Final Documentation Corrections». Documentation scope only: **no RTC requirement, decision, change request or implementation is approved.**
+
+### 12.1 Explicit owner approvals
+| ID | Decision | Approval date |
+|---|---|---|
+| DOC-DEC-004 | Accept the ANIS-DOC-ORG-03 documentation migration results while carrying forward outstanding findings | 2026-12-05 |
+| DOC-DEC-005 | Authorize narrowly scoped sanitization of sensitive local filesystem paths in the RTC-00 assessment and its preservation inside the project documentation | 2026-12-05 |
+| DOC-DEC-006 | Approve ANIS-DOC-ORG-03A as the documentation completion stage preceding central register integration | 2026-12-05 |
+| DOC-DEC-011 | Accept the ANIS-DOC-ORG-04 integration results, with final closure pending correction of the documentation decision records | 2026-12-05 |
+| DOC-DEC-012 | Subdivide ANIS-DOC-ORG-05 into ORG-05A (Final Documentation Corrections), ORG-05B (Git Isolation & Staging Review) and ORG-05C (Commit & Push, subject to separate authorization gates) | 2026-12-05 |
+| DOC-DEC-013 | Authorize execution of ANIS-DOC-ORG-05A only | 2026-12-05 |
+
+All six are category **A2**, documentation governance only. The DECISION-LOG now records 13 documentation decisions (DOC-DEC-001 to 013), version 0.16.1, with A2 at 140. A3, P and the 16 RTC study decisions are unchanged.
+
+**No backdating.** These six decisions were approved explicitly, with their identifiers, on 2026-12-05 (owner message received 19:48 UTC) in the owner message «ANIS-DOC-ORG-05A — Final Documentation Corrections». No numbered approval of DOC-DEC-004 to 006 is claimed before that date. The work they cover was executed earlier: ANIS-DOC-ORG-03 under the ORG-03 authorization, and the RTC-00 path sanitization and ANIS-DOC-ORG-03A under the «ANIS-DOC-ORG-03A — Missing Source Completion» authorization, which carried no DOC-DEC identifiers. Both stages were accepted together under DOC-DEC-007 (ANIS-DOC-ORG-04).
+
+### 12.2 Stage status (at ORG-05A; superseded by §13.2)
+| Stage | Status |
+|---|---|
+| ANIS-DOC-ORG-04 | Accepted by the owner (DOC-DEC-011). Final closure was conditional on correcting the documentation decision records; ORG-05A made those corrections, which are pending owner review |
+| ANIS-DOC-ORG-05A | Corrections complete and verified; pending owner review |
+| ANIS-DOC-ORG-05B | Git Isolation & Staging Review: **not started, pending separate owner authorization** |
+| ANIS-DOC-ORG-05C | Commit & Push: **not started, pending separate owner authorization gates** |
+
+### 12.3 Outstanding findings (after ANIS-DOC-ORG-05A; superseded by §13.3)
+| ID | Status |
+|---|---|
+| MIG-F01 | Closed — RTC-00 assessment preserved |
+| MIG-F02 | **Open** — Owner Requirements Baseline v1.0 missing |
+| MIG-F03 | Open — candidate wording EG-01 to EG-06 |
+| MIG-F04 | Partial — RTC-F05 SRS visual verification |
+| MIG-F05 | Closed — ANIS-RTC-004 identity verified |
+| MIG-F06 | Closed — central register integration verified |
+| MIG-F07 | Mitigated — internal textual references remain for a later revision |
+| MIG-F08 | Open — enforced OS-level network isolation was not verified |
+| ORG-04-F01 | **Closed by ANIS-DOC-ORG-05A** — all six decision records verified against the explicit owner approvals (DOC-DEC-004 to 006, 011 to 013) |
+
+Checksums: [MIGRATION-MANIFEST.md](MIGRATION-MANIFEST.md) §11.
+
+## 13. Git isolation and staging review (ANIS-DOC-ORG-05B)
+Authority: DOC-DEC-017, from the owner message «ANIS-DOC-ORG-05B — Git Isolation & Staging Review». Documentation scope only. **No commit, push, deployment or real-index change is authorized.**
+
+### 13.1 Owner decisions
+| ID | Decision | Approval date |
+|---|---|---|
+| DOC-DEC-014 | Final closure of ANIS-DOC-ORG-04 | 2026-12-05 |
+| DOC-DEC-015 | Closure of ANIS-DOC-ORG-05A | 2026-12-05 |
+| DOC-DEC-016 | Adoption of the Temporary Git Index isolation strategy for preparing an isolated documentation commit candidate | 2026-12-05 |
+| DOC-DEC-017 | Authorization to execute ANIS-DOC-ORG-05B only; no commit, push, deployment or modification of the real Git index | 2026-12-05 |
+
+All four are category **A2**, documentation governance only. Working-tree DECISION-LOG: version 0.16.2, 17 documentation decisions (DOC-DEC-001 to 017), A2 at 144. A3, P and the 16 RTC study decisions are unchanged.
+
+**Checksum and statistics scope.** Register versions, checksums and decision counts in the RTC records describe the **working tree** (which also holds other uncommitted, non-RTC changes). An isolated commit candidate prepared under DOC-DEC-016 may carry different register versions, checksums and counts, computed from the candidate's own content. Those candidate-scope values are kept in external verification evidence and do not replace the historical records here.
+
+### 13.2 Stage status
+| Stage | Status |
+|---|---|
+| ANIS-DOC-ORG-04 | **Closed** (owner-accepted, DOC-DEC-011 and DOC-DEC-014) |
+| ANIS-DOC-ORG-05A | **Closed** (owner-accepted, DOC-DEC-015) |
+| ANIS-DOC-ORG-05B | Authorized (DOC-DEC-017) and executed; **not owner-accepted**, pending owner review |
+| ANIS-DOC-ORG-05C | Commit & Push: **not started, pending separate owner authorization gates** |
+
+### 13.3 Outstanding findings
+| ID | Status |
+|---|---|
+| MIG-F01 | Closed |
+| MIG-F02 | **Open** — Owner Requirements Baseline v1.0 missing |
+| MIG-F03 | Open — candidate wording EG-01 to EG-06 |
+| MIG-F04 | Partial — RTC-F05 SRS visual verification |
+| MIG-F05 | Closed |
+| MIG-F06 | Closed |
+| MIG-F07 | Mitigated — internal textual references remain for a later revision |
+| MIG-F08 | Open — enforced OS-level network isolation was not verified |
+| ORG-04-F01 | Closed (ANIS-DOC-ORG-05A) |

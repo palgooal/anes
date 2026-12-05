@@ -173,7 +173,7 @@ class DashboardControllerTest extends TestCase
         $page = $this->page($admin);
         $counts = $this->actingAs($admin)->get(route('staff.bookings.index'))->viewData('counts');
         $this->assertSame([$counts['assign'], $counts['attention']], [$this->kpi($page, 'real-assign'), $this->kpi($page, 'real-attention')]);
-        $this->assertSame(['assign' => 1, 'attention' => 1], $counts);
+        $this->assertSame(['assign' => 1, 'attention' => 1, 'link' => 1], $counts);
     }
 
     // --- Guide and fiqh consultant ------------------------------------------------------------------

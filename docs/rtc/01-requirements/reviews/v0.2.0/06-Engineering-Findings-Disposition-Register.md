@@ -1,0 +1,55 @@
+# ANIS-RTC — Engineering Findings Disposition Register (Draft, Revision 0.2.0)
+
+| Field | Value |
+|---|---|
+| Status | Revised Draft — Pending Independent Review & Owner Acceptance |
+| Date | 2026-12-05 |
+| Scope | RTC-F01 to RTC-F07 (RTC-00 corrections, reconciled) and RTC-F08 to RTC-F32 (review findings) |
+| Important | **"Addressed in documentation" means the drafts were revised. No finding is verified at implementation level; nothing is implemented or tested.** |
+
+**Disposition values:** Addressed in documentation; Partial (work outstanding). Verification methods: DR document review; AT automated test; MT manual test; PoC proof of concept; LT load test; PE provider evaluation (RTC-03); LR legal review; AR association review.
+
+| Finding | Original issue | Revised requirement or decision | Affected documents and identifiers | Verification method | Remaining dependencies | Disposition | Justification |
+|---|---|---|---|---|---|---|---|
+| RTC-F01 | Remote revocation inside booking transactions; unapproved 30 s target | Local state + transactional outbox; after-commit provider calls; verified removal; 30 s withdrawn (see F08) | ANIS-RTC-001: RTC-FR-07, RTC-FR-11, RTC-SEC-05, RTC-SEC-06; Corrections §F01 | AT; PoC | RTC-03 provider capability; queue worker in production | **Addressed in documentation** | Requirements specify the boundary; behaviour can only be verified at implementation |
+| RTC-F02 | Provider tokens must not reuse OTP; expiry is not revocation | Provider-scoped, short-lived, generation- and kind-scoped tokens; expiry never treated as disconnection | ANIS-RTC-001: RTC-SEC-02, RTC-SEC-03, RTC-SEC-04; Corrections §F02 | AT; PE | RTC-03 provider token model | **Addressed in documentation** | Token rules stated; provider capability unverified |
+| RTC-F03 | Concurrency of 10 is a theoretical booking bound | Capacity from load tests; usage scenarios recorded as assumptions | ANIS-RTC-001: RTC-NFR-06; Corrections §F03; CR-004 §6 | LT; PoC | RTC-03; RTC-04 | **Addressed in documentation** | Assumption separated from measured capacity |
+| RTC-F04 | Signaling infrastructure implied in Laravel | Provider signaling; no automatic Reverb/Pusher; DEC-010 preserved | ANIS-RTC-001: RTC-NFR-04; Corrections §F04; CR-004 §5 | DR; PE | RTC-03 | **Addressed in documentation** | Constraint documented |
+| RTC-F05 | SRS pages 11–18 not visually verified | No change; findings retained from text extraction | ANIS-RTC-001: —; Corrections §F05 | Visual check of original SRS pages 11–18 | Access to a readable rendering of the SRS | **Partial** | Required by the owner to stay PARTIAL until visual verification |
+| RTC-F06 | Encryption terms conflated; E2EE vs recording | Security baseline ENC-01..12 approved; E2EE deferred | ANIS-RTC-001: RTC-SEC-08 (superseded), RTC-SEC-09 (superseded), RTC-SEC-10 (superseded), RTC-ENC-01, RTC-ENC-02, RTC-ENC-03, RTC-ENC-04, RTC-ENC-05, RTC-ENC-06, RTC-ENC-07, RTC-ENC-08, RTC-ENC-09, RTC-ENC-10, RTC-ENC-11, RTC-ENC-12; Corrections §F06; Decision Matrix DEC-12 | DR; PE; LR | RTC-03 E2EE feasibility; legal review; EG-02 wording | **Addressed in documentation** | Baseline adopted by owner; wording is candidate text |
+| RTC-F07 | Join policy must be independent of LNK | Preflight −10 min, media start→end, no grace, no rejoin; LNK unchanged | ANIS-RTC-001: RTC-BR-01, RTC-BR-10; Corrections §F07; Decision Matrix DEC-07 | AT; MT | Association confirmation of timing | **Addressed in documentation** | Reconciled with DEC-07 B+ |
+| RTC-F08 | Unapproved 30-second revocation SLA | Time to verified removal measured; target proposed from PoC, owner-approved | ANIS-RTC-001: RTC-FR-12, RTC-NFR-05; Corrections §F01 | PoC; AT | RTC-04 measurements | **Addressed in documentation** | Figure withdrawn; no SLA claimed |
+| RTC-F09 | Separate audio and video engines implied | One unified engine with audio/video modes behind a provider adapter (study principle) | ANIS-RTC-001: RTC-FR-01, RTC-FR-02, RTC-NFR-10; CR-004 §5; Decision Matrix DEC-02, DEC-11 | PE; DR | RTC-03 | **Addressed in documentation** | Architecture recorded as study only |
+| RTC-F10 | Automatic grace period and post-end rejoining | No grace; no rejoin after ends_at; extension deferred | ANIS-RTC-001: RTC-FR-05, RTC-FR-09, RTC-FR-10, RTC-BR-01, RTC-BR-02, RTC-BR-03; Decision Matrix DEC-07 | AT; MT | — | **Addressed in documentation** | Matches DEC-07 B+ |
+| RTC-F11 | Reconnection and participant revocation capabilities assumed | Must be verified per provider; reconnection only before ends_at for non-revoked, current generation | ANIS-RTC-001: RTC-FR-09, RTC-FR-12, RTC-SEC-04, RTC-DEV-10; CR-004 §8 | PE; PoC | RTC-03; RTC-04 | **Addressed in documentation** | Requirement stated; capability unverified |
+| RTC-F12 | Recording treated as a first-release candidate | No recording in R1; optional future, disabled by default | ANIS-RTC-001: RTC-FR-15, RTC-FR-16; Decision Matrix DEC-03; CR-004 §4 | DR | Association and legal approval | **Addressed in documentation** | All recording items marked FUT/COND |
+| RTC-F13 | Failure behaviour of provider and queue undefined | Provider/queue outage, retry exhaustion, dead-letter, reconciliation, alerting | ANIS-RTC-001: RTC-NFR-09, RTC-SEC-05, RTC-SEC-06; Corrections §F01 | AT; PoC | Production queue worker (EXT-WA-06) | **Addressed in documentation** | Behaviour specified |
+| RTC-F14 | Two-participant limit vs future support access | Exactly 2 in R1; admin joining disabled; future support access is a consented, visible exception requiring policy | ANIS-RTC-001: RTC-FR-03 (superseded), RTC-ADM-03, RTC-ADM-04, RTC-ADM-06, RTC-CMP-01, RTC-CMP-11; Decision Matrix DEC-13, DEC-14 | DR; AT | Association policy; EG-03/EG-04 wording | **Addressed in documentation** | Conflict removed by release separation |
+| RTC-F15 | Copied external URLs cannot be revoked by ANIS | Limitation documented; rotate/close at provider | ANIS-RTC-001: RTC-FR-13, RTC-BR-11; Decision Matrix DEC-08 | DR; MT | — | **Addressed in documentation** | Limitation made explicit |
+| RTC-F16 | Pseudonymous identifiers treated as non-personal | Treated as potentially personal data; minimized | ANIS-RTC-001: RTC-PRV-01; Approvals Register (legal) | DR; LR | Legal review | **Addressed in documentation** | Requirement stated |
+| RTC-F17 | Risk of inventing gender-matching policy | RTC preserves existing rules, creates none; association question AQ-RTC-05 | ANIS-RTC-001: RTC-BR-08; Approvals Register AQ-RTC-05 | DR; AR | Association answer | **Addressed in documentation** | Verified at document level: no rule invented; matching is outside RTC |
+| RTC-F18 | Consent withdrawal without verified termination | Withdrawal ends recording with verification (future) | ANIS-RTC-001: RTC-PRV-04; Decision Matrix DEC-04 | AT (future); LR | Recording approval | **Addressed in documentation** | Future capability only |
+| RTC-F19 | Concurrent devices and duplicate tabs undefined | Single policy per identity; identity counted once; third identity refused; newest-replaces-oldest proposal (OQ-RTC-04) | ANIS-RTC-001: RTC-FR-20, RTC-CMP-02; Approvals Register OQ-RTC-04 | AT | Owner choice of device policy | **Addressed in documentation** | Proposal pending owner decision |
+| RTC-F20 | Audio-only enforced only in the UI | Server-side grants prevent video publishing | ANIS-RTC-001: RTC-FR-06, RTC-FR-18, RTC-SEC-02, RTC-SEC-14; Decision Matrix DEC-02 | AT | RTC-03 provider grant model | **Addressed in documentation** | Requirement stated |
+| RTC-F21 | Audio-only might request camera permission | No camera permission for audio-only | ANIS-RTC-001: RTC-FR-06, RTC-FR-18, RTC-DEV-06; Decision Matrix DEC-10 | MT; AT | — | **Addressed in documentation** | Requirement stated |
+| RTC-F22 | No measurable quality criteria | Proposed targets (join p95 ≤ 10 s, RTT ≤ 300 ms, loss ≤ 3%, jitter ≤ 30 ms, reconnect ≤ 15 s, ≥ 95% joins), unapproved | ANIS-RTC-001: RTC-FR-17, RTC-NFR-11 | MT; LT; PoC | Owner approval of targets after PoC | **Addressed in documentation** | Targets proposed, not approved |
+| RTC-F23 | Concurrency assumptions unvalidated; 2× treated as capacity | Load tests required; 2× is a scenario only; usage table is assumptions | ANIS-RTC-001: RTC-NFR-06, RTC-NFR-12, RTC-OPS-10; CR-004 §6 | LT | RTC-03; RTC-04 | **Addressed in documentation** | Separated assumptions from capacity |
+| RTC-F24 | Token issuance not rate limited | Mandatory rate limiting for token, preflight and join; audited | ANIS-RTC-001: RTC-SEC-12 | AT | — | **Addressed in documentation** | Requirement stated |
+| RTC-F25 | Webhook duplicates, replays, delays, ordering | Authenticated, idempotent, generation-checked, reconciled | ANIS-RTC-001: RTC-SEC-07, RTC-OUT-07 | AT | RTC-03 provider webhook model | **Addressed in documentation** | Requirement stated |
+| RTC-F26 | Retention, backup expiry and restore behaviour | Short uniform retention (duration not approved), automated deletion, backup expiry, no resurrection on restore (future) | ANIS-RTC-001: RTC-FR-16, RTC-PRV-06; Decision Matrix DEC-06 | LR; AT (future) | Association/legal; SCOPE-PND-18 | **Addressed in documentation** | Future capability; duration open |
+| RTC-F27 | Incomplete traceability | Requirements Traceability Matrix generated from the same data as ANIS-RTC-001 | ANIS-RTC-001: —; Traceability Matrix (05) | DR (automated consistency checks in Validation Report) | Independent review | **Addressed in documentation** | All requirements, AC, decisions and findings mapped |
+| RTC-F28 | Unresolved decisions and authorities not listed | Pending Association and Legal Approvals Register | ANIS-RTC-001: —; Approvals Register (07) | DR | Association and legal responses | **Addressed in documentation** | Register lists every pending item and authority |
+| RTC-F29 | RTC-02 vs RTC-03 references inconsistent | RTC-02 → ANIS-RTC-003 privacy; RTC-03 → ANIS-RTC-002 architecture/cost | ANIS-RTC-001: —; Corrections §2; CR-004 §13 | DR | — | **Addressed in documentation** | All 0.2.0 references follow the mapping |
+| RTC-F30 | Accessibility and Arabic RTL missing | RTL and WCAG 2.2 AA on all RTC screens | ANIS-RTC-001: RTC-NFR-03 (superseded), RTC-DEV-11, RTC-DEV-12; Decision Matrix DEC-10 | MT; AT | EG-01 wording | **Addressed in documentation** | Requirement stated |
+| RTC-F31 | Demo/Live isolation undefined | Separate rooms, credentials, events and data by kind; events routed by kind | ANIS-RTC-001: RTC-FR-07, RTC-SEC-13 | AT | RTC-03 provider project separation | **Addressed in documentation** | Requirement stated |
+| RTC-F32 | Room lifecycle and stale tokens/events undefined | Room generation; stale tokens and events rejected | ANIS-RTC-001: RTC-FR-07, RTC-SEC-02, RTC-SEC-07, RTC-SEC-15 | AT | RTC-03 | **Addressed in documentation** | Requirement stated |
+
+## Summary
+
+| Disposition | Count |
+|---|---:|
+| Addressed in documentation | 31 |
+| Partial | 1 |
+| **Total** | **32** |
+
+Verified at implementation level: **0**. RTC-F05 stays **PARTIAL** until the original SRS pages 11–18 are visually verified.

@@ -39,7 +39,8 @@ class AuditLog extends Model
         'availability_block' => ['service_provider_id', 'start_date', 'end_date', 'starts_at', 'ends_at', 'reason'],
         // BKE-FR-25: operational fields only, never the seven beneficiary fields. A booking
         // the administrator enters also records its source and the attestation (MB-D1).
-        'booking' => ['status', 'reserved_provider_id', 'assigned', 'starts_at', 'ends_at', 'source', 'identity_attested'],
+        // A meeting link is recorded as present or absent only, never the link (LNK-6).
+        'booking' => ['status', 'reserved_provider_id', 'assigned', 'starts_at', 'ends_at', 'source', 'identity_attested', 'meeting_link'],
         // SR-4: the operational result, the version and the review only. Never a reason,
         // a note or a proposal: those stay encrypted in their own tables.
         'session_result' => ['outcome', 'version', 'review'],

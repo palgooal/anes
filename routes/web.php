@@ -168,6 +168,8 @@ Route::prefix('staff/bookings')->middleware(['auth', 'role:staff', 'can:manage-b
     Route::post('/{booking:reference}/close', [BookingAdminController::class, 'close'])->name('staff.bookings.close');
     Route::post('/{booking:reference}/resend', [BookingAdminController::class, 'resend'])->name('staff.bookings.resend');
     Route::post('/{booking:reference}/reminded', [BookingAdminController::class, 'reminded'])->name('staff.bookings.reminded');
+    Route::post('/{booking:reference}/meeting-link', [BookingAdminController::class, 'setMeetingLink'])->name('staff.bookings.meeting-link');
+    Route::post('/{booking:reference}/meeting-link/remove', [BookingAdminController::class, 'removeMeetingLink'])->name('staff.bookings.meeting-link.remove');
     // Session results (SR-4 to SR-6): documented access, reviews and decisions.
     Route::post('/{booking:reference}/result/view', [SessionResultAdminController::class, 'view'])->name('staff.bookings.result.view');
     Route::post('/{booking:reference}/result/review', [SessionResultAdminController::class, 'openReview'])->name('staff.bookings.result.review');

@@ -20,6 +20,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use RuntimeException;
@@ -40,7 +41,7 @@ class BookingAdminController extends Controller
         $now = CarbonImmutable::now('UTC');
         $demo = $request->query('kind') === 'demo';
         $status = in_array($request->query('status'), self::STATUSES, true) ? $request->query('status') : '';
-        $needs = in_array($request->query('needs'), ['assign', 'attention'], true) ? $request->query('needs') : '';
+        $needs = in_array($request->query('needs'), ['assign', 'attention', 'link'], true) ? $request->query('needs') : '';
         $service = filter_var($request->query('service'), FILTER_VALIDATE_INT) ?: null;
         $from = $this->date($request->query('from'));
         $to = $this->date($request->query('to'));
@@ -49,9 +50,10 @@ class BookingAdminController extends Controller
 
         $base = fn () => Booking::query()->where('is_demo', $demo);
 
-        $bookings = $base()->with(['service', 'provider.user'])
+        $bookings = $base()->with(['service', 'provider.user', 'meetingLink:id,booking_id'])
             ->when($needs === 'assign', fn ($q) => $q->awaitingAssignment($now))
             ->when($needs === 'attention', fn ($q) => $q->needsAttention($now))
+            ->when($needs === 'link', fn ($q) => $q->awaitingMeetingLink($now))
             ->when($status === 'held', fn ($q) => $q->where('status', 'held')->where('hold_expires_at', '>', $now), fn ($q) => $q->whereNotNull('reference'))
             ->when($status !== '' && $status !== 'held', fn ($q) => $q->where('status', $status))
             ->when($service, fn ($q) => $q->where('service_id', $service))
@@ -66,7 +68,8 @@ class BookingAdminController extends Controller
             'bookings' => $bookings, 'demo' => $demo, 'status' => $status, 'needs' => $needs, 'service' => $service,
             'from' => $from, 'to' => $to, 'search' => $search,
             'services' => Service::query()->ordered()->get(['id', 'name']),
-            'counts' => ['assign' => $base()->awaitingAssignment($now)->count(), 'attention' => $base()->needsAttention($now)->count()],
+            'counts' => ['assign' => $base()->awaitingAssignment($now)->count(), 'attention' => $base()->needsAttention($now)->count(),
+                'link' => $base()->awaitingMeetingLink($now)->count()],
         ]);
     }
 
@@ -80,11 +83,12 @@ class BookingAdminController extends Controller
         ]));
     }
 
-    public function show(Request $request, Booking $booking): View
+    /** The page shows the meeting link, so it is never cached (owner control 5). */
+    public function show(Request $request, Booking $booking): Response
     {
         // The session result: the operational state only, never its content (SR-4).
         $booking->load(['service', 'provider.user', 'currentResult:id,booking_id,version,outcome,recorded_by,created_at', 'currentResult.author:id,name',
-            'openReview:id,booking_id,kind,status,proposed_outcome,created_at']);
+            'openReview:id,booking_id,kind,status,proposed_outcome,created_at', 'meetingLink']);
         $now = CarbonImmutable::now('UTC');
         $open = $booking->status === 'confirmed' && $booking->starts_at > $now;
         $date = $this->date($request->query('date'));
@@ -98,7 +102,7 @@ class BookingAdminController extends Controller
             }
         }
 
-        return view('staff.bookings.show', [
+        return response(view('staff.bookings.show', [
             'booking' => $booking, 'open' => $open, 'started' => $booking->status === 'confirmed' && ! $open,
             'late' => $this->bookings->isLate($booking), 'date' => $date, 'slots' => $slots, 'today' => $this->time->today(),
             'providers' => $open ? $this->bookings->assignableProviders($booking) : collect(),
@@ -107,7 +111,8 @@ class BookingAdminController extends Controller
             'resultHistory' => AuditLog::query()->with('actor')->where('subject_type', AuditSubject::SessionResult)->where('subject_id', $booking->id)->orderByDesc('id')->get(),
             'names' => ServiceProvider::query()->with('user')->get()->mapWithKeys(fn (ServiceProvider $provider) => [$provider->id => $provider->user->name]),
             'time' => $this->time,
-        ]);
+            'linkable' => $booking->acceptsMeetingLink() && $booking->is_demo === (config('anis_booking.mode') === 'demo'),
+        ]))->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache');
     }
 
     /**
@@ -182,6 +187,19 @@ class BookingAdminController extends Controller
             redirect()->route('staff.bookings.reminders', $booking->is_demo ? ['kind' => 'demo'] : []));
     }
 
+    /** The link is never flashed back on failure (owner control 5). */
+    public function setMeetingLink(Request $request, Booking $booking): RedirectResponse
+    {
+        return $this->attempt('حُفظ رابط الجلسة. أبلغ المستفيد عبر واتساب بأن الرابط جاهز في حسابه، دون إرسال الرابط نفسه.',
+            fn () => $this->bookings->setMeetingLink($request->user(), $booking->id, $request->input('meeting_url')), keepInput: false);
+    }
+
+    public function removeMeetingLink(Request $request, Booking $booking): RedirectResponse
+    {
+        return $this->attempt('أُزيل رابط الجلسة من النظام. لا يُلغي ذلك صلاحيته لدى مزود الاجتماع.',
+            fn () => $this->bookings->removeMeetingLink($request->user(), $booking->id));
+    }
+
     public function reminders(Request $request): View
     {
         $demo = $request->query('kind') === 'demo';
@@ -218,25 +236,29 @@ class BookingAdminController extends Controller
     }
 
     /**
-     * Run one BookingAdmin operation, then show the booking it returns, or $target.
+     * Run one BookingAdmin operation, then show the booking it returns, or $target. Without
+     * $keepInput nothing typed is flashed back to the session.
      *
      * @param  Closure(): Booking  $operation
      */
-    private function attempt(string $status, Closure $operation, ?RedirectResponse $target = null): RedirectResponse
+    private function attempt(string $status, Closure $operation, ?RedirectResponse $target = null, bool $keepInput = true): RedirectResponse
     {
         try {
             $booking = $operation();
 
             return ($target ?? redirect()->route('staff.bookings.show', $booking))->with('status', $status);
         } catch (BookingRefused|AvailabilityRefused $refused) {
-            return back()->withErrors(['booking' => $refused->getMessage()])->withInput();
+            $back = back()->withErrors(['booking' => $refused->getMessage()]);
+
+            return $keepInput ? $back->withInput() : $back;
         } catch (RuntimeException $failure) {
             // BookingService already logged the database failure, without its values.
             if ($failure::class !== RuntimeException::class) {
                 throw $failure;
             }
+            $back = back()->withErrors(['booking' => CatalogFailureMessages::SAVE_FAILED]);
 
-            return back()->withErrors(['booking' => CatalogFailureMessages::SAVE_FAILED])->withInput();
+            return $keepInput ? $back->withInput() : $back;
         }
     }
 

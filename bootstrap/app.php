@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
-        // WhatsApp secrets are never flashed back into the session after a validation error (REQ-WA-19).
-        $exceptions->dontFlash(['access_token', 'app_secret', 'webhook_verify_token']);
+        // WhatsApp secrets (REQ-WA-19) and the meeting link (LNK-6, review finding L-2) are never
+        // flashed back into the session after a validation error.
+        $exceptions->dontFlash(['access_token', 'app_secret', 'webhook_verify_token', 'meeting_url']);
     })->create();

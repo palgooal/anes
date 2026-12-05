@@ -65,6 +65,36 @@ class Booking extends Model
         return $this->hasOne(SessionResult::class)->ofMany('version', 'max');
     }
 
+    /**
+     * The current meeting link (LNK-1). Only BookingAdmin writes it.
+     *
+     * @return HasOne<BookingMeetingLink, $this>
+     */
+    public function meetingLink(): HasOne
+    {
+        return $this->hasOne(BookingMeetingLink::class);
+    }
+
+    /**
+     * Whether this booking may carry a meeting link now (LNK-2, owner control 3): confirmed,
+     * remote and not ended. Administrative closure and cancellation end it.
+     */
+    public function acceptsMeetingLink(): bool
+    {
+        return $this->status === 'confirmed' && $this->delivery_method === DeliveryMethod::Remote
+            && $this->ends_at > CarbonImmutable::now('UTC');
+    }
+
+    /**
+     * The link a provider or a beneficiary may open, or null. The caller has already
+     * limited the bookings to the viewer's own. Expects meetingLink loaded. A link that can
+     * no longer be decrypted is not shown (review finding L-1).
+     */
+    public function joinUrl(): ?string
+    {
+        return $this->acceptsMeetingLink() ? $this->meetingLink?->readableUrl() : null;
+    }
+
     /** @return HasOne<SessionResultReview, $this> */
     public function openReview(): HasOne
     {
@@ -161,6 +191,19 @@ class Booking extends Model
     {
         $query->whereNotNull('assigned_at')->whereIn('status', ['confirmed', 'completed', 'no_show'])
             ->whereHas('provider', fn ($provider) => $provider->where('user_id', $user->getKey()));
+    }
+
+    /**
+     * Confirmed remote bookings that have not ended and have no meeting link yet (LNK-8):
+     * a passive indicator, with no deadline (SCOPE-PND-07 stays open).
+     *
+     * @param  Builder<Booking>  $query
+     */
+    #[Scope]
+    protected function awaitingMeetingLink(Builder $query, CarbonImmutable $now): void
+    {
+        $query->where('status', 'confirmed')->where('delivery_method', DeliveryMethod::Remote->value)
+            ->where('ends_at', '>', $now)->whereDoesntHave('meetingLink');
     }
 
     /** @param Builder<Booking> $query */

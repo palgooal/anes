@@ -7,9 +7,11 @@ use App\AuditSubject;
 use App\DeliveryMethod;
 use App\Models\AuditLog;
 use App\Models\Booking;
+use App\Models\BookingMeetingLink;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
+use App\Services\Catalog\OperationalFailure;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Collection;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use LogicException;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Administration of confirmed bookings (BKE-FR-12 to 20). Every write re-reads the
@@ -26,6 +29,8 @@ use SensitiveParameter;
  * with bookings of its own kind, demo or real, whatever the current mode. These
  * operations stay available while the gate is closed: existing bookings must be served.
  * Entering a new booking (createForBeneficiary) does not: it needs the open gate (MB-D7).
+ * Cancelling, rescheduling and reassigning to another provider remove the meeting link in
+ * the same transaction (LNK-5).
  */
 class BookingAdmin extends BookingService
 {
@@ -121,6 +126,9 @@ class BookingAdmin extends BookingService
             $action = $booking->assigned_at === null ? AuditAction::BookingAssigned : AuditAction::BookingReassigned;
             $booking->forceFill(['reserved_provider_id' => $providerId, 'assigned_at' => CarbonImmutable::now('UTC')])->saveOrFail();
             $this->record($actor, $action, $booking, $before);
+            if ($action === AuditAction::BookingReassigned) {
+                $this->dropMeetingLink($actor, $booking);
+            }
 
             return $booking;
         });
@@ -169,6 +177,7 @@ class BookingAdmin extends BookingService
             if ($late) {
                 $this->record($actor, AuditAction::BookingException24h, $booking, null, $this->reason($reason));
             }
+            $this->dropMeetingLink($actor, $booking);
 
             return $booking;
         });
@@ -190,6 +199,7 @@ class BookingAdmin extends BookingService
             if ($this->isLate($booking)) {
                 $this->record($actor, AuditAction::BookingException24h, $booking, null, $this->reason($reason));
             }
+            $this->dropMeetingLink($actor, $booking);
 
             return $booking;
         });
@@ -259,6 +269,53 @@ class BookingAdmin extends BookingService
             }
             $booking->forceFill(['reminded_at' => CarbonImmutable::now('UTC')])->saveOrFail();
             $this->record($actor, AuditAction::BookingReminded, $booking);
+
+            return $booking;
+        });
+    }
+
+    /**
+     * Set or replace the current meeting link (LNK-1 to LNK-3): independent of confirmation
+     * and assignment, on a confirmed remote booking of the current kind that has not ended.
+     * The link is checked here, never fetched, and never reaches the audit or an event.
+     */
+    public function setMeetingLink(User $actor, int $bookingId, #[SensitiveParameter] mixed $url): Booking
+    {
+        $url = BookingMeetingLink::normalize($url) ?? throw new BookingRefused('link');
+
+        return $this->operate($actor, $bookingId, null, function (User $actor, Booking $found) use ($url) {
+            $booking = $this->linkable($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            $link = BookingMeetingLink::query()->where('booking_id', $booking->id)->first();
+            $existed = $link !== null;
+            $current = $link?->readableUrl();
+            if ($current === $url) {
+                return $booking;
+            }
+            if ($existed && $current === null) {
+                // An unreadable link (review finding L-1) cannot be compared or updated in place.
+                $link->delete();
+                $link = null;
+            }
+            $this->assignUrl($link ?? (new BookingMeetingLink)->forceFill(['booking_id' => $booking->id]), $url)
+                ->forceFill(['set_by' => $actor->id])->saveOrFail();
+            $this->recordLink($actor, $existed ? AuditAction::BookingMeetingLinkReplaced : AuditAction::BookingMeetingLinkSet, $booking, $existed, true);
+
+            return $booking;
+        });
+    }
+
+    /** Remove the current meeting link. It stays valid at the meeting provider (owner control 6). */
+    public function removeMeetingLink(User $actor, int $bookingId): Booking
+    {
+        return $this->operate($actor, $bookingId, null, function (User $actor, Booking $found) {
+            $booking = $this->linkable($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            $this->dropMeetingLink($actor, $booking);
 
             return $booking;
         });
@@ -347,6 +404,57 @@ class BookingAdmin extends BookingService
         $booking = Booking::query()->whereKey($found->id)->lockForUpdate()->firstOrFail();
 
         return $booking->status === 'confirmed' ? $booking : new BookingRefused('status');
+    }
+
+    /** The locked booking when a link may be set or removed: confirmed, remote, not ended, current kind. */
+    /**
+     * Put the link on its model, which encrypts it (review finding L3-F1). Laravel passes the
+     * plain link as an argument to Model::setAttribute() and Encrypter::encrypt(), so any
+     * exception thrown there carries it in its stack trace when PHP records arguments. That
+     * exception is replaced here, in a frame whose only link argument is redacted: nothing of
+     * it is chained, copied or reported. Saving stays outside, so database failures keep their
+     * own handling (BookingService::transaction()).
+     */
+    private function assignUrl(BookingMeetingLink $link, #[SensitiveParameter] string $url): BookingMeetingLink
+    {
+        try {
+            return $link->forceFill(['url' => $url]);
+        } catch (Throwable $failure) {
+            $linkId = $link->getKey();
+
+            throw new MeetingLinkFailure(MeetingLinkFailure::ASSIGN, (int) $link->booking_id, $linkId === null ? null : (int) $linkId, $failure::class, OperationalFailure::context($failure)['thrown_at']);
+        }
+    }
+
+    private function linkable(Booking $found): Booking|BookingRefused
+    {
+        $booking = $this->confirmed($found);
+        if ($booking instanceof BookingRefused) {
+            return $booking;
+        }
+        if ($booking->is_demo !== $this->isDemo()) {
+            return new BookingRefused('kind');
+        }
+
+        return $booking->acceptsMeetingLink() ? $booking : new BookingRefused('link_closed');
+    }
+
+    /**
+     * Removed in the transaction of the operation that makes it stale (LNK-5): cancelling,
+     * rescheduling, or reassigning to another provider. The booking is already locked.
+     */
+    private function dropMeetingLink(User $actor, Booking $booking): void
+    {
+        if (BookingMeetingLink::query()->where('booking_id', $booking->id)->delete() > 0) {
+            $this->recordLink($actor, AuditAction::BookingMeetingLinkRemoved, $booking, true, false);
+        }
+    }
+
+    /** Presence only, never the link (LNK-6). */
+    private function recordLink(User $actor, AuditAction $action, Booking $booking, bool $before, bool $after): void
+    {
+        AuditLog::record($actor, $action, AuditSubject::Booking, $booking->id, ['meeting_link' => ['old' => $before, 'new' => $after]]);
+        $this->event($booking, str_replace('booking.', '', $action->value));
     }
 
     private function isFree(Booking $booking, int $providerId, bool $lock = true): bool

@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -36,16 +38,17 @@ class DashboardController extends Controller
         return redirect()->route($request->user()->role->isBeneficiary() ? 'portal' : 'staff.dashboard');
     }
 
-    public function show(Request $request): View
+    /** Upcoming sessions carry their meeting link, so the page is never cached (owner control 5). */
+    public function show(Request $request): Response
     {
         $user = $request->user();
 
-        return view('dashboard', match (true) {
+        return response(view('dashboard', match (true) {
             $user->role->isBeneficiary() => $this->beneficiary($user),
             $user->can('manage-bookings') => $this->administrator($user),
             $user->role->canProvideServices() => ['panel' => 'provider', 'kinds' => $this->kinds(fn (bool $demo) => $this->assigned($user, $demo))],
             default => ['panel' => 'none'],
-        });
+        }))->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache');
     }
 
     /**
@@ -109,10 +112,33 @@ class DashboardController extends Controller
             'todayCount' => $bookings()->where('status', 'confirmed')
                 ->where('starts_at', '>=', $this->time->startOfLocalDay($today))->where('starts_at', '<', $this->time->endOfLocalDay($today))->count(),
             'completedCount' => $bookings()->where('status', 'completed')->count(),
-            'upcoming' => $rows($bookings()->tap($current))->orderBy('starts_at')->limit(self::UPCOMING)->get(),
+            // The join link of the provider's own upcoming sessions (owner control 1).
+            'upcoming' => $this->withJoinLinks($user, $rows($bookings()->tap($current))->addSelect('reserved_provider_id')->orderBy('starts_at')->limit(self::UPCOMING)->get()),
             'past' => $rows($bookings()->where(fn ($q) => $q->where('status', '<>', 'confirmed')->orWhere('ends_at', '<=', $now)))
                 ->orderByDesc('starts_at')->limit(self::PAST)->get(),
         ];
+    }
+
+    /**
+     * The join link reaches a provider only while they may still serve the booking (owner
+     * control 3, review finding M-1): an active account with a provider role that is still
+     * eligible for the booking's service. Without it the link is not even read. The booking
+     * stays listed, the stored link is kept, and the administrator decides (BKE-FR-19).
+     *
+     * @param  Collection<int, Booking>  $upcoming
+     * @return Collection<int, Booking>
+     */
+    private function withJoinLinks(User $user, Collection $upcoming): Collection
+    {
+        if (! $user->isActive() || ! $user->role->canProvideServices() || $upcoming->isEmpty()) {
+            return $upcoming;
+        }
+        $eligible = DB::table('service_eligibilities')->whereIn('service_provider_id', $upcoming->pluck('reserved_provider_id')->unique()->all())
+            ->get(['service_id', 'service_provider_id'])->map(fn (object $row): string => $row->service_id.':'.$row->service_provider_id);
+        $upcoming->filter(fn (Booking $booking): bool => $eligible->contains($booking->service_id.':'.$booking->reserved_provider_id))
+            ->load('meetingLink:id,booking_id,url');
+
+        return $upcoming;
     }
 
     /**

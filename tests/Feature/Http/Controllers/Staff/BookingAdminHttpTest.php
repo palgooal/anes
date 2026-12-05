@@ -66,7 +66,7 @@ class BookingAdminHttpTest extends TestCase
         $booking = $this->booking('ANS-AAAAAAAA');
         $review = SessionResultReview::factory()->create(['booking_id' => $booking->id]);
         $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with($route->uri(), 'staff/bookings'));
-        $this->assertCount(18, $routes);
+        $this->assertCount(20, $routes);
         foreach ($routes as $route) {
             $this->assertSame(['web', 'auth', 'role:staff', 'can:manage-bookings'], $route->gatherMiddleware(), $route->uri());
             $url = '/'.str_replace(['{booking}', '{review}'], ['ANS-AAAAAAAA', $review->id], $route->uri());

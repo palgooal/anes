@@ -57,6 +57,7 @@ try {
         'reschedule' => $admin()->reschedule($actor(), $spec['booking'], $at())->id,
         'cancel' => $admin()->cancel($actor(), $spec['booking'], 'Race test reason')->id,
         'resend' => $admin()->resendConfirmation($actor(), $spec['booking'])->id,
+        'link' => $admin()->setMeetingLink($actor(), $spec['booking'], 'https://meet.example.test/race')->id,
         'leave' => $app->make(AvailabilityService::class)->createBlock($actor(), ServiceProvider::query()->findOrFail($spec['provider']), $block)->id,
         'closure' => $app->make(AvailabilityService::class)->createBlock($actor(), null, $block)->id,
         'suspend' => User::query()->whereKey($spec['user'])->update(['status' => 'suspended']),

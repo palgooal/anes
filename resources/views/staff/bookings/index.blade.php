@@ -11,6 +11,7 @@
     <a href="{{ route('staff.bookings.index', $kind) }}" @class(['on' => $needs === '']) @if ($needs === '') aria-current="true" @endif>الكل</a>
     <a href="{{ route('staff.bookings.index', $kind + ['needs' => 'assign']) }}" @class(['on' => $needs === 'assign']) @if ($needs === 'assign') aria-current="true" @endif>بانتظار الإسناد <b>{{ $toArabic($counts['assign']) }}</b></a>
     <a href="{{ route('staff.bookings.index', $kind + ['needs' => 'attention']) }}" @class(['on' => $needs === 'attention']) @if ($needs === 'attention') aria-current="true" @endif>تحتاج معالجة <b>{{ $toArabic($counts['attention']) }}</b></a>
+    <a href="{{ route('staff.bookings.index', $kind + ['needs' => 'link']) }}" @class(['on' => $needs === 'link']) @if ($needs === 'link') aria-current="true" @endif>دون رابط جلسة <b>{{ $toArabic($counts['link']) }}</b></a>
   </nav>
 
   <div class="two items-start">
@@ -73,6 +74,9 @@
                 @include('staff.bookings._status')
                 @if ($booking->status === 'confirmed' && ($booking->assigned_at || $booking->starts_at->isFuture()))
                   <span @class(['pill', 'ok' => $booking->assigned_at, 'wait' => ! $booking->assigned_at])>{{ $booking->assigned_at ? 'مُسند' : 'بانتظار الإسناد' }}</span>
+                @endif
+                @if ($booking->acceptsMeetingLink() && ! $booking->meetingLink)
+                  <span class="pill wait">دون رابط</span>
                 @endif
               </span>
             </div>

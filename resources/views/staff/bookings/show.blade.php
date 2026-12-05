@@ -6,7 +6,11 @@
         'booking.exception_24h' => 'استثناء من مهلة ٢٤ ساعة', 'booking.completed' => 'اكتمال الجلسة', 'booking.no_show' => 'عدم حضور',
         'booking.confirmation_resent' => 'إعادة إرسال التأكيد', 'booking.reminded' => 'تسجيل تذكير',
         'booking.created_by_staff' => 'حجز إداري نيابةً عن المستفيد',
+        'booking.meeting_link_set' => 'إضافة رابط الجلسة', 'booking.meeting_link_replaced' => 'استبدال رابط الجلسة',
+        'booking.meeting_link_removed' => 'إزالة رابط الجلسة',
     ];
+    $link = $booking->meetingLink;
+    $linkUrl = $link?->readableUrl();
 @endphp
 
 <x-staff-layout title="تفاصيل الحجز" :subtitle="$booking->reference" active="bk">
@@ -63,6 +67,48 @@
       @endif
     </section>
   </div>
+
+  {{-- LNK-1 to LNK-8: one current link, shown to the administrator, the assigned provider and the owner. --}}
+  @if ($booking->delivery_method === \App\DeliveryMethod::Remote && in_array($booking->status, ['confirmed', 'completed', 'no_show', 'cancelled'], true))
+    <section class="card grid gap-3" aria-labelledby="link-title" id="meeting-link">
+      <div class="sec-h">
+        <h2 id="link-title" class="text-[1.15rem]">رابط الجلسة</h2>
+        <span class="tags"><span @class(['pill', 'ok' => $linkUrl, 'cx' => $link && ! $linkUrl, 'wait' => ! $link])>{{ $linkUrl ? 'الرابط جاهز' : ($link ? 'تعذّرت قراءة الرابط' : 'دون رابط') }}</span></span>
+      </div>
+      @if ($link)
+        <dl class="kv">
+          <dt>الرابط الحالي</dt>
+          @if ($linkUrl)
+            <dd class="break-all"><a href="{{ $linkUrl }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" dir="ltr">{{ $linkUrl }}</a></dd>
+          @else
+            <dd>تعذّرت قراءة الرابط المحفوظ، فلا يظهر للمرشد ولا للمستفيد. أدخل الرابط من جديد أو أزله.</dd>
+          @endif
+          <dt>آخر تحديث</dt><dd><span class="num">{{ $time->localDate($link->updated_at) }} {{ $time->localTime($link->updated_at) }}</span></dd>
+        </dl>
+      @endif
+      @if ($linkable)
+        <form method="POST" action="{{ route('staff.bookings.meeting-link', $booking->reference) }}" class="grid gap-2.5" novalidate>
+          @csrf
+          <label for="meeting_url">{{ $link ? 'استبدال الرابط' : 'إضافة الرابط' }}
+            <input id="meeting_url" name="meeting_url" type="url" dir="ltr" inputmode="url" maxlength="{{ \App\Models\BookingMeetingLink::MAX_LENGTH }}" autocomplete="off" spellcheck="false" placeholder="https://" required aria-describedby="meeting-url-hint">
+          </label>
+          <p id="meeting-url-hint" class="small muted">رابط واحد حالي، يبدأ بـ https://. يظهر للمرشد المسند ولصاحب الحجز في حسابه حتى نهاية الموعد. بعد الحفظ أبلغ المستفيد عبر واتساب بأن الرابط جاهز أو حُدّث في حسابه، <b>دون إرسال الرابط نفسه</b>.</p>
+          <button class="btn btn-p btn-s justify-self-start" type="submit">{{ $link ? 'استبدل الرابط' : 'احفظ الرابط' }}</button>
+        </form>
+        @if ($link)
+          <form method="POST" action="{{ route('staff.bookings.meeting-link.remove', $booking->reference) }}" data-confirm="إزالة رابط الجلسة من النظام؟ لا يلغي ذلك صلاحيته لدى مزود الاجتماع.">
+            @csrf
+            <button class="btn btn-g btn-s" type="submit">أزل الرابط</button>
+          </form>
+        @endif
+        <p class="small muted">إلغاء الحجز أو إعادة جدولته أو إسناده إلى مرشد آخر يزيل الرابط تلقائيًا. إزالة الرابط من النظام لا تلغي صلاحيته لدى مزود الاجتماع الخارجي، فألغِه أو غيّره هناك عند الحاجة.</p>
+      @elseif ($booking->acceptsMeetingLink())
+        <p class="small muted">لا يُدار رابط هذا الحجز من وضع التشغيل الحالي.</p>
+      @else
+        <p class="small muted">انتهى الموعد أو أُغلق الحجز، فلا يظهر الرابط للمرشد ولا للمستفيد.</p>
+      @endif
+    </section>
+  @endif
 
   @if ($open)
     <div class="two items-start">

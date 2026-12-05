@@ -32,6 +32,9 @@ enum AuditAction: string
     case BookingConfirmationResent = 'booking.confirmation_resent';
     case BookingReminded = 'booking.reminded';
     case BookingCreatedByStaff = 'booking.created_by_staff';
+    case BookingMeetingLinkSet = 'booking.meeting_link_set';
+    case BookingMeetingLinkReplaced = 'booking.meeting_link_replaced';
+    case BookingMeetingLinkRemoved = 'booking.meeting_link_removed';
     case SessionResultRecorded = 'session_result.recorded';
     case SessionCorrectionRequested = 'session_result.correction_requested';
     case SessionReviewOpened = 'session_result.review_opened';

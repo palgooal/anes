@@ -20,5 +20,6 @@
     </div>
     <p><span class="num">{{ $booking->localDate() }} {{ $booking->localTime() }}</span> بتوقيت الرياض · {{ $booking->delivery_method->label() }}</p>
     <p>الرقم المرجعي: <bdi>{{ $booking->reference }}</bdi></p>
+    @include('staff.bookings._join')
   </div>
 </article>

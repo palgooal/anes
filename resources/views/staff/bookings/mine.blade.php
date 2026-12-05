@@ -18,6 +18,7 @@
           @if ($booking->status === 'confirmed' && ! $booking->assigned_at && $booking->starts_at->isFuture())
             <p>بانتظار الإسناد</p>
           @endif
+          @include('staff.bookings._join')
         </div>
       </article>
     @empty

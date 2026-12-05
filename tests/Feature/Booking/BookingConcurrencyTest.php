@@ -451,6 +451,22 @@ class BookingConcurrencyTest extends TestCase
         $this->assertSame(DB::table('audit_logs')->where('subject_type', 'booking')->count(), DB::table('booking_events')->count());
     }
 
+    public function test_setting_a_meeting_link_while_cancelling_never_leaves_a_link_on_a_cancelled_booking(): void
+    {
+        $service = $this->service();
+        $booking = $this->confirmedBooking($service, $service->providers()->sole());
+        $actors = User::factory()->admin()->count(2)->create()->modelKeys();
+        [$link, $cancel] = $this->race([
+            ['op' => 'link', 'booking' => $booking->id, 'actor' => $actors[0]],
+            ['op' => 'cancel', 'booking' => $booking->id, 'actor' => $actors[1]],
+        ]);
+        $this->assertSame('ok', $cancel['result'], 'Cancelling wins before or after the link.');
+        $this->assertContains($link['result'], ['ok', 'refused']);
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame(0, DB::table('booking_meeting_links')->count());
+        $this->assertSame(DB::table('audit_logs')->where('subject_type', 'booking')->count(), DB::table('booking_events')->count());
+    }
+
     public function test_concurrent_resends_send_one_notice(): void
     {
         $service = $this->service();
