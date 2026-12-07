@@ -5,7 +5,7 @@
 | Path | `docs/rtc/README.md` |
 | Index type | Subordinate workstream index (DOC-POL-03). The central index remains [`DOCUMENT-REGISTER.md`](../00-governance/DOCUMENT-REGISTER.md) (DOC-POL-02) |
 | Created | 2026-12-05 by ANIS-DOC-ORG-03 (documentation migration); updated 2026-12-05 by ANIS-DOC-ORG-03A (missing-source completion), ANIS-DOC-ORG-04 (central register integration), ANIS-DOC-ORG-05A (final documentation corrections, see §12) and ANIS-DOC-ORG-05B (Git isolation and staging review, see §13); updated 2026-12-06 by the RTC-01 v0.2.1 documentation revision (see §14) |
-| Status | Index for RTC-01 revision 0.2.1, **Owner Accepted — Study Baseline** (2026-12-06); RTC-02 and RTC-03 studies at version 0.2, Owner Accepted — Study Basis with Open Dependencies. RTC documents are registered in DOCUMENT-REGISTER.md as DR-17 to DR-27. Registration is documentary only |
+| Status | Index for RTC-01 revision 0.2.2 (2026-12-07: synchronized with RTC-DEC-07 revision of 2026-12-06; 0.2.1 is the **Owner Accepted — Study Baseline** of 2026-12-06); RTC-02 and RTC-03 studies at version 0.2, Owner Accepted — Study Basis with Open Dependencies; RTC-04 isolated proof of concept executed and security-remediated, result **PoC Verification Partial — Specific Limitations Remain** (2026-12-07), pending owner review. RTC documents are registered in DOCUMENT-REGISTER.md as DR-17 to DR-28. Registration is documentary only |
 
 > **RTC is a proposed scope expansion. Documentation migration does not authorize implementation or change the current MVP scope.**
 >
@@ -34,15 +34,23 @@ docs/rtc/
     ├── ANIS-CR-004-DRAFT.md
     ├── RTC-DECISION-MATRIX.md
     ├── ANIS-RTC-004-TRACEABILITY.md
-    ├── ANIS-RTC-Owner-Requirements-Baseline-v1.0.md   generated owner baseline (v0.2.1)
-    ├── reviews/v0.2.1/                review documents 06 to 09 of revision 0.2.1 (current)
+    ├── ANIS-RTC-Owner-Requirements-Baseline-v1.0.md   generated owner baseline (v0.2.1), kept as history
+    ├── ANIS-RTC-Owner-Requirements-Baseline-v1.1.md   generated owner baseline (v0.2.2): v1.0 plus the extension rules
+    ├── reviews/v0.2.1/                review documents 06 to 09 of revision 0.2.1 (07 is the living approvals register)
+    ├── reviews/v0.2.2/                review documents 06, 08, 09 of revision 0.2.2 (current)
     ├── reviews/v0.2.0/                review documents 06 to 09 of revision 0.2.0 (historical, unchanged)
     ├── data/                          structured source and generators
     └── archive/v0.1/                  revision 0.1, superseded, byte-identical
 ├── 02-privacy-security/
 │   └── ANIS-RTC-003-Privacy-Security-Study.md        RTC-02 study, version 0.2
-└── 03-technology/
-    └── ANIS-RTC-002-Technology-Infrastructure-Cost-Study.md   RTC-03 study, version 0.2
+├── 03-technology/
+│   └── ANIS-RTC-002-Technology-Infrastructure-Cost-Study.md   RTC-03 study, version 0.2
+└── 04-proof-of-concept/               RTC-04 isolated PoC documents (PoC source and evidence are outside the repository)
+    ├── RTC-04-POC-SETUP-GUIDE.md
+    ├── RTC-04-TEST-MATRIX.md
+    ├── RTC-04-TECHNICAL-REPORT.md
+    ├── RTC-04-SESSION-EXTENSION-ADDENDUM.md
+    └── RTC-04-SECURITY-REMEDIATION-REPORT.md
 ```
 The Owner Requirements Baseline was created on 2026-12-06 directly in `01-requirements/`, as the owner instruction specified. The earlier expected folder `01-requirements/baselines/` was not created.
 
@@ -52,19 +60,22 @@ The Owner Requirements Baseline was created on 2026-12-06 directly in `01-requir
 | RTC-00 Assessment Report | [00-assessment/RTC-00-ASSESSMENT.md](00-assessment/RTC-00-ASSESSMENT.md) | As delivered 2026-12-04 (no version number) | **Conditionally accepted by the owner in principle, with corrections** (see the next row). Not approved beyond that. Some findings were later corrected by the Corrections Report (e.g. RTC-F05: the SRS does mention remote sessions «في الزوم»). Sanitized copy: local paths only | No |
 | RTC-00 Owner Conditional Acceptance (historical record) | [00-assessment/RTC-00-OWNER-CONDITIONAL-ACCEPTANCE.md](00-assessment/RTC-00-OWNER-CONDITIONAL-ACCEPTANCE.md) | Owner message, 2026-12-04 | Historical record of the owner's conditional acceptance of RTC-00 and authorization of RTC-01. Preserved text; only the chat transport wrapper was removed | No |
 | RTC-00 Corrections Report | [00-assessment/RTC-00-CORRECTIONS-REPORT.md](00-assessment/RTC-00-CORRECTIONS-REPORT.md) | 0.2.0 | Revised Draft — Pending Independent Review & Owner Acceptance | No |
-| ANIS-RTC-001 Requirements | [01-requirements/ANIS-RTC-001.md](01-requirements/ANIS-RTC-001.md) | 0.2.1 | Owner Accepted — Study Baseline; wording owner-adopted for the six groups (78 rows), other rows draft; not approved for implementation | Yes (`gen.py`) |
-| ANIS-RTC Owner Requirements Baseline v1.0 | [01-requirements/ANIS-RTC-Owner-Requirements-Baseline-v1.0.md](01-requirements/ANIS-RTC-Owner-Requirements-Baseline-v1.0.md) | 1.0 | Owner-adopted requirements wording (2026-12-06); not implementation, association, legal or financial approval | Yes (`gen.py`) |
+| ANIS-RTC-001 Requirements | [01-requirements/ANIS-RTC-001.md](01-requirements/ANIS-RTC-001.md) | 0.2.2 | 0.2.1 was accepted as the study baseline; 0.2.2 adds the owner-approved extension rules (RTC-EXT-01 to 14) and the effective-session-end wording, and is not separately accepted. Wording owner-adopted for the six groups (78 rows), other rows draft; not approved for implementation | Yes (`gen.py`) |
+| ANIS-RTC Owner Requirements Baseline v1.1 | [01-requirements/ANIS-RTC-Owner-Requirements-Baseline-v1.1.md](01-requirements/ANIS-RTC-Owner-Requirements-Baseline-v1.1.md) | 1.1 | The 78 owner-adopted rows unchanged, plus §3A: the 14 owner-approved extension rules; not implementation, association, legal or financial approval | Yes (`gen.py`) |
+| ANIS-RTC Owner Requirements Baseline v1.0 | [01-requirements/ANIS-RTC-Owner-Requirements-Baseline-v1.0.md](01-requirements/ANIS-RTC-Owner-Requirements-Baseline-v1.0.md) | 1.0 | History: owner-adopted requirements wording (2026-12-06), generated from revision 0.2.1; unchanged | Yes (0.2.1 generator) |
 | ANIS-CR-004 Change Request | [01-requirements/ANIS-CR-004-DRAFT.md](01-requirements/ANIS-CR-004-DRAFT.md) | 0.2.1 | Draft — Pending Owner Review & Association Approval | No |
-| RTC Decision Matrix | [01-requirements/RTC-DECISION-MATRIX.md](01-requirements/RTC-DECISION-MATRIX.md) | 0.2.1 | Revision 0.2.1; decision statuses unchanged | No |
-| Traceability Matrix | [01-requirements/ANIS-RTC-004-TRACEABILITY.md](01-requirements/ANIS-RTC-004-TRACEABILITY.md) | 0.2.1 | Every row "Not verified" | Yes (`gen.py`) |
-| Findings Disposition Register | [06-Engineering-Findings-Disposition-Register.md](01-requirements/reviews/v0.2.1/06-Engineering-Findings-Disposition-Register.md) | 0.2.1 | 31 addressed in documentation; RTC-F05 visual verification completed — owner accepted | Yes (`gen06.py`) |
+| RTC Decision Matrix | [01-requirements/RTC-DECISION-MATRIX.md](01-requirements/RTC-DECISION-MATRIX.md) | 0.2.1 (updated 2026-12-07) | Decision statuses unchanged; §3 maps the extension rules to RTC-EXT-01 to 14 | No |
+| Traceability Matrix | [01-requirements/ANIS-RTC-004-TRACEABILITY.md](01-requirements/ANIS-RTC-004-TRACEABILITY.md) | 0.2.2 | Every row "Not verified" | Yes (`gen.py`) |
+| Findings Disposition Register | [06-Engineering-Findings-Disposition-Register.md](01-requirements/reviews/v0.2.2/06-Engineering-Findings-Disposition-Register.md) (0.2.1 kept in `reviews/v0.2.1/`) | 0.2.2 | 31 addressed in documentation; RTC-F05 visual verification completed — owner accepted | Yes (`gen06.py`) |
 | Pending Approvals Register | [07-Pending-Association-and-Legal-Approvals-Register.md](01-requirements/reviews/v0.2.1/07-Pending-Association-and-Legal-Approvals-Register.md) | 0.2.1 | 12 AQ and 6 LQ pending; OQ-RTC-06 resolved; OQ-RTC-08 approved | No |
-| Revision Change Log | [08-Revision-Change-Log.md](01-requirements/reviews/v0.2.1/08-Revision-Change-Log.md) | 0.2.1 | 0.2.0 → 0.2.1 | No |
-| Revision Validation Report | [09-Revision-Validation-Report.md](01-requirements/reviews/v0.2.1/09-Revision-Validation-Report.md) | 0.2.1 | Self-check, not an independent review | No |
+| Revision Change Log | [08-Revision-Change-Log.md](01-requirements/reviews/v0.2.2/08-Revision-Change-Log.md) | 0.2.2 | 0.2.1 → 0.2.2 (0.2.0 → 0.2.1 in `reviews/v0.2.1/`) | No |
+| Revision Validation Report | [09-Revision-Validation-Report.md](01-requirements/reviews/v0.2.2/09-Revision-Validation-Report.md) | 0.2.2 | Self-check, not an independent review (0.2.1 report in `reviews/v0.2.1/`) | No |
 
 **About the traceability ID:** `ANIS-RTC-004` (Traceability & Acceptance) was named by the owner in the RTC-00 conditional acceptance and is now registered as DR-20 (ANIS-DOC-ORG-04, §11). Registering the ID does not approve the document's content.
 
-**Requirement counts in revision 0.2.1:** 135 active requirements (131 in 0.2.0, plus RTC-CMP-13, CMP-14, OPS-13, OPS-14), 20 acceptance criteria, 11 retired IDs (none reused). 78 rows carry owner-adopted wording. Verified by regeneration (09). They are counts only, not implementation approval.
+**Requirement counts in revision 0.2.2:** 149 active requirements = 78 owner-adopted wordings + 14 owner-approved extension rules (RTC-EXT-01 to 14) + 57 draft wordings; 21 acceptance criteria (RTC-AC-21 new); 11 retired IDs (none reused). Verified by regeneration (`reviews/v0.2.2/09`).
+
+**Requirement counts in revision 0.2.1 (history):** 135 active requirements (131 in 0.2.0, plus RTC-CMP-13, CMP-14, OPS-13, OPS-14), 20 acceptance criteria, 11 retired IDs (none reused). 78 rows carry owner-adopted wording. Verified by regeneration (09). They are counts only, not implementation approval.
 
 The 0.2.0 review documents remain in `reviews/v0.2.0/` (their package-name cross-references are resolved by §5). The 0.2.1 documents use repository names.
 
@@ -73,7 +84,8 @@ The 0.2.0 review documents remain in `reviews/v0.2.0/` (their package-name cross
 |---|---|---|
 | 0.1 | [01-requirements/archive/v0.1/](01-requirements/archive/v0.1/) (4 files, original names and bytes) | **Superseded by 0.2.0.** The archived files keep their original status lines, which were not edited |
 | 0.2.0 | Git: development checkpoint `8d5bc7f`; review documents in [01-requirements/reviews/v0.2.0/](01-requirements/reviews/v0.2.0/) | **Superseded by 0.2.1** (2026-12-06); preserved unchanged |
-| 0.2.1 | §3 above | Current revision |
+| 0.2.1 | Git: commit `cc1508a`; review documents in [01-requirements/reviews/v0.2.1/](01-requirements/reviews/v0.2.1/) | Owner Accepted — Study Baseline (2026-12-06); superseded as the current text by 0.2.2 |
+| 0.2.2 | §3 above | Current revision (2026-12-07); synchronization with RTC-DEC-07 revision of 2026-12-06 only; not separately accepted by the owner |
 
 0.1 files:
 - [01-RTC-00-Corrections-Report.md](01-requirements/archive/v0.1/01-RTC-00-Corrections-Report.md)
@@ -103,11 +115,11 @@ Stage numbers and document numbers are separate sequences (finding RTC-F29). For
 | Stage | Purpose | Document | Folder | Status |
 |---|---|---|---|---|
 | RTC-00 | Existing system assessment | RTC-00 assessment report; RTC-00 Corrections Report | `00-assessment/` | Conditionally accepted by the owner (principle); corrections at 0.2.0 |
-| RTC-01 | Requirements, change request, decisions | ANIS-RTC-001, ANIS-CR-004, decision matrix, ANIS-RTC-004, Owner Requirements Baseline v1.0 | `01-requirements/` | Revision 0.2.1, Owner Accepted — Study Baseline (2026-12-06); not approved for implementation |
-| RTC-02 | Privacy, security and legal requirements (incl. recording and retention) | [ANIS-RTC-003](02-privacy-security/ANIS-RTC-003-Privacy-Security-Study.md) | `02-privacy-security/` | Version 0.2 (2026-12-06), **Owner Accepted — Study Basis with Open Dependencies**; findings RTC-ST-F01 to F10 applied. Not legal approval. All AQ/LQ items pending; RTC-DEC-09 deferred |
-| RTC-03 | Architecture, technology and cost evaluation | [ANIS-RTC-002](03-technology/ANIS-RTC-002-Technology-Infrastructure-Cost-Study.md) | `03-technology/` | Version 0.2 (2026-12-06), **Owner Accepted — Study Basis with Open Dependencies**; findings RTC-ST-F01 to F10 applied. Conditional study recommendation only; no provider, hosting model or residency policy selected |
-| RTC-04 | Proof of concept (only after approval) | PoC report | created when authorized | Not started |
-| RTC-05 to RTC-10 | Later stages (architecture, integration, UI, recording, operations, security acceptance), as proposed in ANIS-DOC-ORG-01 | — | created when authorized | Not started; not defined in detail |
+| RTC-01 | Requirements, change request, decisions | ANIS-RTC-001, ANIS-CR-004, decision matrix, ANIS-RTC-004, Owner Requirements Baseline v1.1 | `01-requirements/` | Revision 0.2.2 (2026-12-07). 0.2.1 is the Owner Accepted — Study Baseline (2026-12-06); 0.2.2 incorporates RTC-DEC-07 revision of 2026-12-06 (session extension: RTC-EXT-01 to 14, RTC-AC-21) and is not separately accepted. Not approved for implementation |
+| RTC-02 | Privacy, security and legal requirements (incl. recording and retention) | [ANIS-RTC-003](02-privacy-security/ANIS-RTC-003-Privacy-Security-Study.md) | `02-privacy-security/` | Version 0.2 (2026-12-06), **Owner Accepted — Study Basis with Open Dependencies**; findings RTC-ST-F01 to F10 applied. Not legal approval. All AQ/LQ items pending. **Update 2026-12-07 (§20A):** RTC-DEC-09 partly decided (storage in Saudi Arabia, owner-confirmed); cross-border processing still deferred |
+| RTC-03 | Architecture, technology and cost evaluation | [ANIS-RTC-002](03-technology/ANIS-RTC-002-Technology-Infrastructure-Cost-Study.md) | `03-technology/` | Version 0.2 (2026-12-06), **Owner Accepted — Study Basis with Open Dependencies**; findings RTC-ST-F01 to F10 applied. Conditional study recommendation only; no provider or hosting model selected. **Update 2026-12-07:** [Addendum A](03-technology/ANIS-RTC-002-ADDENDUM-A-LiveKit-Cloud-Reassessment.md) reassesses LiveKit Cloud against LiveKit OSS from official documentation (not tested); historical reference since the owner selected LiveKit OSS (self-hosted) as the primary development technology on 2026-12-07 (decision matrix §6) |
+| RTC-04 | Isolated local proof of concept (LiveKit OSS, synthetic identities) | [Setup guide](04-proof-of-concept/RTC-04-POC-SETUP-GUIDE.md), [Test matrix](04-proof-of-concept/RTC-04-TEST-MATRIX.md), [Technical report](04-proof-of-concept/RTC-04-TECHNICAL-REPORT.md), [Session extension addendum](04-proof-of-concept/RTC-04-SESSION-EXTENSION-ADDENDUM.md), [Security remediation report](04-proof-of-concept/RTC-04-SECURITY-REMEDIATION-REPORT.md), [Security remediation design](04-proof-of-concept/RTC-04-SECURITY-REMEDIATION-DESIGN.md) (2026-12-07, pending owner approval, not implemented), [Admission feasibility spike report](04-proof-of-concept/RTC-04-ADMISSION-FEASIBILITY-SPIKE-REPORT.md), [Engineering acceptance report](04-proof-of-concept/RTC-04-ENGINEERING-ACCEPTANCE-REPORT.md) | `04-proof-of-concept/` | Version 0.3 (2026-12-07). **PoC Verification Partial — Specific Limitations Remain**, pending owner review; see the [security remediation report](04-proof-of-concept/RTC-04-SECURITY-REMEDIATION-REPORT.md). Recorded: «Session Extension — Core Manual Functional Acceptance: Owner Accepted» (not final PoC acceptance). After remediation: 103 automated tests: 92 PASS, 9 PARTIAL, 2 FAIL (before, 2026-12-06: 74 = 67 / 5 / 2). Two mandatory outcomes unmet: a replayed token can briefly displace a connected participant; no server-side deadline when every application process is down. Human audio, physical-device and real-network checks not run. Not production, not a pilot; PoC source and evidence are outside this repository. AQ-RTC-01 and AQ-RTC-10 remain open **Update 2026-12-07 (spike):** remediation design v0.2 conditionally approved by the owner; admission feasibility spike **PASS** (Caddy pre-admission check; copied token refused 40 of 40 with no displacement). No finding closed; full implementation not authorized **2026-12-07:** owner decisions RTC-DEC-17 to 22 recorded; RTC-04 not closed; no finding closed. Next: Linux operational verification (plan only, RTC-DEC-21). **Status (owner, 2026-12-07, RTC-DEC-25): Local PoC Implementation Completed — Linux Operational Verification Pending.** 140 tests = 126 PASS, 12 PARTIAL, 2 FAIL. Not finally closed. |
+| RTC-05 to RTC-10 | Later stages (architecture, integration, UI, recording, operations, security acceptance), as proposed in ANIS-DOC-ORG-01 | — | created when authorized | Not started; not defined in detail **2026-12-07 (RTC-DEC-22):** first-release scope frozen; recording (RTC-08 as proposed) and the other deferred items move after the first release. RTC-05 and RTC-06 still need owner approval to start. **Final scope (RTC-DEC-22 final revision, RTC-DEC-23):** limited screen sharing by the provider is in the first release and belongs to RTC-07 (UI); launch blockers LB-01 to LB-07 belong to the Linux operational verification, LB-08 to RTC-06, LB-10 to the operations stage. Not started; each stage needs separate approval. |
 
 ## 7. Source data and generators
 | Source | Produces |
@@ -133,8 +145,8 @@ Stage numbers and document numbers are separate sequences (finding RTC-F29). For
   - open questions OQ-RTC-01 to 05 at their study stages; OQ-RTC-07 deferred (OQ-RTC-06 resolved, OQ-RTC-08 approved).
 - **Association:**
   - CR-004 scope expansion;
-  - AQ-RTC-01 to 12, including budget.
-- **Legal:** LQ-RTC-01 to 06, including residency (RTC-DEC-09, deferred).
+  - AQ-RTC-01 to 13, including budget and the written scope of the data-storage requirement (AQ-RTC-13).
+- **Legal:** LQ-RTC-01 to 07, including residency (RTC-DEC-09: storage in Saudi Arabia owner-confirmed on 2026-12-07; cross-border processing deferred, LQ-RTC-07).
 
 Details: [07-Pending-Association-and-Legal-Approvals-Register.md](01-requirements/reviews/v0.2.1/07-Pending-Association-and-Legal-Approvals-Register.md). Pending external approvals do not block the RTC-02 and RTC-03 studies.
 
@@ -164,6 +176,10 @@ Authority: DOC-DEC-009. Registration is documentary only. **It does not authoriz
 **Assigned on 2026-12-06 (previously reserved):**
 - ANIS-RTC-002: RTC-03 Technology, Infrastructure and Cost Study (DR-26).
 - ANIS-RTC-003: RTC-02 Privacy, Security and Legal Study (DR-27).
+
+**Added on 2026-12-06 (no formal document ID):** RTC-04 proof-of-concept documents, grouped as DR-28: setup guide, test matrix and evidence index, consolidated technical report, session extension addendum. **Added on 2026-12-07:** security remediation and final verification report (same group).
+
+**RTC-DEC-07 revised on 2026-12-06:** controlled session extension is an owner-approved R1 policy (decision matrix §3, previous wording preserved there). Association operational approval is pending; booking-engine integration is not started.
 
 **Pending source:** the Owner Requirements Baseline v1.0 is listed in register §3 as missing, not as an existing document.
 

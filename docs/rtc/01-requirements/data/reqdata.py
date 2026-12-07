@@ -1,15 +1,16 @@
-"""Structured RTC-01 requirement data (revision 0.2.1): single source for ANIS-RTC-001, ANIS-RTC-004 traceability,
-the findings register (06) and the ANIS-RTC Owner Requirements Baseline v1.0."""
+"""Structured RTC-01 requirement data (revision 0.2.2): single source for ANIS-RTC-001, ANIS-RTC-004 traceability,
+the findings register (06) and the ANIS-RTC Owner Requirements Baseline (v1.1; v1.0 was generated from revision 0.2.1)."""
 
 # change: U = unchanged, R = revised, N = new, S:<ids> = superseded by (all relative to revision 0.1)
 # c21: change in revision 0.2.1 relative to 0.2.0: '—' unchanged, R revised wording, C reclassified (release or priority),
 #      RC revised and reclassified, N new in 0.2.1
+# c22: change in revision 0.2.2 relative to 0.2.1: '—' unchanged, R revised wording, N new in 0.2.2
 # rel: R1A first release (audio phase), R1V first release (video phase), R1 first release (both),
 #      FUT future capability (not first release), STUDY study/RTC-03 activity, GOV governance,
 #      COND conditional on a pending decision (priority applies within the condition)
 # status (decision approval status): OPA owner provisional (association pending), OAB owner-approved study baseline,
 #         POR proposed pending owner review, DEF deferred, EXS existing approved decision; +A association, +L legal
-# wst (requirement wording approval status): ADOPTED or DRAFT below
+# wst (requirement wording approval status): ADOPTED, OWNER_RULE or DRAFT below
 # verify: DR document review, MT manual test matrix, AT automated test (at implementation), PoC, LT load test,
 #         PE provider evaluation (RTC-03), LR legal review, AR association review, SR pre-launch security review
 
@@ -19,13 +20,18 @@ STUDY_BASELINE_STATUS = 'Owner Accepted — Study Baseline'
 ACCEPTANCE_DATE = '2026-12-06'
 ADOPTED = f'Owner-adopted wording — v0.2.1 ({ADOPTION_DATE})'
 DRAFT = 'Draft wording — pending owner acceptance'
+# Revision 0.2.2: synchronization with RTC-DEC-07 revision 2 («ANIS RTC PoC — Session Extension», 2026-12-06), directed by
+# «ANIS RTC-04 PoC — Security Remediation and Final Verification» §10. No new business policy is introduced.
+REVISION_DATE = '2026-12-07'
+EXTENSION_DECISION_DATE = '2026-12-06'
+OWNER_RULE = f'Owner-approved rule — RTC-DEC-07 revision of {EXTENSION_DECISION_DATE}'
 
 R = []
 
 
-def req(i, g, d, src, rel, prio, deps, acs, st, own, ch, decs, finds, ver, cw=False, wst=DRAFT, c21='—'):
+def req(i, g, d, src, rel, prio, deps, acs, st, own, ch, decs, finds, ver, cw=False, wst=DRAFT, c21='—', c22='—'):
     R.append(dict(id=i, group=g, desc=d, src=src, rel=rel, prio=prio, deps=deps, acs=acs, status=st,
-                  owner=own, change=ch, decs=decs, finds=finds, verify=ver, cw=cw, wst=wst, c21=c21))
+                  owner=own, change=ch, decs=decs, finds=finds, verify=ver, cw=cw, wst=wst, c21=c21, c22=c22))
 
 
 # ---------------- RTC-FR ----------------
@@ -37,8 +43,8 @@ req('RTC-FR-05', 'FR', '**Local device preflight** (permissions, microphone leve
 req('RTC-FR-06', 'FR', 'Mute/unmute and camera on/off with visible state for both sides; in an audio-only booking the camera control is absent and video publishing is refused server-side (RTC-SEC-14)', 'OWN-R; RTC-DEC-02', 'R1', 'M', 'RTC-SEC-14; RTC-DEV-06', ['RTC-AC-12'], 'OPA+A', 'OWN', 'R', ['RTC-DEC-02'], ['RTC-F20', 'RTC-F21'], 'MT; AT')
 req('RTC-FR-07', 'FR', '**Room lifecycle:** one room per booking per access generation; created for an RTC-mode booking, closed at `ends_at`, on closure, on revocation or on mode switch; a new generation is created when access is re-granted (RTC-SEC-15); never shared between bookings or between Demo and Live (RTC-SEC-13)', 'OWN-R; RTC-F01; RTC-F32', 'R1', 'M', 'RTC-SEC-05; RTC-SEC-13; RTC-SEC-15', ['RTC-AC-04', 'RTC-AC-14', 'RTC-AC-15'], 'POR', 'OWN', 'R', [], ['RTC-F01', 'RTC-F31', 'RTC-F32'], 'AT; PoC')
 req('RTC-FR-08', 'FR', 'Join entry points in the provider dashboard, the beneficiary dashboard and «حجوزاتي», shown only when RTC-BR-01 allows (preflight from `starts_at` − 10 min); absent from the HTML source otherwise', 'OWN-R; LNK-4 (UI pattern only)', 'R1', 'M', 'RTC-BR-01', ['RTC-AC-02', 'RTC-AC-03'], 'POR', 'OWN', 'R', ['RTC-DEC-07'], [], 'AT; MT')
-req('RTC-FR-09', 'FR', '**Reconnection:** automatic reconnect after network loss **only until `ends_at`**, each attempt revalidated server-side (RTC-SEC-03); provider reconnection capability to be verified in RTC-03', 'OWN-R; RTC-F02; RTC-F11', 'R1', 'M', 'RTC-SEC-03; provider evaluation', ['RTC-AC-06'], 'POR', 'OWN', 'R', ['RTC-DEC-07'], ['RTC-F10', 'RTC-F11'], 'PE; PoC; MT')
-req('RTC-FR-10', 'FR', '**Ending:** either participant may leave; RTC communication terminates at the scheduled `ends_at` (authoritative server time); **no automatic grace period and no rejoining after `ends_at`**; extension deferred', 'OWN-R; RTC-DEC-07', 'R1', 'M', 'RTC-NFR-13; RTC-FR-12', ['RTC-AC-03'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-07'], ['RTC-F10'], 'AT; PoC')
+req('RTC-FR-09', 'FR', '**Reconnection:** automatic reconnect after network loss **only until the effective session end** (RTC-EXT-12), each attempt revalidated server-side (RTC-SEC-03); provider reconnection capability to be verified in RTC-03', 'OWN-R; RTC-F02; RTC-F11', 'R1', 'M', 'RTC-SEC-03; RTC-EXT-12; provider evaluation', ['RTC-AC-06'], 'POR', 'OWN', 'R', ['RTC-DEC-07'], ['RTC-F10', 'RTC-F11'], 'PE; PoC; MT', c22='R')
+req('RTC-FR-10', 'FR', '**Ending:** either participant may leave; RTC communication terminates at the **effective session end** (authoritative server time): the scheduled `ends_at`, or the later end set by one controlled extension (RTC-EXT-01 to 14); **no automatic grace period and no rejoining after the effective end**', 'OWN-R; RTC-DEC-07', 'R1', 'M', 'RTC-NFR-13; RTC-FR-12; RTC-EXT-12', ['RTC-AC-03', 'RTC-AC-21'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-07'], ['RTC-F10'], 'AT; PoC', c22='R')
 req('RTC-FR-11', 'FR', '**Revocation on lifecycle events:** cancellation, rescheduling, reassignment to another provider, administrative closure, loss of eligibility or role, and mode switch revoke access in local state inside the booking transaction; provider-side removal follows after commit (RTC-SEC-05)', 'OWN-R; RTC-F01; RTC-F07', 'R1', 'M', 'RTC-SEC-05; RTC-SEC-06', ['RTC-AC-04'], 'POR', 'OWN', 'U', ['RTC-DEC-07', 'RTC-DEC-08'], ['RTC-F01'], 'AT; PoC')
 req('RTC-FR-12', 'FR', '**Actual disconnection:** revoked participants are removed through the provider server API and the removal is **verified** (provider state or event); token expiry is not evidence of disconnection; an unverified removal raises an alert and is retried (RTC-SEC-05)', 'OWN-R; RTC-F02; RTC-F08; RTC-F11', 'R1', 'M', 'RTC-NFR-05; provider evaluation', ['RTC-AC-04', 'RTC-AC-19'], 'POR', 'OWN', 'R', ['RTC-DEC-07', 'RTC-DEC-08'], ['RTC-F08', 'RTC-F11'], 'PE; PoC; AT')
 req('RTC-FR-13', 'FR', '**External fallback (manual):** after unsuccessful reconnection an authorized administrator may switch the booking to the external-link mode; RTC access is revoked, disconnection requested and verified **before** the link is activated; if termination cannot be verified the fallback stays blocked and the case is escalated (safe handling, RTC-BR-07); no automatic switch back to RTC; booking identity, provider and time preserved; reason, actor, timestamps and transition audited; no secret URL sent through WhatsApp; previously copied external URLs cannot necessarily be revoked locally (RTC-BR-11)', 'OWN-A; RTC-DEC-08; LNK-1 to 8', 'R1', 'M', 'RTC-BR-04; RTC-BR-07; RTC-BR-11; LNK', ['RTC-AC-07', 'RTC-AC-19'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-08'], ['RTC-F15'], 'AT; MT')
@@ -47,7 +53,7 @@ req('RTC-FR-15', 'FR', '**Recording (future, disabled by default):** not part of
 req('RTC-FR-16', 'FR', '**Recording storage and access (future):** private storage, server-side authorization, short-lived restricted access URLs, downloads and sharing disabled by default; governed by RTC-PRV-05/06', 'OWN-A; RTC-DEC-05; RTC-DEC-06', 'FUT', 'COND', 'RTC-DEC-05/06; SCOPE-PND-18; legal review', ['RTC-AC-11'], 'OPA+A+L', 'ASSOC/LEGAL', 'R', ['RTC-DEC-05', 'RTC-DEC-06'], ['RTC-F12', 'RTC-F26'], 'DR')
 req('RTC-FR-17', 'FR', 'Quality indicator for users and technical error events (failed joins, drops) recorded without content; measured against RTC-NFR-11', 'OWN-R', 'R1', 'S', 'RTC-NFR-11; RTC-OPS-08', ['RTC-AC-17'], 'POR', 'OWN', 'R', [], ['RTC-F22'], 'MT; PoC')
 req('RTC-FR-18', 'FR', '**Communication mode per booking:** for an RTC booking the beneficiary selects audio or video; audio-only participation always remains available; camera activation optional', 'RTC-DEC-02', 'R1', 'M', 'RTC-FR-01; RTC-FR-02', ['RTC-AC-12'], 'OPA+A', 'ASSOC', 'N', ['RTC-DEC-02'], ['RTC-F20', 'RTC-F21'], 'AT; MT')
-req('RTC-FR-19', 'FR', '**Session timer:** remaining time displayed; warnings at 5 minutes and 1 minute before `ends_at`, based on server time', 'RTC-DEC-07', 'R1', 'M', 'RTC-NFR-13', ['RTC-AC-03'], 'OPA+A', 'OWN/ASSOC', 'N', ['RTC-DEC-07'], [], 'MT; AT')
+req('RTC-FR-19', 'FR', '**Session timer:** remaining time displayed; warnings at 5 minutes and 1 minute before the **effective session end**, based on server time; after an extension the countdown and the warnings follow the updated end', 'RTC-DEC-07', 'R1', 'M', 'RTC-NFR-13; RTC-EXT-12', ['RTC-AC-03', 'RTC-AC-21'], 'OPA+A', 'OWN/ASSOC', 'N', ['RTC-DEC-07'], [], 'MT; AT', c22='R')
 req('RTC-FR-20', 'FR', '**Participant identity and devices:** one active connection per participant identity per room; a new connection from the same identity (other device or tab) is subject to a single policy (proposal: newest replaces oldest, older connection removed server-side); the identity never counts twice toward the participant limit', 'RTC-F19', 'R1', 'M', 'RTC-CMP-02; RTC-CMP-03; OQ-RTC-04', ['RTC-AC-13'], 'POR', 'OWN', 'N', [], ['RTC-F19'], 'AT; PoC')
 req('RTC-FR-21', 'FR', '**Pilot enablement:** external meeting links remain the default; an authorized administrator enables RTC mode for selected pilot bookings; RTC may become the default only after successful acceptance and approval', 'RTC-DEC-01', 'R1', 'M', 'CR-004; RTC-BR-04', ['RTC-AC-07'], 'OPA+A', 'OWN/ASSOC', 'N', ['RTC-DEC-01'], [], 'AT; DR')
 
@@ -64,12 +70,12 @@ req('RTC-NFR-09', 'NFR', '**Booking independence:** the booking engine operates 
 req('RTC-NFR-10', 'NFR', '**Unified RTC engine and provider adapter (study principle):** one engine with audio and video modes; provider-specific integration isolated behind an adapter; business logic stays in ANIS; replacing a provider is expected to require integration work and cost (no cost-free claim)', 'RTC-DEC-11; RTC-F09', 'STUDY', 'S', 'RTC-03', [], 'OAB (principle) / DEF (model)', 'OWN', 'R', ['RTC-DEC-11'], ['RTC-F09'], 'DR; PE')
 req('RTC-NFR-11', 'NFR', '**Communication quality targets (proposed, unapproved):** measured with WebRTC statistics in the test matrix: join time ≤ 10 s (p95); round-trip time ≤ 300 ms (p95); packet loss ≤ 3 % (p95); jitter ≤ 30 ms (p95); reconnect after a 10 s drop ≤ 15 s; ≥ 95 % successful joins on supported platforms; final values set after PoC', 'RTC-F22', 'R1', 'M', 'PoC; RTC-DEV-01 to 03', ['RTC-AC-17'], 'POR', 'OWN', 'N', [], ['RTC-F22'], 'PoC; LT; MT')
 req('RTC-NFR-12', 'NFR', '**Usage planning assumptions (not limits):** 10 providers, 50 beneficiaries, 3 sessions per beneficiary per month, 30 minutes, 150 sessions, 75 session-hours, 9,000 participant-minutes per month; scenario table in RTC-OPS-10', 'OWN-A; RTC-01 Revision §6', 'STUDY', 'S', 'RTC-03', [], 'OAB (assumption)', 'OWN', 'N', ['RTC-DEC-16'], ['RTC-F23'], 'DR')
-req('RTC-NFR-13', 'NFR', '**Authoritative server time** for windows, warnings, termination and event ordering; client clocks never decide access', 'RTC-DEC-07', 'R1', 'M', '—', ['RTC-AC-03'], 'OPA+A', 'OWN', 'N', ['RTC-DEC-07'], [], 'AT')
+req('RTC-NFR-13', 'NFR', '**Authoritative server time** for windows, warnings, the extension window, the effective session end, termination and event ordering; client clocks never decide access', 'RTC-DEC-07', 'R1', 'M', '—', ['RTC-AC-03', 'RTC-AC-21'], 'OPA+A', 'OWN', 'N', ['RTC-DEC-07'], [], 'AT', c22='R')
 
 # ---------------- RTC-BR ----------------
-req('RTC-BR-01', 'BR', '**Independent RTC join policy:** booking confirmed and remote with mode RTC; user is the owner by account or the active, assigned, currently eligible provider; local room state active with the current generation; Demo/Live kind matches; preflight only from `starts_at` − 10 min, media only from `starts_at` until `ends_at`; otherwise refused. `Booking::acceptsMeetingLink()` and LNK unchanged', 'RTC-F07; RTC-DEC-07', 'R1', 'M', 'RTC-SEC-13; RTC-SEC-15', ['RTC-AC-02', 'RTC-AC-03'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-07'], ['RTC-F07', 'RTC-F10'], 'AT')
+req('RTC-BR-01', 'BR', '**Independent RTC join policy:** booking confirmed and remote with mode RTC; user is the owner by account or the active, assigned, currently eligible provider; local room state active with the current generation; Demo/Live kind matches; preflight only from `starts_at` − 10 min, media only from `starts_at` until the effective session end (RTC-EXT-12); otherwise refused. `Booking::acceptsMeetingLink()` and LNK unchanged', 'RTC-F07; RTC-DEC-07', 'R1', 'M', 'RTC-SEC-13; RTC-SEC-15; RTC-EXT-12', ['RTC-AC-02', 'RTC-AC-03'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-07'], ['RTC-F07', 'RTC-F10'], 'AT', c22='R')
 req('RTC-BR-02', 'BR', '**Preflight window:** local device preflight from 10 minutes before `starts_at`; no media transmitted to the other participant before `starts_at`', 'RTC-DEC-07', 'R1', 'M', 'RTC-NFR-13', ['RTC-AC-03'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-07'], ['RTC-F10'], 'AT; MT')
-req('RTC-BR-03', 'BR', '**No grace period:** RTC access ends at `ends_at`; no automatic grace and no rejoining after `ends_at`; extension deferred', 'RTC-DEC-07', 'R1', 'M', 'RTC-FR-10', ['RTC-AC-03'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-07'], ['RTC-F10'], 'AT')
+req('RTC-BR-03', 'BR', '**No grace period:** RTC access ends at the effective session end; no automatic grace and no rejoining after it; the only way the end moves is one controlled extension by the assigned provider (RTC-EXT-01 to 14)', 'RTC-DEC-07', 'R1', 'M', 'RTC-FR-10; RTC-EXT-08', ['RTC-AC-03', 'RTC-AC-21'], 'OPA+A', 'OWN/ASSOC', 'R', ['RTC-DEC-07'], ['RTC-F10'], 'AT', c22='R')
 req('RTC-BR-04', 'BR', '**One active communication mode within ANIS** per booking (external link or RTC); switching revokes the other mode', 'OWN-A; RTC-DEC-08', 'R1', 'M', 'RTC-FR-13', ['RTC-AC-07'], 'OPA+A', 'OWN', 'U', ['RTC-DEC-01', 'RTC-DEC-08'], [], 'AT')
 req('RTC-BR-05', 'BR', 'Beneficiary account (existing ownership mechanism) required for RTC join', 'LNK-4; CNF-DEV-03', 'R1', 'M', 'CNF-DEV-03', ['RTC-AC-02'], 'P-ASSOC (CNF-DEV-03)', 'ASSOC', 'U', [], [], 'AT')
 req('RTC-BR-06', 'BR', 'Superseded: no automatic conclusions now specified by RTC-OUT-02, RTC-OUT-03 and RTC-OUT-08', 'RTC-01 v0.1', '—', '—', '—', [], '—', '—', 'S:RTC-OUT-02,RTC-OUT-03,RTC-OUT-08', ['RTC-DEC-15'], [], '—')
@@ -228,15 +234,41 @@ group('OPS', 'RTC-DEC-16', 'EG-06', 'OAB (association budget pending)', 'OWN/ASS
     ('Business continuity and disaster recovery planning for the RTC service (provider or region outage, recovery of configuration and data), including the manual fallback to the external link', 'STUDY', 'M', 'RTC-03', [], [], 'DR', 'N'),
 ])
 
+# ---------------- RTC-EXT (controlled session extension) ----------------
+# Owner-approved rules of RTC-DEC-07 revision 2 («ANIS RTC PoC — Session Extension», 2026-12-06). The rule labels
+# EXT-R01 to EXT-R14 of the Decision Matrix §3.2 map one-to-one to RTC-EXT-01 to RTC-EXT-14. The rule text is the owner's;
+# nothing is added. Association operational approval is pending (AQ-RTC-04). «PoC» = verified in the isolated RTC-04
+# proof of concept with synthetic identities and fixtures only; that is not verification of the ANIS booking engine.
+# Row: (rule, dependencies, verification)
+EXT_RULES = [
+    ('**Who may extend:** only the assigned service provider of the booking may extend an active session; the beneficiary, administrators and every other user are refused server-side', 'RTC-SEC-01; RTC-BR-01', 'AT; PoC (EXT-08)'),
+    ('**Extension window:** extension becomes available during the final five minutes before the effective session end, and not earlier', 'RTC-NFR-13', 'AT; PoC (EXT-01, EXT-02)'),
+    ('**Durations:** the provider chooses 5, 10 or 15 minutes; no other value is accepted', '—', 'AT; PoC (EXT-02, EXT-03, EXT-04)'),
+    ('**Maximum:** the cumulative extension of a session never exceeds 15 minutes', 'RTC-EXT-03', 'AT; PoC (EXT-04, EXT-09)'),
+    ('**One extension:** at most one successful extension per session', '—', 'AT; PoC (EXT-09, EXT-10)'),
+    ('**Beneficiary:** the beneficiary\'s approval is not required; the beneficiary is notified immediately and may leave at any time', 'RTC-FR-10', 'AT; MT; PoC (EXT-07)'),
+    ('**No conflict:** an extension is refused when it would overlap a subsequent booking of the provider or exceed the applicable provider availability restrictions', 'Booking engine (conflict detection, availability, buffers); integration design not started', 'AT (booking-engine integration); PoC with synthetic fixtures only (EXT-11)'),
+    ('**No automatic grace period:** no time is added without an explicit, valid extension request', 'RTC-BR-03', 'AT; PoC (EXT-12, EXT-14)'),
+    ('**No late extension:** no extension after the session has expired, after administrative termination or after room closure', 'RTC-FR-12', 'AT; PoC (EXT-12, EXT-13, EXT-18)'),
+    ('**No charge:** an extension creates no automatic additional charge', '—', 'DR; AT (the PoC contains no charging function)'),
+    ('**Administrative termination** remains available during an extended session and overrides the extension', 'RTC-FR-11; RTC-FR-12', 'AT; PoC (EXT-16, WD-09)'),
+    ('**Effective session end:** the original scheduled booking end is preserved unchanged; a separate effective session end is the single authoritative value for token issuance, reconnection, expiry checks, the countdown and termination', 'RTC-NFR-13; RTC-FR-10', 'AT; PoC (EXT-05, EXT-14, EXT-15, EXT-17, EXT-18)'),
+    ('**Server-side, atomic application:** eligibility is validated server-side on the server clock; the extension is applied atomically; duplicate or simultaneous requests cannot both succeed; an extension and a termination cannot both succeed; the room, its generation and the media connections are kept', 'RTC-NFR-13; RTC-SEC-15', 'AT; PoC (EXT-06, EXT-10, WD-07); production database verification pending'),
+    ('**Audit:** accepted and rejected extension attempts are audited with actor, time, requested duration and reason, without media, credentials or tokens', 'RTC-SEC-11', 'AT; PoC (EXT-19)'),
+]
+for _n, (_d, _dep, _ver) in enumerate(EXT_RULES, 1):
+    req(f'RTC-EXT-{_n:02d}', 'EXT', _d, f'RTC-DEC-07 revision of {EXTENSION_DECISION_DATE} (rule EXT-R{_n:02d})', 'R1', 'M', _dep, ['RTC-AC-21'],
+        'OPA+A', 'OWN/ASSOC', 'N', ['RTC-DEC-07'], ['RTC-F10'], _ver, wst=OWNER_RULE, c22='N')
+
 # ---------------- RTC-AC ----------------
-# (id, criterion, release, change vs 0.1, c21 vs 0.2.0). c21 'R' = owner-directed revision in v0.2.1.
+# (id, criterion, release, change vs 0.1, c21 vs 0.2.0[, c22 vs 0.2.1]). c21 'R' = owner-directed revision in v0.2.1.
 AC = [
     ('RTC-AC-01', 'Audio session (and, in the video phase, video session) completed by owner and provider for the **actual booked service duration**, covering 30-, 45- and 60-minute cases, on every platform of the verified matrix; no fixed 30-minute rule is imposed on services', 'R1', 'U', 'R'),
     ('RTC-AC-02', 'Exactly two authorized participants: a third ANIS user (other beneficiary, unassigned provider, guest, administrator) cannot join or obtain a token, by UI or direct request; the limit is also enforced provider-side (verified independently of application token issuance); unauthorized duplicate participation is rejected; a token or credential cannot be reused by another identity or session', 'R1', 'R', 'R'),
-    ('RTC-AC-03', 'Preflight allowed from `starts_at` − 10 min with no media to the other side; media from `starts_at`; 5- and 1-minute warnings shown; communication terminated at `ends_at`; rejoin after `ends_at` refused; all by server time', 'R1', 'R', '—'),
+    ('RTC-AC-03', 'Preflight allowed from `starts_at` − 10 min with no media to the other side; media from `starts_at`; 5- and 1-minute warnings shown; communication terminated at the effective session end (the scheduled `ends_at` unless validly extended); rejoin after the effective end refused; all by server time', 'R1', 'R', '—', 'R'),
     ('RTC-AC-04', 'Cancellation, rescheduling, reassignment, closure and eligibility loss during a live call lead to verified provider-side removal; time to removal measured (no fixed SLA); booking rollback leaves access unchanged', 'R1', 'R', '—'),
     ('RTC-AC-05', 'With the provider API or the queue unavailable, booking operations commit, revocations queue and later apply; no access is granted meanwhile; outage alerted', 'R1', 'R', '—'),
-    ('RTC-AC-06', 'Network interruption and reconnection before `ends_at`, Wi-Fi/cellular switching, and mobile backgrounding and screen locking tested per supported platform, with appropriate Arabic recovery and failure messages; a revoked user or stale generation cannot reconnect; recovery is not guaranteed in every network or browser condition', 'R1', 'R', 'R'),
+    ('RTC-AC-06', 'Network interruption and reconnection before the effective session end, Wi-Fi/cellular switching, and mobile backgrounding and screen locking tested per supported platform, with appropriate Arabic recovery and failure messages; a revoked user or stale generation cannot reconnect; recovery is not guaranteed in every network or browser condition', 'R1', 'R', 'R', 'R'),
     ('RTC-AC-07', 'Pilot enablement and mode switching leave exactly one active entry point; LNK acceptance (UAT-01 to UAT-10) unaffected; copied-URL limitation shown to administrators', 'R1', 'R', '—'),
     ('RTC-AC-08', 'Actual transport encryption verified (HTTPS; encrypted audio and video transport; TURN security where TURN is used); no keys, tokens, credentials, URLs, media or content in logs, errors, audit or analytics; encryption-related UI text and documentation contain no unsupported or misleading claims; metadata exposure reviewed in the pre-launch security review; if E2EE is later adopted, runtime downgrade and failure tests are required', 'R1', 'R', 'R'),
     ('RTC-AC-09', 'RTL layout and WCAG 2.2 AA checks pass on all RTC screens', 'R1', 'R', '—'),
@@ -251,6 +283,7 @@ AC = [
     ('RTC-AC-18', 'Connection state, booking state and session outcome stay separate; shared connection duration and telemetry completeness (verified, incomplete, unknown) shown correctly; provider and administrator summaries shown only to authorized users and limited to permitted metadata; duplicate, delayed and out-of-order events handled; no automatic session-outcome change; no automatic outcome-dependent message from RTC events; SR rules unchanged', 'R1', 'N', 'R'),
     ('RTC-AC-19', 'Monitoring and alerts work; incident response exercised; outbox and reconciliation failures, provider outages and failed or unverified termination are detected and escalated; manual fallback activates only after verified termination, an unverified termination keeps it blocked and escalates; no automatic switch back; transitions audited; token expiry or denial of new access is never treated as disconnecting a connected participant', 'R1', 'N', 'R'),
     ('RTC-AC-20', 'Administrative authorization enforced; unauthorized media access refused; administrator cannot join (first release) or silently observe a session; no remote control of participant microphones or cameras; removal of an unauthorized participant works without joining; diagnostics expose no media; access decisions and attempts audited', 'R1', 'N', 'R'),
+    ('RTC-AC-21', 'Controlled extension: only the assigned provider can extend, only in the final five minutes, by 5, 10 or 15 minutes, once, to at most 15 minutes in total; an extension that conflicts with a subsequent booking or the provider\'s availability is refused; no extension after expiry, administrative termination or room closure; the beneficiary is notified at once; both countdowns follow the updated end; the scheduled booking end is unchanged; the room, generation and media connections are kept; simultaneous requests yield one extension; the session terminates at the updated end and rejoining after it is refused; administrative termination still works; accepted and rejected attempts are audited; no charge is created', 'R1', 'N', '—', 'N'),
 ]
 
 DECISIONS = [f'RTC-DEC-{n:02d}' for n in range(1, 17)]
@@ -268,13 +301,32 @@ REQ_EXT = {'RTC-BR-05': ['ASSOC (CNF-DEV-03)'], 'RTC-BR-08': ['AQ-RTC-05'], 'RTC
            'RTC-PRV-07': ['LQ-RTC-05'], 'RTC-CMP-10': ['LQ-RTC-04'], 'RTC-FR-15': ['LQ-RTC-02'],
            'RTC-FR-16': ['LQ-RTC-03'], 'RTC-PRV-05': ['LQ-RTC-02']}
 
-# Decision approval status as recorded in the RTC Decision Matrix (unchanged in 0.2.1).
+# Decision approval status as recorded in the RTC Decision Matrix (0.2.2: RTC-DEC-07 carries its revision of 2026-12-06).
 DEC_STATUS = {
     'RTC-DEC-01': 'Provisionally approved', 'RTC-DEC-02': 'Provisionally approved', 'RTC-DEC-03': 'Provisionally approved',
     'RTC-DEC-04': 'Provisionally approved (future recording)', 'RTC-DEC-05': 'Provisionally approved',
-    'RTC-DEC-06': 'Provisionally approved', 'RTC-DEC-07': 'Provisionally approved', 'RTC-DEC-08': 'Provisionally approved',
+    'RTC-DEC-06': 'Provisionally approved', 'RTC-DEC-07': 'Provisionally approved; controlled extension policy owner-approved (revision of 2026-12-06)', 'RTC-DEC-08': 'Provisionally approved',
     'RTC-DEC-09': 'Deferred (legal)', 'RTC-DEC-10': 'Owner approved', 'RTC-DEC-11': 'Partially deferred',
     'RTC-DEC-12': 'Security baseline approved; E2EE deferred', 'RTC-DEC-13': 'Provisionally approved',
     'RTC-DEC-14': 'Provisionally approved', 'RTC-DEC-15': 'Owner approved; association confirmation pending',
     'RTC-DEC-16': 'Owner approved; association budget pending',
 }
+
+# Addendum A (2026-12-07): owner decisions after the RTC-04 engineering acceptance report («ANIS RTC-04 — Owner Decisions & MVP
+# Scope Finalization»). Appended by gen.py after the generated body, which is unchanged. Identifiers continue the existing series.
+# Rows: (id, description, decision, design reference, release, priority, PoC evidence).
+ADDENDUM_A_DATE = '2026-12-07'
+ADDENDUM_A = [
+    ('RTC-EXT-15', '**Final-seconds rule:** an extension request is refused in the final two seconds before the effective session end, by server time with sub-second precision; the provider interface closes the option at the same moment. The rule never ends a session early, does not affect an extension already granted, and is not a substitute for the concurrency controls of RTC-EXT-08', 'RTC-DEC-07 revision of 2026-12-07', 'SEC-F09', 'R1', 'Must', 'UI-03, DLA-09, WD-07, EXT-01 to EXT-19'),
+    ('RTC-SEC-16', '**Media-server credentials:** one LiveKit API key pair; the key that signs deadline records is separate and is never a media-server API secret; access to both is limited to the components that need them; rotation and compromise procedures are kept and exercised; secure storage is verified on Linux before any production use. Does not close finding L-4', 'RTC-DEC-17', 'SEC-F13', 'R1', 'Must', 'KEY-01 to KEY-05, SPK-09; Linux storage not verified'),
+    ('RTC-OPS-14', '**Media-server API unavailable:** no automatic media-server restart; termination is retried when access returns; operational alerts are raised; no new join credential is issued for an ended session; an actual end is recorded only after verification; the overrun duration and its cause are recorded; server clock synchronization is monitored; a documented manual intervention exists for the technical administrator; other sessions are not disrupted. A strategy for failures, not unconditional acceptance of a session running past its end', 'RTC-DEC-19', 'L-3', 'R1', 'Must', 'DLA-06, DLA-07, DLA-08, DLA-11, WD-05, EXT-18; Linux not verified'),
+    ('RTC-FR-22', '**Screen sharing (limited):** the provider only may share a screen; start and stop; the beneficiary sees the shared content; audio continues during sharing; the permission is enforced on the server and at the media provider, not only in the interface; no recording; no remote control; no interactive tools; verified on the target browsers and devices. To be built in RTC-07; not built or tested in the PoC', 'RTC-DEC-22 revision of 2026-12-07 (final scope)', '—', 'R1', 'Must', 'None: not implemented in the PoC'),
+]
+ADDENDUM_A_SCOPE = [
+    'In scope for the first release: LiveKit OSS self-hosted; audio and video; one-to-one sessions; camera and microphone controls; secure admission; booking-based authorization; session timer; automatic termination; session extension; reconnection; **limited screen sharing by the provider (RTC-FR-22, added by the final scope decision)**; basic operational monitoring; manual external-link fallback; integration with the ANIS booking engine.',
+    'Deferred to separate development stages, each studied, priced and approved on its own: session recording and archiving; file sharing; text chat; interactive whiteboard; group sessions; additional participants (RTC-CMP); mobile applications; advanced analytics and reports; transcription; AI features; high availability and load balancing; multiple RTC providers; advanced operational automation.',
+    'History: the first freeze of 2026-12-07 listed screen sharing among the deferred items; the final scope decision of the same day moved a limited form of it into the first release.',
+    'Strategy (RTC-DEC-24): MVP first; minimum necessary complexity; extensible architecture; paid progressive development. No future feature is built in advance because the provider supports it. Fixing defects and meeting the basic security and contractual requirements are not paid extras by default.',
+    'Earlier decisions on privacy, encryption and data residency are unchanged. Deferring an enhancement does not waive a mandatory requirement.',
+    'The release and priority columns of the generated body are unchanged by this addendum; they are to be reclassified against this scope in the next generated revision.',
+]

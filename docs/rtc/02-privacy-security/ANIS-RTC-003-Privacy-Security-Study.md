@@ -692,6 +692,28 @@ A successful local proof of concept shows technical feasibility in a loopback en
 | RTC-ST-F09 | Corrected in documentation (§20.9) | Pending production verification |
 | RTC-ST-F10 | Corrected in documentation (§20.10) | Unreachable official sources remain unread |
 
+## 20A. Update of 2026-12-07 — residency requirement and managed-provider data flow
+
+Recorded after the owner instruction «ANIS RTC — LiveKit OSS vs Cloud: Targeted Architecture Reassessment». Earlier sections are not rewritten; where they say RTC-DEC-09 "remains deferred", read them with this section.
+
+**Residency.** Storage inside Saudi Arabia of beneficiary personal information, the ANIS production database, booking and beneficiary-related records, and database backups and beneficiary-related audit records is an **owner-confirmed requirement**, based on the association's position as communicated to the owner. It is not formal association approval and not a legal conclusion; this study's finding that no adopted general in-Kingdom storage obligation was found (§20.4) is unchanged. Cross-border **processing** of live media, signalling and TURN traffic, session metadata, IP addresses, pseudonymous identifiers, provider telemetry and logs, and subprocessor or support access stays **pending** (LQ-RTC-01, LQ-RTC-05, new LQ-RTC-07; new AQ-RTC-13). The storage requirement is not permission for cross-border processing.
+
+**Managed provider (LiveKit Cloud), from its documentation of 2026-12-07; not tested.**
+
+| Point | Finding |
+|---|---|
+| Media and signalling | Can be pinned to a `saudiarabia` region on the Scale plan; one location, no failover. Media is not retained |
+| Project data | Stored in the United States or the European Union only; fixed at project creation |
+| Telemetry | Up to 60 days, longer for billing, usage and security records; service logs and a truncated-IP event copy processed in the United States |
+| Role | The provider is a **controller** for telemetry and account data, a processor for content |
+| Transfer terms | DPA written for the EEA, the UK and Switzerland; no Saudi-specific transfer terms found |
+| Subprocessors | Infrastructure subprocessors all listed as United States entities |
+| What the provider would hold under a minimal-data design | Random room and participant identifiers, IP address, IP-derived location, device, operating system, browser, join and leave times, sources published. **Pseudonymous, not anonymous** (§3.4): timing and IP address can identify a beneficiary and reveal the relationship with the service |
+
+**Minimal-data rules for any managed provider (proposed, not adopted):** no names, phone numbers, email addresses, medical information, session notes or booking details; random per-session identifiers not reused across sessions; mapping held only in the Saudi-hosted ANIS database; recording, transcription, agents and provider observability off.
+
+**Effect on §5 scenarios.** Self-hosted LiveKit in a Saudi region meets the storage requirement under every reading. A managed provider meets it only if provider-held pseudonymous session records are not counted as beneficiary-related records (AQ-RTC-13) and cross-border processing is found lawful (LQ-RTC-07). Details and sources: [ANIS-RTC-002 Addendum A](../03-technology/ANIS-RTC-002-ADDENDUM-A-LiveKit-Cloud-Reassessment.md) §2, §3, §6.
+
 ## 21. Revision history
 
 | Version | Date | Change |
@@ -699,3 +721,4 @@ A successful local proof of concept shows technical feasibility in a loopback en
 | 0.1 | 2026-12-06 | First draft of the RTC-02 privacy, security and legal study; pending owner review |
 | 0.1 (reconciled) | 2026-12-06 | §19 added: provider facts from ANIS-RTC-002 and their effect on residency and transfer analysis |
 | 0.2 | 2026-12-06 | Owner findings RTC-ST-F01 to F10 applied: §20 added; executive findings 3, 5 and 13, TSC-21, TSC-23, TSC-24 and the gate counts corrected; §19 consequence on hosting corrected. Status: Owner Accepted — Study Basis with Open Dependencies |
+| 0.2 + update | 2026-12-07 | §20A added: RTC-DEC-09 storage requirement (owner-confirmed) and managed-provider data flow from LiveKit documentation. Earlier sections unchanged; the update is pending owner review |

@@ -1008,6 +1008,22 @@ A successful local PoC is **not** evidence of Saudi data residency, Saudi networ
 
 ---
 
+## 19A. Addendum A — LiveKit Cloud reassessment (2026-12-07)
+
+A targeted reassessment of LiveKit Cloud against LiveKit OSS was requested by the owner after RTC-04. It is recorded in [Addendum A](ANIS-RTC-002-ADDENDUM-A-LiveKit-Cloud-Reassessment.md) and does not rewrite this study. Points that update statements above:
+
+| Earlier statement | Update |
+|---|---|
+| RTC-DEC-09 deferred; Saudi-only hosting a conservative planning scenario (findings 8, 9, 11; §14.2; §19.4) | Storage of beneficiary data and the ANIS database in Saudi Arabia is now an owner-confirmed requirement. Cross-border processing of media, signalling and provider telemetry is still undecided |
+| Cloud retention of logs and metadata "Not stated [UNK]" (§13.5) | The DPA of 2026-11-24 states: telemetry up to 60 days, observability data up to 30 days, service logs and a truncated-IP event copy processed in the United States |
+| `RemoveParticipant` with token revocation on Cloud (finding 4; §19.1) | Confirmed in documentation with its limits: `nbf` cutoff, one-minute default buffer, explicit `revoke_token_ts`, **10-minute retention**. Not tested |
+| Prices of 2026-12-06 (§10.2) | Re-read on 2026-12-07: Build, Ship and Scale figures unchanged |
+| Hybrid C variant (§8.4) | A separate Option C, LiveKit OSS with a custom Signalling Gateway, was costed in the addendum and is suspended |
+
+The conditional preference of §14.2 stands. The addendum adds that LiveKit Cloud does not, by documentation, remove the two unmet RTC-04 outcomes (replay displacement and no provider-side session deadline). No provider or plan is selected.
+
+**Owner decision, 2026-12-07 (after the addendum):** LiveKit OSS, self-hosted, is the primary technology for continued development (Model B of this study; decision matrix §6). LiveKit Cloud evaluation is suspended and the addendum is a historical reference. This is a development direction, not a production deployment or spending decision; §14.2 remains the record of the conditional study preference.
+
 ## 20. Change log
 
 | Version | Date | Change |
@@ -1015,3 +1031,4 @@ A successful local PoC is **not** evidence of Saudi data residency, Saudi networ
 | 0.1 | 2026-12-06 | First draft of RTC-03 study; pending owner review |
 | 0.1 (reconciled) | 2026-12-06 | §14.3 added: shortlist rechecked against ANIS-RTC-003 TSC gates; Daily limited to the foreign-processing outcome; no provider selected |
 | 0.2 | 2026-12-06 | Owner findings RTC-ST-F01 to F10 applied: §19 added; §14.3 rewritten with explicit statuses and recounted gates; executive findings 1, 2 and 11, E09, §6 and §7.3 rows corrected. Status: Owner Accepted — Study Basis with Open Dependencies |
+| 0.2 + Addendum A | 2026-12-07 | §19A added, pointing to Addendum A (LiveKit Cloud reassessment). No earlier section rewritten; the accepted 0.2 text is unchanged. The addendum is pending owner review |

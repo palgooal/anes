@@ -48,7 +48,7 @@
 |---|---|---|
 | Channel | Pilot RTC for selected bookings; LNK default and fallback | RTC as default after acceptance |
 | Media | Audio phase, then video phase; beneficiary chooses mode; audio-only always available | — |
-| Join policy | Local preflight from −10 min; media from start to scheduled end; 5- and 1-minute warnings; termination at end; no grace; no rejoin | Session extension (deferred, RTC-DEC-07) |
+| Join policy | Local preflight from −10 min; media from start to scheduled end; 5- and 1-minute warnings; termination at end; no grace; no rejoin | Controlled session extension is **in R1** by owner decision of 2026-12-06 (RTC-DEC-07 revision, decision matrix §3; requirements RTC-EXT-01 to 14 in ANIS-RTC-001 0.2.2): provider only, final five minutes, 5/10/15 minutes, once, no conflict, no charge. Association operational approval pending. Longer or repeated extension: not proposed |
 | Recording | **None** (RTC-DEC-03 AB): data model and architecture only allow later extension | Optional recording, disabled by default, with two-party consent, access, retention (RTC-DEC-04 to 06) |
 | Participants | Exactly 2, enforced provider-side or by an equivalent media-server mechanism; no token or credential sharing; no unauthorized duplicate participation; architecture designed for later extension | Companions, interpreters, legal guardians, observers (RTC-DEC-14), after association policy |
 | Admin access | Denied by default; no silent monitoring; admin joining disabled; no remote control of microphones or cameras; removal of an unauthorized participant without joining | Exceptional, consented, visible support access (RTC-DEC-13) |
@@ -122,7 +122,7 @@ RTC-03 must report these quantities separately: session duration, participant-mi
 - Implementation, an SDK, a provider, a server or a subscription.
 - Recording in the first release.
 - More than two participants.
-- Session extension.
+- Session extension beyond the controlled extension of RTC-DEC-07 (revised 2026-12-06: one provider-initiated extension of 5, 10 or 15 minutes is now in the proposed R1 scope; this line previously read «Session extension»).
 - Automatic session outcomes.
 - Automatic fallback switching.
 - Native apps.

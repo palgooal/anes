@@ -25,7 +25,7 @@ F = {
  'RTC-F07': ('Join policy must be independent of LNK', 'Preflight −10 min, media start→end, no grace, no rejoin; LNK unchanged', 'Corrections §F07; Decision Matrix DEC-07', 'AT; MT', 'Association confirmation of timing', D, 'Reconciled with DEC-07 B+'),
  'RTC-F08': ('Unapproved 30-second revocation SLA', 'Time to verified removal measured; target proposed from PoC, owner-approved', 'Corrections §F01', 'PoC; AT', 'RTC-04 measurements', D, 'Figure withdrawn; no SLA claimed'),
  'RTC-F09': ('Separate audio and video engines implied', 'One unified engine with audio/video modes behind a provider adapter (study principle)', 'CR-004 §5; Decision Matrix DEC-02, DEC-11', 'PE; DR', 'RTC-03', D, 'Architecture recorded as study only'),
- 'RTC-F10': ('Automatic grace period and post-end rejoining', 'No grace; no rejoin after ends_at; extension deferred', 'Decision Matrix DEC-07', 'AT; MT', '—', D, 'Matches DEC-07 B+'),
+ 'RTC-F10': ('Automatic grace period and post-end rejoining', 'No automatic grace; no rejoin after the effective session end; one controlled extension by the assigned provider (RTC-EXT-01 to 14), which is an explicit, validated, audited request and not a grace period', 'Decision Matrix DEC-07 and §3 (revision of 2026-12-06)', 'AT; MT; PoC', 'Association confirmation (AQ-RTC-04)', D, 'Matches DEC-07 B+ as revised on 2026-12-06'),
  'RTC-F11': ('Reconnection and participant revocation capabilities assumed', 'Must be verified per provider; reconnection only before ends_at for non-revoked, current generation', 'CR-004 §8', 'PE; PoC', 'RTC-03; RTC-04', D, 'Requirement stated; capability unverified'),
  'RTC-F12': ('Recording treated as a first-release candidate', 'No recording in R1; optional future, disabled by default', 'Decision Matrix DEC-03; CR-004 §4', 'DR', 'Association and legal approval', D, 'All recording items marked FUT/COND'),
  'RTC-F13': ('Failure behaviour of provider and queue undefined', 'Provider/queue outage, retry exhaustion, dead-letter, reconciliation, alerting', 'Corrections §F01', 'AT; PoC', 'Production queue worker (EXT-WA-06)', D, 'Behaviour specified'),
@@ -51,11 +51,11 @@ F = {
 }
 assert len(F) == 32
 assert F['RTC-F05'][5] == V
-L = ['# ANIS-RTC — Engineering Findings Disposition Register (Revision 0.2.1)\n',
+L = ['# ANIS-RTC — Engineering Findings Disposition Register (Revision 0.2.2)\n',
      '| Field | Value |\n|---|---|',
-     '| Status | Revision 0.2.1, generated with ANIS-RTC-001 0.2.1 (owner-adopted documentation baseline, 2026-12-06). Not independently reviewed |',
-     '| Date | 2026-12-06 |',
-     '| Generated | From `data/reqdata.py` and `data/gen06.py`. Do not edit by hand (DOC-POL-08). The 0.2.0 register is preserved in `reviews/v0.2.0/` |',
+     '| Status | Revision 0.2.2, generated with ANIS-RTC-001 0.2.2 (documentation baseline synchronized with RTC-DEC-07 revision of 2026-12-06). Only RTC-F10 changed against 0.2.1. Not independently reviewed |',
+     '| Date | 2026-12-07 |',
+     '| Generated | From `data/reqdata.py` and `data/gen06.py`. Do not edit by hand (DOC-POL-08). The 0.2.0 and 0.2.1 registers are preserved in `reviews/v0.2.0/` and `reviews/v0.2.1/` |',
      '| Scope | RTC-F01 to RTC-F07 (RTC-00 corrections, reconciled) and RTC-F08 to RTC-F32 (review findings) |',
      '| Important | **"Addressed in documentation" means the drafts were revised. No finding is verified at implementation level; nothing is implemented or tested.** |\n',
      '**Disposition values:** Addressed in documentation; Visual verification completed — Owner accepted (RTC-F05); Partial (work outstanding). Verification methods: DR document review; AT automated test; MT manual test; PoC proof of concept; LT load test; PE provider evaluation (RTC-03); LR legal review; AR association review.\n',
@@ -75,5 +75,7 @@ for k, v in cnt.items():
     L.append(f'| {k} | {v} |')
 L.append('| **Total** | **32** |\n')
 L.append('Verified at implementation level: **0**. RTC-F05: visual verification of SRS pages 11–18 completed and accepted by the owner (2026-12-06); this closes the verification limitation only, not the pending association questions.')
+L.append('\n## Relation to the RTC-04 proof of concept\n')
+L.append('The isolated RTC-04 proof of concept produced experiment evidence that bears on RTC-F01, F02, F08, F10, F11, F13, F19, F20, F25 and F32 (token replay, verified removal, revocation time, termination at the effective end, reconnection, fail-closed behaviour, duplicate identity, audio-only enforcement, webhook handling, room generations). That evidence, its classifications and its remaining limitations are recorded in `../../04-proof-of-concept/RTC-04-TECHNICAL-REPORT.md` and `RTC-04-TEST-MATRIX.md`. It was obtained with synthetic identities on one workstation outside the ANIS codebase, so **no disposition in this register changes because of it** and the count of findings verified at implementation level stays 0.')
 open(f'{OUT}/06-Engineering-Findings-Disposition-Register.md', 'w', encoding='utf-8', newline='\n').write('\n'.join(L) + '\n')
 print(cnt)
