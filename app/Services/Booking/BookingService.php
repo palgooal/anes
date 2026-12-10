@@ -15,6 +15,7 @@ use App\Services\Availability\AvailabilityService;
 use App\Services\Availability\BusinessTime;
 use App\Services\Catalog\OperationalFailure;
 use App\Services\Concurrency\LockWait;
+use App\Services\Rtc\RtcProvisioner;
 use App\WhatsAppSendStatus;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -58,6 +59,7 @@ class BookingService
         protected BusinessTime $time,
         private LockWait $lockWait,
         private DemoCodeFile $demoCode,
+        protected RtcProvisioner $rtc,
     ) {}
 
     /** "demo" or "live" while the gate is open, null while it is closed. */
@@ -403,6 +405,8 @@ class BookingService
             if (! DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first()) {
                 throw new LogicException('Missing closures lock.');
             }
+            // Step 6a: the meeting channel, after closures and before bookings (ANIS-RTC-005 6.3).
+            $channel = $this->rtc->channelForConfirmation();
             $bookable = $this->stillBookable($found, $service, $provider);
 
             $booking = Booking::query()->whereKey($bookingId)->lockForUpdate()->firstOrFail();
@@ -427,6 +431,7 @@ class BookingService
                 'otp_consumed_at' => $now, 'confirmation_status' => 'pending',
             ])->saveOrFail();
             $this->event($booking, 'confirmed');
+            $this->rtc->pin($booking, $channel);
 
             return [$booking, $service];
         });

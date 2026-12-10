@@ -17,6 +17,7 @@ use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
 use App\Http\Controllers\Staff\Catalog\ServiceOrderController;
 use App\Http\Controllers\Staff\Catalog\ServiceProviderController;
 use App\Http\Controllers\Staff\Catalog\ServiceStatusController;
+use App\Http\Controllers\Staff\MeetingSettingsController;
 use App\Http\Controllers\Staff\SessionResultAdminController;
 use App\Http\Controllers\Staff\SessionResultController;
 use App\Http\Controllers\Staff\TeamController;
@@ -230,4 +231,14 @@ Route::prefix('staff/settings/whatsapp')->middleware(['auth', 'can:manage-whatsa
         Route::post('/environments/{environment}/send-test/review', [WhatsAppSettingsController::class, 'reviewSendTest'])->name('staff.whatsapp.send-test.review');
         Route::post('/environments/{environment}/send-test', [WhatsAppSettingsController::class, 'sendTest'])->name('staff.whatsapp.send-test');
     });
+});
+
+/*
+| Administration: the central default meeting channel (R12, docs/rtc/05-integration/ANIS-RTC-005-CONTRACTS.md 3.7).
+| JSON only. It stays reachable while RTC_ENABLED is false: R12 answers notice "switch_off" then (N-01-C07).
+| The permission is checked before the role, so every non-administrator gets 403.
+*/
+Route::prefix('staff/settings/meetings')->middleware(['auth', 'can:manage-meeting-channel', 'role:staff'])->group(function () {
+    Route::get('/', [MeetingSettingsController::class, 'show'])->name('staff.settings.meetings');
+    Route::put('/', [MeetingSettingsController::class, 'update'])->name('staff.settings.meetings.update');
 });

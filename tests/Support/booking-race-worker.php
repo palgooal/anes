@@ -1,5 +1,6 @@
 <?php
 
+use App\MeetingChannel;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
@@ -10,12 +11,15 @@ use App\Services\Booking\BookingAdmin;
 use App\Services\Booking\BookingRefused;
 use App\Services\Booking\BookingService;
 use App\Services\Catalog\ServiceManager;
+use App\Services\Rtc\RtcChannelSetting;
+use App\Services\Rtc\RtcSettingRefused;
 use App\Services\Sessions\SessionResultRefused;
 use App\Services\Sessions\SessionResults;
 use App\SessionOutcome;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -36,6 +40,8 @@ try {
     $spec = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
     config(['anis_booking.live_approved' => true, 'anis_booking.mode' => $spec['mode'], 'anis_booking.demo_phones' => $spec['mode'] === 'demo' ? ['966551234567', '966551234568'] : []]);
     config(['services_catalog.in_person_enabled' => $spec['op'] === 'withdraw']);
+    // RTC-06: the technical switch of integrated meetings, off unless the spec turns it on.
+    config(['anis_rtc.enabled' => (bool) ($spec['rtc'] ?? false)]);
     DB::connection()->getPdo();
     file_put_contents($spec['ready'], 'ready');
     $deadline = microtime(true) + 30;
@@ -78,12 +84,24 @@ try {
         'send' => $engine->sendCode($spec['booking'], $phone, $journey),
         'confirm' => $engine->confirm($spec['booking'], $phone, $journey)->reference,
         'verify' => $engine->verifyCode($spec['booking'], $phone, $journey, 'invalid'),
+        'meeting-channel' => $app->make(RtcChannelSetting::class)->change($actor(), MeetingChannel::from($spec['to']), MeetingChannel::from($spec['expected']), 'Race test reason')['default_channel'],
+        'rtc-rollback' => (function () {
+            try {
+                Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
+
+                return 'rolled_back';
+            } catch (RuntimeException $refused) {
+                return str_contains($refused->getMessage(), 'Rollback refused') ? 'rollback_refused' : throw $refused;
+            }
+        })(),
     };
     echo json_encode(['result' => 'ok', 'value' => $result,
         'notices' => count(Notification::sentNotifications()[AnonymousNotifiable::class][''][BookingConfirmationNotification::class] ?? [])]);
 } catch (BookingRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
 } catch (SessionResultRefused $e) {
+    echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
+} catch (RtcSettingRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
 } catch (AvailabilityRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => 'availability', 'affected' => count($e->affected)]);

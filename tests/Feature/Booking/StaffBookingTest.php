@@ -224,7 +224,7 @@ class StaffBookingTest extends TestCase
         $booking = $this->create();
 
         try {
-            $this->artisan('migrate:rollback', ['--step' => 3]);
+            $this->artisan('migrate:rollback', ['--path' => ['database/migrations/2026_12_02_195650_make_email_optional_on_bookings_table.php', 'database/migrations/2026_12_02_224021_create_session_results_tables.php', 'database/migrations/2026_12_03_214840_create_booking_meeting_links_table.php']]);
             $this->fail('The rollback must be refused.');
         } catch (RuntimeException $refused) {
             $this->assertStringContainsString('Rollback refused', $refused->getMessage());
@@ -240,7 +240,7 @@ class StaffBookingTest extends TestCase
     {
         $booking = $this->create(['email' => 'person@example.test']);
 
-        $this->artisan('migrate:rollback', ['--step' => 3])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--path' => ['database/migrations/2026_12_02_195650_make_email_optional_on_bookings_table.php', 'database/migrations/2026_12_02_224021_create_session_results_tables.php', 'database/migrations/2026_12_03_214840_create_booking_meeting_links_table.php']])->assertSuccessful();
         $this->assertSame([false, false], $this->emailMigrationState());
 
         $this->artisan('migrate')->assertSuccessful();

@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * The rollback that DatabaseMigrations runs after each test refuses, exactly as it must
  * on a real database, while a booking has no email (MB-D5), a session result or review
- * exists (SR controls), or a meeting link exists (LNK-1). A test that creates such rows removes its own before that
+ * exists (SR controls), a meeting link exists (LNK-1), or RTC data exist or RTC_ENABLED is true
+ * (RTC05-V04). A test that creates such rows removes its own before that
  * rollback, on an isolated test database only.
  */
 trait RemovesRowsBlockingRollback
@@ -28,6 +29,13 @@ trait RemovesRowsBlockingRollback
         TestDatabaseGuard::assertSafe($this->app);
         while (DB::transactionLevel() > 0) {
             DB::rollBack();
+        }
+        // RTC rows and RTC_ENABLED refuse the rollback the same way (RTC05-V04).
+        config(['anis_rtc.enabled' => false]);
+        foreach (['rtc_session_events', 'rtc_join_grants', 'booking_rtc_sessions'] as $table) {
+            if (DB::getSchemaBuilder()->hasTable($table)) {
+                DB::table($table)->delete();
+            }
         }
         // Meeting links (LNK-1) refuse the rollback the same way.
         if (DB::getSchemaBuilder()->hasTable('booking_meeting_links')) {

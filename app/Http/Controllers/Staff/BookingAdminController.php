@@ -16,6 +16,7 @@ use App\Services\Availability\AvailabilityService;
 use App\Services\Availability\BusinessTime;
 use App\Services\Booking\BookingAdmin;
 use App\Services\Booking\BookingRefused;
+use App\Services\Rtc\RtcChannelSetting;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -213,7 +214,7 @@ class BookingAdminController extends Controller
         ]);
     }
 
-    public function readiness(AvailabilityService $availability): View
+    public function readiness(AvailabilityService $availability, RtcChannelSetting $meetingChannel): View
     {
         try {
             $availability->validateSlotSettings();
@@ -231,8 +232,27 @@ class BookingAdminController extends Controller
                     && DB::table('catalog_locks')->where('name', 'services')->exists(),
                 'خدمة مفعّلة واحدة على الأقل' => Service::query()->active()->exists(),
                 'قالب إشعار التأكيد محدد' => (string) config('anis_booking.confirmation_template') !== '',
-            ],
+            ] + $this->meetingChannelChecks($meetingChannel),
         ]);
+    }
+
+    /**
+     * While RTC_ENABLED is true: the central meeting-channel row exists and is valid, and it
+     * matches the latest recorded change (ANIS-RTC-005-DATABASE 3.4, Threat T-26). Display only.
+     *
+     * @return array<string, bool>
+     */
+    private function meetingChannelChecks(RtcChannelSetting $meetingChannel): array
+    {
+        if (! $meetingChannel->enabled()) {
+            return [];
+        }
+        $matches = $meetingChannel->matchesHistory();
+
+        return [
+            'إعداد وسيلة الاجتماع الافتراضية موجود وصالح' => $matches !== null,
+            'إعداد وسيلة الاجتماع يطابق آخر تغيير مسجّل' => $matches === true,
+        ];
     }
 
     /**

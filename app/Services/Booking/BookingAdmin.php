@@ -67,6 +67,8 @@ class BookingAdmin extends BookingService
                 return new BookingRefused('forbidden');
             }
             $service = $this->lockServiceAndProfiles($serviceId, $profiles->pluck('id')->all());
+            // Step 6a: the meeting channel, after closures and before bookings (ANIS-RTC-005 6.3).
+            $channel = $this->rtc->channelForConfirmation();
             $slot = $service ? $this->lockedSlot($serviceId, $startsAt, $profiles->pluck('id')->all()) : null;
             if (! $slot) {
                 return new BookingRefused('slot');
@@ -96,6 +98,7 @@ class BookingAdmin extends BookingService
             ]);
             $this->event($booking, 'created_by_staff');
             $this->event($booking, 'confirmed');
+            $this->rtc->pin($booking, $channel);
 
             return [$booking, $service];
         });

@@ -281,7 +281,7 @@ class SessionResultsTest extends TestCase
         $this->record();
 
         try {
-            $this->artisan('migrate:rollback', ['--step' => 2]);
+            $this->artisan('migrate:rollback', ['--path' => ['database/migrations/2026_12_02_224021_create_session_results_tables.php', 'database/migrations/2026_12_03_214840_create_booking_meeting_links_table.php']]);
             $this->fail('The rollback must be refused.');
         } catch (RuntimeException $refused) {
             $this->assertStringContainsString('Rollback refused', $refused->getMessage());
@@ -290,7 +290,7 @@ class SessionResultsTest extends TestCase
         $this->assertSame(1, SessionResult::query()->count());
 
         DB::table('session_results')->delete();
-        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--path' => ['database/migrations/2026_12_02_224021_create_session_results_tables.php', 'database/migrations/2026_12_03_214840_create_booking_meeting_links_table.php']])->assertSuccessful();
         $this->assertSame([false, false, false], $state());
         $this->artisan('migrate')->assertSuccessful();
         $this->assertSame([true, true, true], $state());

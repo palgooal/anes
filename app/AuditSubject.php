@@ -16,4 +16,6 @@ enum AuditSubject: string
     case Booking = 'booking';
     // The session result of a booking: subject_id is the booking's id (SR-4).
     case SessionResult = 'session_result';
+    // The single central meeting-channel row (ANIS-RTC-005-DATABASE 3.4).
+    case RtcSettings = 'rtc_settings';
 }

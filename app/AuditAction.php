@@ -41,4 +41,6 @@ enum AuditAction: string
     case SessionCorrectionApproved = 'session_result.correction_approved';
     case SessionReviewRejected = 'session_result.review_rejected';
     case SessionResultViewed = 'session_result.viewed';
+    // ANIS-RTC-005-DATABASE 3.4 (C-01-C06): a change of the central default meeting channel.
+    case MeetingChannelChanged = 'rtc_settings.meeting_channel_changed';
 }

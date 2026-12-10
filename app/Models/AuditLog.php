@@ -44,6 +44,9 @@ class AuditLog extends Model
         // SR-4: the operational result, the version and the review only. Never a reason,
         // a note or a proposal: those stay encrypted in their own tables.
         'session_result' => ['outcome', 'version', 'review'],
+        // ANIS-RTC-005-DATABASE 3.4: the old and new default meeting channel only, never a
+        // key, secret or server address (C-01-C12).
+        'rtc_settings' => ['default_channel'],
     ];
 
     /**
@@ -51,7 +54,7 @@ class AuditLog extends Model
      *
      * @var list<AuditAction>
      */
-    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed];
+    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed, AuditAction::MeetingChannelChanged];
 
     /**
      * Get the attributes that should be cast.
