@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 0.2.1 (revises 0.2.0, committed in `8d5bc7f`; 0.1 archived in `archive/v0.1/`) |
-| Status | Revision 0.2.1, with **RTC-DEC-07 revised on 2026-12-06 (controlled session extension, §3)**. **RTC-DEC-09 revised on 2026-12-07 (data residency: storage in Saudi Arabia owner-confirmed, cross-border processing still deferred, §4); RTC-DEC-11 study status added (§5) and then revised the same day by owner decision: LiveKit OSS self-hosted is the primary development direction (§6). The statuses of the other fourteen decisions are unchanged.** Only the requirement columns and the v0.2.1 owner documentation decisions (§2) were added. Not independently reviewed |
+| Status | Revision 0.2.1, with **RTC-DEC-07 revised on 2026-12-06 (controlled session extension, §3)**. **RTC-DEC-09 revised on 2026-12-07 (data residency: storage in Saudi Arabia owner-confirmed, cross-border processing still deferred, §4); RTC-DEC-11 study status added (§5) and then revised the same day by owner decision: LiveKit OSS self-hosted is the primary development direction (§6). The statuses of the other fourteen decisions are unchanged.** **RTC-DEC-01 revised on 2026-12-10 by owner decision D-07 (automatic provisioning, §9); its earlier wording is kept in the row and in §9.1.** Only the requirement columns and the v0.2.1 owner documentation decisions (§2) were added. Not independently reviewed |
 | Date | 2026-12-06 |
 | Basis | «ANIS — RTC-01 Consolidated Revision & Owner Decisions»; «ANIS — RTC-01 v0.2.1 Final Documentation Revision» |
 
@@ -18,7 +18,7 @@
 
 | ID | Question | Owner decision (option) | Key conditions recorded | 0.1 recommendation (history) | Status | Remaining authority | Requirements (active; superseded IDs in RTM §3) |
 |---|---|---|---|---|---|---|---|
-| RTC-DEC-01 | Replacement or alternative to links; default | **CB** | External links stay the default during the pilot. RTC is enabled for selected pilot bookings. RTC may become the default after acceptance; links remain a fallback. MVP and LNK unchanged. | C then B | **Provisionally approved** | ASSOC (scope) | FR-21, BR-04 |
+| RTC-DEC-01 | Replacement or alternative to links; default | **CB** | External links stay the default during the pilot. RTC is enabled for selected pilot bookings. RTC may become the default after acceptance; links remain a fallback. MVP and LNK unchanged. *Revised 2026-12-10 (D-07, §9): automatic provisioning for every eligible booking when RTC is enabled centrally and is the default; links remain the fallback.* | C then B | **Provisionally approved**; revision of 2026-12-10 owner approved (§9) | ASSOC (scope) | FR-21, BR-04 |
 | RTC-DEC-02 | Audio, video, choice | **C** | Audio and video. The beneficiary selects the mode per booking; camera optional; audio-only always available. Audio-first sequence on one unified engine. Audio-only enforced server-side. | C | **Provisionally approved** | ASSOC | FR-01, FR-02, FR-06, FR-18, BR-08, SEC-14; AC-12 (camera optional; audio-first; one engine) |
 | RTC-DEC-03 | Recording in the first release | **AB** | No recording in the first release. Optional later, disabled by default. Only extensibility now. | A | **Provisionally approved** | ASSOC + LEGAL | FR-15 |
 | RTC-DEC-04 | Future recording consent | **AB** | Either participant may request. Independent, explicit, session-specific consent from both. Refusal does not block participation. Status visible. Withdrawal ends recording, with verification. Admins cannot override. Consent events audited. Earlier segments follow legal policy. | A or B | **Provisionally approved (future recording)** | ASSOC + LEGAL | FR-15, SEC-11, PRV-04; AC-11 |
@@ -216,3 +216,45 @@ Source: «ANIS RTC — Final MVP Scope & Owner Approval». Detail: [RTC-04 engin
 | RTC-DEC-25 | Local PoC status | **Local PoC Implementation Completed — Linux Operational Verification Pending.** 140 tests = 126 PASS, 12 PARTIAL, 2 FAIL | Owner approved. RTC-04 not finally closed |
 
 Not authorized by this section: buying a server, deployment, Git commit or push, or starting RTC-05, RTC-06 or RTC-07.
+
+## 9. RTC-DEC-01 revision of 2026-12-10: automatic provisioning (owner decision D-07)
+
+Source: «ANIS — RTC-05 Architecture & Design Authorization» (2026-12-10), decision D-07, Modified Option B. Full text of D-01 to D-14 and their conditions: [RTC-05 Owner Decision Register](../05-integration/RTC-05-OWNER-DECISION-REGISTER.md).
+
+### 9.1 Decision history (preserved)
+- **2026-12-05 (CB):** external links stay the default during the pilot; an administrator enables RTC for selected pilot bookings; RTC may become the default after acceptance; links remain a fallback.
+- **2026-12-10, Readiness Review recommendation (not a decision):** per-booking enablement by an administrator, with manual enablement for demo bookings.
+- **2026-12-10, owner decision D-07:** the recommendation was not adopted. **Reason recorded by the owner:** the association's administration does not want to add meeting links manually for each session.
+
+### 9.2 Revised decision
+- A central setting selects the default meeting channel. RTC is the default when it is enabled centrally.
+- Every eligible booking receives an integrated meeting automatically. Eligible means confirmed, remote, assigned to an eligible provider, and not ended. The room is created only when needed, through an authorized server call.
+- Join credentials are issued automatically by eligibility and timing. The beneficiary and the provider see a join button inside ANIS; no link is copied or sent.
+- The external link (LNK) remains the fallback for failures. Participants never have both channels at once. Switching to LNK is manual, after the RTC connection is verified ended (RTC-DEC-08 unchanged).
+- The meeting is invalidated on cancellation, rescheduling, provider change or closure. It is provisioned again when the booking becomes eligible again. Relevant actions are audited.
+- In-person bookings are unaffected. Meeting state never changes a booking's status or session result.
+- Existing bookings are not converted automatically without a separate decision. `RTC_ENABLED=false` stays the default until activation is approved.
+- Where the central setting is stored is an RTC-05 design question; see [ANIS-RTC-005 §6.2](../05-integration/ANIS-RTC-005.md) and decision N-01 there.
+- **Refined the same day by owner decisions N-01 and N-02** ([register §2A](../05-integration/RTC-05-OWNER-DECISION-REGISTER.md)):
+  - **Control:**
+    - a technical kill switch `RTC_ENABLED` and a central setting in the administration panel (hybrid);
+    - the panel cannot override the switch;
+    - setting changes are audited.
+  - **Protection of existing bookings:**
+    - the channel is fixed for each booking at its confirmation;
+    - bookings confirmed before activation, and bookings with an earlier external link, are never converted;
+    - later setting changes do not change an existing booking's channel.
+  - **N-04:** a fallback to the external link is permanent for that booking.
+
+### 9.3 Effect
+- Requirement RTC-FR-21 is revised in Addendum B of ANIS-RTC-001, generated from `data/reqdata.py`. The body wording of RTC-FR-21 is kept as history.
+- RTC-BR-04 and RTC-FR-13 are unchanged.
+- AQ-RTC-02 (association confirmation of the rollout model) stays pending. It now asks the association to confirm automatic provisioning instead of the pilot model.
+
+### 9.4 What this revision is and is not
+- It is an **owner decision** for the RTC-05 design and later implementation.
+- It is **not**:
+  - association approval of ANIS-CR-004;
+  - a legal clearance;
+  - an activation of RTC;
+  - authorization to start RTC-06 or RTC-07.

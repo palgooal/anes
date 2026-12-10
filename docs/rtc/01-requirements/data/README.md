@@ -9,8 +9,8 @@
 ## Files
 | File | Role | SHA-256 |
 |---|---|---|
-| `reqdata.py` | Structured data: requirements, acceptance criteria, decision and finding lists. Pure data plus one helper function; no imports | `DA3A41E1B0079CFFD6F0B32915B8A5532256C517F72ACF9C2387B3316CA24EE7` |
-| `gen.py` | Generates `02-ANIS-RTC-001-Requirements-Draft.md`, `05-Requirements-Traceability-Matrix.md` and `stats.json`. Standard library only | `3A9055F699B97D91B372738D33CD75939D628E2B4811C754A563F5F5B775B29D` |
+| `reqdata.py` | Structured data: requirements, acceptance criteria, decision and finding lists. Pure data plus one helper function; no imports | `610F05020E6A2587527D1F0353330CABF8813AE620D9EDC58CD2C364AD599CD7` (Addendum B revised with N-01 to N-07, 2026-12-10; Addendum B first version: `58A8CB8C570E968A741568D8F8EE5986B5525037CCE148B23939983DA5905D66`; before: `DA3A41E1…24EE7`) |
+| `gen.py` | Generates `02-ANIS-RTC-001-Requirements-Draft.md`, `05-Requirements-Traceability-Matrix.md` and `stats.json`. Standard library only | `88C94B3116F3160AB4A6ACEBF13B4D9990D8D5B44FD2018BF9F9CF773B9D82EF` (Addendum B, 2026-12-10; before: `3A9055F6…5B29D`) |
 | `gen06.py` | Generates `06-Engineering-Findings-Disposition-Register.md`. The disposition text is inside the script; requirement links come from `reqdata.py` | `01C3E42C715543A81A674065E746B1CC8F2FDAE1A71980B8CC7AB4BFAFC82E0F` |
 
 Revision 0.2.2 source (0.2.1 source: commit `cc1508a`; 0.2.0 source: commit `8d5bc7f`). `gen.py` also writes `ANIS-RTC-Owner-Requirements-Baseline-v1.1.md`; v1.0 was written by the 0.2.1 generator and is kept unchanged. `stats.json` stays outside the repository because it is generated output.
@@ -45,3 +45,9 @@ python -I -B gen06.py <folder containing reqdata.py> <output folder>
 - Documents 01, 03, 04, 07, 08 and 09 are written by hand and refer to the generated ones. Review them whenever the source changes.
 - **Updated 2026-12-07 (Addendum A):** `reqdata.py` carries Addendum A (RTC-EXT-15, RTC-SEC-16, RTC-OPS-14 and the first-release scope freeze, from the owner decisions after RTC-04); `gen.py` appends it after the generated body of ANIS-RTC-001 and ANIS-RTC-004. The body, the revision number 0.2.2 and the Owner Requirements Baseline v1.1 are unchanged. Before the change the outputs were byte-identical to the repository documents; after it they are byte-identical again (line endings aside). Same environment; network isolation not enforced.
 - **Updated 2026-12-07 (final scope):** Addendum A now also carries RTC-FR-22 (limited screen sharing by the provider, for RTC-07) and the final scope, deferred-features and strategy lines (RTC-DEC-22 final revision, RTC-DEC-24). Body and revision number unchanged; outputs byte-identical to the repository documents, line endings aside.
+
+- **Updated 2026-12-10 (Addendum B, RTC-05):** `reqdata.py` carries Addendum B (owner decisions D-01 to D-14: revised RTC-FR-21 for automatic provisioning under D-07, RTC-EXT-16 capacity reservation under D-09, RTC-PRV-09 identity separation under D-08, and the D-11 scope notes); `gen.py` appends it after Addendum A in ANIS-RTC-001 and as section 6 of ANIS-RTC-004. Before the change the outputs were byte-identical to the repository documents. After it, the two documents differ only by appended lines (17 and 10, none removed), and Owner Requirements Baseline v1.1 is byte-identical. Same environment; network isolation not enforced.
+- **Revised 2026-12-10 (Addendum B with N-01 to N-07):**
+  - The revised RTC-FR-21 wording now covers hybrid control (N-01), per-booking channel pinning (N-02) and a permanent link fallback (N-04).
+  - Two notes were added: the geographic scope clarification and N-01 to N-07.
+  - The generated documents changed in 1 replaced row and 2 added lines (ANIS-RTC-001) and 1 replaced row (ANIS-RTC-004). Owner Requirements Baseline v1.1 is still byte-identical. `gen.py` is unchanged.

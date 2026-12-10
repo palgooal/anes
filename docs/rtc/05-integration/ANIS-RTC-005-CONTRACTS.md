@@ -1,0 +1,241 @@
+# ANIS-RTC-005 — Backend and Frontend Contracts (RTC-05)
+
+| Field | Value |
+|---|---|
+| Path | `docs/rtc/05-integration/ANIS-RTC-005-CONTRACTS.md` |
+| Version | 0.2.2 |
+| Date | 2026-12-10 |
+| Basis | D-12-C03, N-01, N-02, N-04, C-01; [ANIS-RTC-005](ANIS-RTC-005.md); [Database](ANIS-RTC-005-DATABASE.md); RTC-04 PoC routes (PoC-verified shapes) |
+| Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No route, controller or script exists. Route names are proposals |
+
+## 1. Conventions
+- **Request format:** same-origin JSON over Fetch (ANIS-DEV-DEC-010). Each call sends:
+  - the session cookie;
+  - `X-CSRF-TOKEN` (Laravel `web` group);
+  - `Accept: application/json`.
+- **Responses are JSON.** Every RTC response includes `server_time` (ISO 8601 UTC, millisecond precision).
+- **Errors:** HTTP status plus `{ "error": "<code>", "message": "<Arabic text for the user>", "server_time": … }`. Codes are stable; messages may change.
+- **Authorization:** each endpoint re-derives the caller's role for the booking (ANIS-RTC-005 §6.1). Nothing from the client decides a role, a time or a permission.
+- **Rate limits:** Laravel `throttle` middleware, values as in the PoC (join 60/min, activate and extend 120/min, per user). These are to be tuned in RTC-06.
+- **Kill switch:** when `RTC_ENABLED=false`, every RTC endpoint returns `404`, and pages show the LNK behaviour.
+
+## 2. Routes
+
+| # | Method and path | Middleware | Caller | Purpose |
+|---|---|---|---|---|
+| R1 | `GET /rtc/bookings/{booking}` | web, auth | Beneficiary, provider | Meeting page: device check and room |
+| R2 | `GET /rtc/bookings/{booking}/state` | web, auth | Beneficiary, provider | Channel, generation state, times, extension options |
+| R3 | `POST /rtc/bookings/{booking}/join` | web, auth, throttle | Beneficiary, provider | Issue a grant (§3.2) |
+| R4 | `POST /rtc/grants/{joinId}/activate` | web, auth, throttle | Same browser | Activate media permissions (§3.3) |
+| R5 | `POST /rtc/bookings/{booking}/extend` | web, auth, throttle | Provider | Extension (§3.4) |
+| R6 | `POST /rtc/bookings/{booking}/leave` | web, auth | Beneficiary, provider | Voluntary leave; revokes the caller's grant; the room stays for the other party |
+| R7 | `GET /internal/rtc/admit` | none (loopback only; Caddy `forward_auth`) | Caddy | Pre-admission (§3.5) |
+| R8 | `POST /webhooks/rtc/livekit` | none (loopback only; CSRF excluded) | LiveKit | Webhooks (§4) |
+| R9 | `POST /staff/bookings/{booking}/rtc/end` | web, auth, staff | Administrator | Administrative end (RTC-FR-11) |
+| R10 | `POST /staff/bookings/{booking}/rtc/switch-to-link` | web, auth, staff | Administrator | **Permanent** switch to the external link: end, revoke, verify (§3.6; N-04) |
+| R11 | `GET /staff/bookings/{booking}/rtc` | web, auth, staff | Administrator | Admin card state (no media, no identities) |
+| R12 | `GET` and `PUT /staff/settings/meetings` | web, auth, staff, `manage-meeting-channel` (proposed; same rule as `manage-bookings`) | Active administrator | Default meeting channel and the read-only switch state (§3.7; N-01) |
+
+**Binding and visibility:**
+- `{booking}` is bound by id.
+- An unauthorized caller gets `404`, never `403`, so the existence of bookings is not revealed. This follows the existing booking pages.
+- Staff routes follow the existing `Staff\BookingAdminController` authorization.
+
+## 3. Contracts
+
+### 3.1 State (R2)
+```json
+{
+  "server_time": "2026-12-20T09:59:58.120Z",
+  "channel": "rtc",
+  "role": "provider",
+  "booking": { "starts_at": "…", "ends_at": "…", "effective_ends_at": "…" },
+  "meeting": {
+    "status": "live",
+    "mode": "video",
+    "effective_ends_at": "2026-12-20T10:45:00Z",
+    "extended_seconds": 0,
+    "joinable_from": "2026-12-20T10:00:00Z",
+    "device_check_from": "2026-12-20T09:50:00Z"
+  },
+  "extension": { "available": false, "options": [], "opens_at": "2026-12-20T10:40:00Z" }
+}
+```
+- `channel` is one of `rtc`, `rtc_unavailable`, `link` or `none` (ANIS-RTC-005 §6.3).
+  - When it is `link`, `meeting` is null and the page shows the LNK link through the existing path.
+  - When it is `rtc_unavailable` (technical switch off for a pinned booking), `meeting` carries only `status` and no join or extension option is offered.
+- `booking.effective_ends_at` is the end that the page uses for display, including after a fallback with an accepted extension (F-02).
+- `extension` is present for the provider only, and is advisory. R5 decides.
+- `status` is one of `none` (not yet provisioned), `provisioned`, `live`, `ending` or `ended`.
+
+### 3.2 Join (R3)
+**Request:** `{ "mode": "video" | "audio" }`.
+- `mode` is honoured only from the beneficiary, and only for the first join of a generation (RTC-DEC-02). For any other caller it is ignored.
+
+**Response 200:**
+```json
+{
+  "server_time": "…",
+  "ws_url": "wss://rtc.<domain>",
+  "token": "<LiveKit JWT, connect-only, no publish/subscribe>",
+  "join_id": "<random, 43 chars>",
+  "role": "beneficiary",
+  "mode": "audio",
+  "effective_ends_at": "…"
+}
+```
+- **Header:** `Set-Cookie: __Secure-anis_rtc_adm=<secret>; Domain=rtc.<domain>; Path=/rtc; Secure; HttpOnly; SameSite=Strict`.
+- **Cookie domain:** the cookie must reach `rtc.*` from the ANIS page. The domain layout decides whether a parent-domain cookie or a top-level redirect handshake is used (to settle in RTC-06; the PoC used one host). Recorded as an open design item, **CT-01**.
+- **Idempotency:** a repeated join from the same browser and role revokes the previous non-activated grant and returns a new one (`superseded`). An activated grant is replaced only when the new grant activates (§3.3).
+
+**Errors:**
+
+| Status | `error` | When |
+|---|---|---|
+| 404 | `not_found` | Not the caller's booking, RTC disabled, or channel is not `rtc` |
+| 409 | `too_early` | Before `joinable_from` |
+| 409 | `ended` | After `effective_ends_at`, or generation `ending` or `ended` |
+| 409 | `switched_to_link` | Booking moved to LNK |
+| 423 | `ineligible` | Provider no longer eligible, or account inactive |
+| 503 | `media_unavailable` | LiveKit API failed or unconfirmed deadline record; nothing issued |
+| 503 | `config_unsafe` | Auto-create guard tripped (PoC `configurationSafe`) |
+| 429 | `throttled` | Rate limit |
+
+### 3.3 Activate (R4)
+- **Request:** `{ "participant_sid": "PA_…" }`. The browser session must be the one the grant was issued to.
+- **200:** `{ "server_time": "…", "permissions": { "publish": ["camera","microphone"], "subscribe": true }, "effective_ends_at": "…" }`. Audio mode publishes `["microphone"]` only.
+- **Errors:**
+  - `404 not_found`: unknown, revoked or foreign grant;
+  - `409 not_connected`: no such participant in the room;
+  - `409 identity_mismatch`;
+  - `410 expired`: the connect window passed;
+  - `503 media_unavailable`.
+- **Idempotency:** a repeated activation of the same grant with the same sid returns 200.
+
+### 3.4 Extend (R5, provider only)
+- **Request:** `{ "minutes": 5 | 10 | 15, "request_id": "<uuid from client>" }`.
+- **200:** `{ "server_time": "…", "effective_ends_at": "…", "extended_seconds": 600, "state": "confirmed" }`.
+
+**Errors (codes mirror the PoC `SessionExtension::MESSAGES`):**
+
+| Status | `error` |
+|---|---|
+| 403 | `not_provider` |
+| 409 | `window_not_open` |
+| 409 | `final_seconds` (RTC-EXT-15) |
+| 409 | `already_extended` |
+| 409 | `ended` |
+| 409 | `conflict` (provider busy, or a buffer conflict with another booking) |
+| 409 | `unavailable` (outside availability rules, or a block or closure) |
+| 422 | `invalid_minutes` |
+| 503 | `not_confirmed` (media server did not confirm; reverted, end unchanged) |
+
+- **Idempotency:** `request_id` is stored in the event detail. A repeated request with the same id returns the first outcome.
+- **Broadcast:** on success the server writes the room metadata record. Both clients observe `RoomMetadataChanged` and call R2, so the beneficiary's notification always comes from server state (RTC-EXT-06).
+
+### 3.5 Admission (R7, Caddy only)
+- **Input:** Caddy forwards `Cookie`, `Origin`, `X-Forwarded-Host`, `X-Forwarded-Uri` (with the `access_token` query) and `X-Forwarded-For`.
+- **Output:**
+  - `200` with an empty body means admit;
+  - `401` or `403` with an empty body means refuse.
+- **No body detail** reaches the client. The refusal reason is recorded as an `admission_refused` event with the `refusal` code only.
+- **Loopback-only:** requests from any address other than loopback get `404`.
+
+### 3.6 Fallback (R10, then the existing LNK route)
+**R10 request:** `{ "reason": "<text, required>", "confirm_permanent": true }`. Without `confirm_permanent`, the response is `422`.
+
+**R10 responses:**
+
+| Status | Body | Meaning |
+|---|---|---|
+| 202 | `{ "state": "ending" }` | Accepted; deletion in progress |
+| 200 | `{ "state": "ended", "verified": true }` | Deletion verified; the LNK form is enabled |
+| 409 | `{ "error": "end_unverified" }` | Fallback stays blocked (RTC-FR-13) |
+| 409 | `{ "error": "already_link" }` | The booking is already on the external link |
+
+**Semantics (N-04):**
+- `verified: true` only after two absent reads at least 2 s apart, with all grants revoked (ANIS-RTC-005 §11). A sent delete is never reported as verified.
+- The switch is audited with actor and reason.
+- Booking status, session result and `ends_at` are unchanged.
+
+**Then** the existing `setMeetingLink` route accepts a link for this booking, because the channel now resolves to `link` permanently (N-04-C05). R3 for this booking returns `channel_link` from the claim commit onward.
+
+### 3.7 Meeting settings (R12, N-01)
+**GET response:**
+
+```json
+{
+  "technical_switch": "off",
+  "default_channel": "link",
+  "effective_default": "link",
+  "changed_at": "…",
+  "history": [ { "at": "…", "actor": "<display name>", "from": "link", "to": "rtc", "reason": "…" } ]
+}
+```
+
+- `default_channel` and `changed_at` come from the `rtc_settings` row ([Database §3.4](ANIS-RTC-005-DATABASE.md); C-01).
+- `history` comes from `audit_logs`, for display only. It never decides the value (C-01-C07).
+- When the row is unreadable, `default_channel` is `null` and the body carries `error: "setting_unavailable"`.
+
+**PUT request:** `{ "default_channel": "rtc" | "link", "expected_current": "rtc" | "link", "reason": "<text, required>" }`. `expected_current` is the value the page showed.
+
+| Status | Meaning |
+|---|---|
+| 200 | Saved and audited in one transaction (C-01-C08). Applies to bookings confirmed from now on; no existing booking changes (C-01-C10). When the technical switch is off, the body carries `effective_default: "link"` and a `notice: "switch_off"`. Saving `rtc` is allowed, but the effective default stays `link` (N-01-C07). When the new value equals the current one, nothing is written and the body carries `notice: "unchanged"` |
+| 403 / 404 | Not an authorized administrator (C-01-C05) |
+| 409 `stale` | The current value differs from `expected_current`: another administrator changed it. Nothing is written; the body carries the current value |
+| 422 | Missing reason or an invalid value |
+| 503 `setting_unavailable` | The `rtc_settings` row is missing or invalid. Nothing is written; the runbook restores the row (C-01-C11) |
+
+**Never returned:** keys, secrets, server addresses or any LiveKit configuration (N-01-C08).
+
+## 4. Webhook contract (R8)
+- **Request:** `Content-Type: application/webhook+json`; `Authorization: <JWT>`. The JWT has `iss` = API key and a `sha256` claim of the raw body. The body is a LiveKit `WebhookEvent` (`event`, `id`, `createdAt`, `room`, `participant`).
+- **Verify:**
+  1. JWT signature (HS256, LiveKit secret).
+  2. `exp`/`nbf` with 10 s tolerance.
+  3. Body hash equality.
+  4. On any failure, `401` and nothing stored.
+- **Idempotency:** insert the event with `external_id = id`. On a duplicate, return `200` and skip.
+- **Handled:** `participant_joined` (sweep), `participant_left`, `room_finished`, `room_started`.
+- **Ignored but logged:** `track_*`.
+- **Responses:** `200` within 1 s. Heavy work (sweep, delete) runs after the response, or through the enforcer.
+- **No effect on bookings or results** (RTC-DEC-15).
+
+## 5. Flows (sequence summaries)
+
+| Flow | Steps |
+|---|---|
+| **Join** | R1 page → R2 state → device check (local only) → R3 join → `Room.connect(ws_url, token)` (Caddy R7 admits) → R4 activate → publish |
+| **Extension** | Provider R2 shows options from `opens_at` → R5 → server T1 → deadline record → T2 → 200 → metadata change → both clients R2 → countdown updated; beneficiary banner |
+| **Reconnection** | Client `Reconnecting` → `Reconnected` (same grant; admission still valid) → R2 re-sync. On `Disconnected` with reason ≠ server end, the user may press "Rejoin" → R3 → R4 (the old connection is replaced) |
+| **Revocation** | Booking change (cancel, reschedule, reassign, close) or R9 → generation `ending`, grants revoked → enforcer deletes the room → clients receive `Disconnected(ROOM_DELETED)` → R2 shows `ended` or `switched_to_link` |
+| **Fallback** | Admin R10 → `ending` → verified → admin stores the link (existing LNK) → participants' R2 shows `channel: link`, and the page reveals the link through the existing LNK rule |
+| **Deadline** | Agent and enforcer at `effective_ends_at` → room deleted → `Disconnected` → page shows "انتهت الجلسة"; R3 returns `ended` |
+
+## 6. Session states seen by the client
+| `channel` | `meeting.status` | UI state ([Frontend](ANIS-RTC-005-FRONTEND.md)) |
+|---|---|---|
+| `none` | — | No meeting block (in person, cancelled, ended) |
+| `link` | — | Existing LNK behaviour |
+| `rtc` | `none`, `provisioned` | Before start: device check from 10 minutes before; join disabled until `joinable_from` |
+| `rtc` | `live` | Join or in-room |
+| `rtc` | `ending` | "Ending…"; no join |
+| `rtc` | `ended` | "Session ended"; no rejoin |
+| `rtc_unavailable` | any | "The integrated meeting is temporarily unavailable"; no join (ANIS-RTC-005 §6.4) |
+| `link` after a switch | — | Existing LNK link, visible until `effective_ends_at` |
+
+## 7. Open contract items
+| ID | Item | To settle in |
+|---|---|---|
+| CT-01 | Admission cookie across `anis.*` and `rtc.*` host names (parent-domain cookie vs handshake) | RTC-06, after the D-04 names |
+| CT-02 | Exact throttle values | RTC-06 |
+| CT-03 | Whether R6 "leave" should end the room when the provider leaves | Owner, if needed; the default keeps the room until the deadline (RTC-DEC-07) |
+
+## 8. Change log
+| Version | Date | Change |
+|---|---|---|
+| 0.1.0 | 2026-12-10 | First version (RTC-05) |
+| 0.2.0 | 2026-12-10 | R12 meeting settings (N-01); `rtc_unavailable` channel (N-02); permanent fallback semantics and verification rule for R10 (N-04); `effective_ends_at` for display (F-02) |
+| 0.2.1 | 2026-12-10 | C-01: R12 reads and writes `rtc_settings`; history from `audit_logs` for display only; `expected_current`, `409 stale`, `422`, `503 setting_unavailable` and `notice: "unchanged"` |
+| 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |

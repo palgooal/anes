@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 
 sys.stdout.reconfigure(encoding='utf-8')
 sys.path.insert(0, sys.argv[1])
-from reqdata import (AC, ACCEPTANCE_DATE, ADDENDUM_A, ADDENDUM_A_DATE, ADDENDUM_A_SCOPE, ADOPTED, ADOPTION_DATE, DEC_AQ, DEC_STATUS, DECISIONS, DRAFT, EXTENSION_DECISION_DATE, FINDINGS,  # noqa: E402
+from reqdata import (AC, ACCEPTANCE_DATE, ADDENDUM_A, ADDENDUM_A_DATE, ADDENDUM_A_SCOPE, ADDENDUM_B, ADDENDUM_B_DATE, ADDENDUM_B_NOTES, ADOPTED, ADOPTION_DATE, DEC_AQ, DEC_STATUS, DECISIONS, DRAFT, EXTENSION_DECISION_DATE, FINDINGS,  # noqa: E402
                      OWNER_RULE, R, REQ_EXT, REVISION_DATE, STUDY_BASELINE_STATUS)
 
 OUT = sys.argv[2]
@@ -144,6 +144,14 @@ for a in ADDENDUM_A:
 L.append('\n**First-release scope freeze (RTC-DEC-22):**\n')
 for a in ADDENDUM_A_SCOPE:
     L.append('- ' + a)
+L.append(f'\n## Addendum B — Owner decisions of {ADDENDUM_B_DATE} for RTC-05 (D-01 to D-14)\n')
+L.append('Source: «ANIS — RTC-05 Architecture & Design Authorization». The body and Addendum A above are unchanged (revision ' + VERSION + '). A revised row supersedes the body wording of the same identifier from the date shown; the earlier wording stays above as history. These rows are owner-directed and not verified in ANIS. Full decision text: `../05-integration/RTC-05-OWNER-DECISION-REGISTER.md`.\n')
+L.append('| ID | Description | Decision | Design reference | Release | Prio | PoC evidence |\n|---|---|---|---|---|---|---|')
+for a in ADDENDUM_B:
+    L.append('| ' + ' | '.join(a) + ' |')
+L.append('\n**Scope notes (D-11, D-03):**\n')
+for a in ADDENDUM_B_NOTES:
+    L.append('- ' + a)
 open(f'{OUT}/02-ANIS-RTC-001-Requirements-Draft.md', 'w', encoding='utf-8', newline='\n').write('\n'.join(L) + '\n')
 
 # ---------- ANIS-RTC-004 traceability (package file 05) ----------
@@ -188,6 +196,11 @@ T.append('| Requirement | Owner decision | Finding or design reference | PoC evi
 for a in ADDENDUM_A:
     T.append(f'| {a[0]} | {a[2]} | {a[3]} | {a[6]} | Not verified in ANIS; PoC evidence only |')
 T.append('\nRelated decisions without a new requirement: RTC-DEC-18 (finding classification), RTC-DEC-20 (extension consistency, DLA-14), RTC-DEC-21 (Linux operational verification, planning only), RTC-DEC-22 (first-release scope freeze). See the RTC-04 Engineering Acceptance Report, sections 11 to 16.')
+T.append(f'\n## 6. Addendum B — Owner decisions of {ADDENDUM_B_DATE} for RTC-05\n')
+T.append('| Requirement | Owner decision | Design reference | PoC evidence | Verification status |\n|---|---|---|---|---|')
+for a in ADDENDUM_B:
+    T.append(f'| {a[0]} | {a[2]} | {a[3]} | {a[6]} | Not verified; design only (RTC-05) |')
+T.append('\nRTC-DEC-01 is revised by D-07 (2026-12-10); its earlier wording and status are kept in the RTC Decision Matrix §9. RTC-BR-04 (one active channel) and RTC-FR-13 (manual fallback) are unchanged and apply to the revised RTC-FR-21. Full traceability of D-01 to D-14, LB-01 to LB-10 and the new tests: `../05-integration/ANIS-RTC-005-SCOPE-TRACEABILITY.md`.')
 open(f'{OUT}/05-Requirements-Traceability-Matrix.md', 'w', encoding='utf-8', newline='\n').write('\n'.join(T) + '\n')
 
 # ---------- ANIS-RTC Owner Requirements Baseline v1.0 ----------

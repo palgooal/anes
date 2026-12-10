@@ -258,3 +258,13 @@ Methods: DR document review; MT manual test matrix; AT automated test (at implem
 | RTC-FR-22 | RTC-DEC-22 revision of 2026-12-07 (final scope) | — | None: not implemented in the PoC | Not verified in ANIS; PoC evidence only |
 
 Related decisions without a new requirement: RTC-DEC-18 (finding classification), RTC-DEC-20 (extension consistency, DLA-14), RTC-DEC-21 (Linux operational verification, planning only), RTC-DEC-22 (first-release scope freeze). See the RTC-04 Engineering Acceptance Report, sections 11 to 16.
+
+## 6. Addendum B — Owner decisions of 2026-12-10 for RTC-05
+
+| Requirement | Owner decision | Design reference | PoC evidence | Verification status |
+|---|---|---|---|---|
+| RTC-FR-21 (revised) | RTC-DEC-01 revision of 2026-12-10 (D-07; refined by N-01, N-02, N-04) | ANIS-RTC-005 §6, §11 | None: provisioning is new; PoC rooms were created by a control call | Not verified; design only (RTC-05) |
+| RTC-EXT-16 | RTC-DEC-07; D-09 (Option B, conditions C01 to C10) | ANIS-RTC-005 §7; ANIS-RTC-005-DATABASE §6 | None: the PoC used synthetic conflict fixtures (RTC-EXT-07) | Not verified; design only (RTC-05) |
+| RTC-PRV-09 | D-08 (modified Option A) | ANIS-RTC-005-THREAT-MODEL T-16 | Partly: PoC used synthetic role identities | Not verified; design only (RTC-05) |
+
+RTC-DEC-01 is revised by D-07 (2026-12-10); its earlier wording and status are kept in the RTC Decision Matrix §9. RTC-BR-04 (one active channel) and RTC-FR-13 (manual fallback) are unchanged and apply to the revised RTC-FR-21. Full traceability of D-01 to D-14, LB-01 to LB-10 and the new tests: `../05-integration/ANIS-RTC-005-SCOPE-TRACEABILITY.md`.
