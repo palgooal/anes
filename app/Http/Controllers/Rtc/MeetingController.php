@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Controllers\Rtc;
+
+use App\Http\Controllers\Controller;
+use App\Services\Rtc\RtcActivation;
+use App\Services\Rtc\RtcExtension;
+use App\Services\Rtc\RtcJoin;
+use App\Services\Rtc\RtcRefused;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * The meeting endpoints of a signed-in participant (ANIS-RTC-005-CONTRACTS R3, R4, R5): same-origin
+ * JSON with the session cookie and CSRF token. Every answer is not cacheable. Each service derives the
+ * caller's role again; an unknown or foreign booking or grant is a 404 (CONTRACTS 2).
+ */
+class MeetingController extends Controller
+{
+    public function join(Request $request, int $booking, RtcJoin $join): JsonResponse
+    {
+        return $this->answer(fn () => $join->join($booking, $request->user(), $request->session()->getId(),
+            $request->input('mode'), (string) $request->input('proof')));
+    }
+
+    public function activate(Request $request, string $joinId, RtcActivation $activation): JsonResponse
+    {
+        return $this->answer(fn () => $activation->activate($joinId, $request->user(), $request->session()->getId(), $request->input('participant_sid')));
+    }
+
+    public function extend(Request $request, int $booking, RtcExtension $extension): JsonResponse
+    {
+        return $this->answer(fn () => $extension->extend($booking, $request->user(), $request->input('minutes'), $request->input('request_id')));
+    }
+
+    private function answer(Closure $operation): JsonResponse
+    {
+        try {
+            $response = response()->json($operation());
+        } catch (RtcRefused $refused) {
+            $response = response()->json([
+                'error' => $refused->reason, 'message' => $refused->getMessage(),
+                'server_time' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.v\Z'),
+            ], $refused->status());
+        }
+
+        return $response->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache');
+    }
+}

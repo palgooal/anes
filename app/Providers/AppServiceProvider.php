@@ -6,6 +6,8 @@ use App\Models\User;
 use App\PhoneNumber;
 use App\Services\Availability\AvailabilityImpact;
 use App\Services\Booking\BookingImpact;
+use App\Services\Rtc\LiveKitProvider;
+use App\Services\Rtc\RtcProvider;
 use App\UserRole;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -23,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(RtcProvider::class, LiveKitProvider::class);
         // The real impact check (BKE-FR-21).
         $this->app->bind(AvailabilityImpact::class, BookingImpact::class);
     }
@@ -82,6 +85,12 @@ class AppServiceProvider extends ServiceProvider
          * what was refused with 429.
          */
         RateLimiter::for('whatsapp-webhook', fn (Request $request) => Limit::perMinute(600)->by('whatsapp-webhook:'.$request->ip()));
+
+        /** Integrated meetings (ANIS-RTC-005-CONTRACTS 1): the PoC values, per user; the exchange per address. */
+        RateLimiter::for('rtc-join', fn (Request $request) => Limit::perMinute(60)->by('rtc-join:'.$request->user()?->getKey()));
+        RateLimiter::for('rtc-activate', fn (Request $request) => Limit::perMinute(120)->by('rtc-activate:'.$request->user()?->getKey()));
+        RateLimiter::for('rtc-extend', fn (Request $request) => Limit::perMinute(120)->by('rtc-extend:'.$request->user()?->getKey()));
+        RateLimiter::for('rtc-exchange', fn (Request $request) => Limit::perMinute(60)->by('rtc-exchange:'.$request->ip()));
 
         ResetPassword::toMailUsing(function (User $user, string $token): MailMessage {
             $url = route('password.reset', ['token' => $token, 'email' => $user->email]);

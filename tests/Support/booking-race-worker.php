@@ -2,7 +2,6 @@
 
 use App\MeetingChannel;
 use App\Models\Booking;
-use App\Models\BookingRtcSession;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
@@ -13,7 +12,13 @@ use App\Services\Booking\BookingAdmin;
 use App\Services\Booking\BookingRefused;
 use App\Services\Booking\BookingService;
 use App\Services\Catalog\ServiceManager;
+use App\Services\Rtc\RtcActivation;
+use App\Services\Rtc\RtcAdmissionExchange;
 use App\Services\Rtc\RtcChannelSetting;
+use App\Services\Rtc\RtcExtension;
+use App\Services\Rtc\RtcProvider;
+use App\Services\Rtc\RtcRefused;
+use App\Services\Rtc\RtcRollbackGuard;
 use App\Services\Rtc\RtcSettingRefused;
 use App\Services\Sessions\SessionResultRefused;
 use App\Services\Sessions\SessionResults;
@@ -25,6 +30,8 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Tests\Support\FakeRtcProvider;
 use Tests\Support\TestDatabaseGuard;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -38,14 +45,27 @@ try {
     }
     Http::preventStrayRequests();
     Notification::fake();
-    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 06:00:00', 'UTC'));
     $spec = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
+    CarbonImmutable::setTestNow(CarbonImmutable::parse($spec['now'] ?? '2026-12-01 06:00:00', 'UTC'));
     config(['anis_booking.live_approved' => true, 'anis_booking.mode' => $spec['mode'], 'anis_booking.demo_phones' => $spec['mode'] === 'demo' ? ['966551234567', '966551234568'] : []]);
     config(['services_catalog.in_person_enabled' => $spec['op'] === 'withdraw']);
     // RTC-06: the technical switch of integrated meetings, off unless the spec turns it on.
     config(['anis_rtc.enabled' => (bool) ($spec['rtc'] ?? false)]);
     // Further booking settings a race needs, such as a 15-minute slot interval.
     config($spec['config'] ?? []);
+    // RTC-06 B6/B7: the test's keys and an in-memory media server holding the rooms and
+    // connections the spec lists. Each worker has its own; no real media server is involved.
+    if (isset($spec['media'])) {
+        config(['anis_rtc.livekit.api_key' => 'APItest', 'anis_rtc.livekit.api_secret' => $spec['media']['secret'], 'anis_rtc.deadline_key' => $spec['media']['deadline_key']]);
+        $media = new FakeRtcProvider('APItest', $spec['media']['secret']);
+        foreach ($spec['media']['rooms'] ?? [] as $room) {
+            $media->rooms[$room] = ['metadata' => '', 'participants' => []];
+        }
+        foreach ($spec['media']['participants'] ?? [] as [$room, $identity, $sid, $joinId]) {
+            $media->connect($room, $identity, $sid, $joinId);
+        }
+        $app->instance(RtcProvider::class, $media);
+    }
     DB::connection()->getPdo();
     file_put_contents($spec['ready'], 'ready');
     $deadline = microtime(true) + 30;
@@ -88,35 +108,31 @@ try {
         'send' => $engine->sendCode($spec['booking'], $phone, $journey),
         'confirm' => $engine->confirm($spec['booking'], $phone, $journey)->reference,
         'verify' => $engine->verifyCode($spec['booking'], $phone, $journey, 'invalid'),
-        // Test stand-in for transaction T1 of a meeting extension (ANIS-RTC-005 7.2), until the
-        // extension service exists (B2, B6): the engine lock order, the capacity check through
-        // occupancy() and freeProviders(), then the extended end. The booking is first read
-        // without a lock, so this transaction's snapshot may predate a concurrent commit.
-        'extend' => DB::transaction(function () use ($engine, $spec) {
-            $found = Booking::query()->findOrFail($spec['booking']);
-            Service::query()->whereKey($found->service_id)->sharedLock()->firstOrFail();
-            ServiceProvider::query()->whereKey($found->reserved_provider_id)->lockForUpdate()->firstOrFail();
-            DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first();
-            $booking = Booking::query()->whereKey($found->id)->lockForUpdate()->firstOrFail();
-            $generation = BookingRtcSession::query()->where('active_booking_id', $booking->id)->lockForUpdate()->first();
-            if ($generation === null || $generation->status === 'ending' || $generation->extension_state !== null) {
-                return 'refused';
-            }
-            $from = $generation->effective_ends_at;
-            $to = $from->addMinutes($spec['minutes']);
-            $free = Closure::bind(function () use ($booking, $from, $to) {
-                $busy = $this->occupancy([$booking->reserved_provider_id], $from, $to, [$booking->id], true, $booking->is_demo);
+        // The real extension service, T1 and T2 (B7): "extended", or the refusal code.
+        'extend' => (function () use ($app, $spec, $actor) {
+            try {
+                $app->make(RtcExtension::class)->extend($spec['booking'], $actor(), $spec['minutes'], $spec['request_id'] ?? (string) Str::uuid());
 
-                return $this->freeProviders(['starts_at' => $from, 'ends_at' => $to, 'provider_ids' => [$booking->reserved_provider_id]], $busy, $booking->buffer_minutes) !== [];
-            }, $engine, BookingService::class)();
-            if (! $free) {
-                return 'conflict';
+                return 'extended';
+            } catch (RtcRefused $refused) {
+                return $refused->reason;
             }
-            $generation->forceFill(['effective_ends_at' => $to, 'extended_seconds' => $spec['minutes'] * 60, 'extension_state' => 'pending',
-                'extended_at' => CarbonImmutable::now('UTC'), 'deadline_seq' => $generation->deadline_seq + 1])->saveOrFail();
+        })(),
+        'close' => $admin()->close($actor(), $spec['booking'], true)->id,
+        'rtc-exchange' => $app->make(RtcAdmissionExchange::class)->exchange($spec['join_id'], $spec['code'], $spec['proof'])['max_age'] > 0,
+        'rtc-activate' => $app->make(RtcActivation::class)->activate($spec['join_id'], $actor(), $spec['session'], $spec['sid'])['permissions']['subscribe'],
+        // RTC-G2-OBS-03: take the rollback's named lock and keep this connection open until killed.
+        'rollback-lock-hold' => (function () use ($spec) {
+            RtcRollbackGuard::assertRollbackAllowed();
+            file_put_contents($spec['ready'].'-held', 'held');
+            if ($spec['fail'] ?? false) {
+                throw new RuntimeException('Simulated failure while the rollback lock is held.');
+            }
+            sleep(60);
 
-            return 'extended';
-        }),        'meeting-channel' => $app->make(RtcChannelSetting::class)->change($actor(), MeetingChannel::from($spec['to']), MeetingChannel::from($spec['expected']), 'Race test reason')['default_channel'],
+            return 'held';
+        })(),
+        'meeting-channel' => $app->make(RtcChannelSetting::class)->change($actor(), MeetingChannel::from($spec['to']), MeetingChannel::from($spec['expected']), 'Race test reason')['default_channel'],
         'rtc-rollback' => (function () {
             try {
                 Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
@@ -132,6 +148,8 @@ try {
 } catch (BookingRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
 } catch (SessionResultRefused $e) {
+    echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
+} catch (RtcRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);
 } catch (RtcSettingRefused $e) {
     echo json_encode(['result' => 'refused', 'reason' => $e->reason]);

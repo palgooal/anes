@@ -48,4 +48,10 @@ class BookingRtcSession extends Model
     {
         return $this->hasMany(RtcJoinGrant::class);
     }
+
+    /** The media server's room name: room_name and the generation, as the deadline agent checks it (RTC-DEC-17). */
+    public function mediaRoom(): string
+    {
+        return $this->room_name.'-g'.$this->generation;
+    }
 }

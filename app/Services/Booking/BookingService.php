@@ -663,7 +663,9 @@ class BookingService
     /**
      * Unreleased meeting holds by booking id (DATABASE 6.1, 6.2): the latest extended end of a
      * generation with an extension and no release, or null for a generation whose end is claimed
-     * but not verified. Generations without a hold are absent.
+     * but not verified. Generations without a hold are absent. An extended end is the later of
+     * effective_ends_at and the scheduled end plus extended_seconds, so a reverted extension keeps
+     * its time held until the earlier deadline is confirmed and its capacity released (7.2).
      *
      * @param  list<int>  $bookingIds
      * @return Collection<int, ?CarbonImmutable>
@@ -678,14 +680,32 @@ class BookingService
             ->where(fn ($query) => $query->where(fn ($extended) => $extended->where('extended_seconds', '>', 0)->whereNull('capacity_released_at'))
                 ->orWhere(fn ($ending) => $ending->where('status', 'ending')->whereNull('end_verified_at')))
             ->when($lock, fn ($query) => $query->lockForUpdate())->orderBy('id')
-            ->get(['id', 'booking_id', 'effective_ends_at', 'extended_seconds', 'capacity_released_at'])
+            ->get(['id', 'booking_id', 'scheduled_ends_at', 'effective_ends_at', 'extended_seconds', 'capacity_released_at'])
             ->groupBy('booking_id')
             ->map(fn ($generations) => $generations->filter(fn (BookingRtcSession $generation) => $generation->extended_seconds > 0 && $generation->capacity_released_at === null)
-                ->max('effective_ends_at'));
+                ->map(fn (BookingRtcSession $generation) => $generation->effective_ends_at->max($generation->scheduled_ends_at->addSeconds($generation->extended_seconds)))
+                ->max());
+    }
+
+    /**
+     * Whether the assigned provider is busy if this booking's meeting ends at $newEnd (meeting
+     * extension T1, D-09-C04). The caller holds the provider FOR UPDATE and the booking FOR UPDATE;
+     * the occupancy read is a locking read (F-03). The booking's own times and buffer are used as
+     * they are: only the end of its capacity moves.
+     */
+    public function extensionConflicts(Booking $booking, CarbonImmutable $newEnd): bool
+    {
+        $busy = $this->occupancy([$booking->reserved_provider_id], $booking->starts_at, $newEnd, [$booking->id], true, $booking->is_demo);
+        $slot = ['starts_at' => $booking->starts_at, 'ends_at' => $newEnd, 'provider_ids' => [$booking->reserved_provider_id]];
+
+        return $this->freeProviders($slot, $busy, $booking->buffer_minutes) === [];
     }
 
     /**
      * The provider with the fewest active bookings that local day, then the lowest id (BKE-TD-11).
+     * A booking closed or cancelled during a meeting that still holds capacity (F-01) is not
+     * counted: the count orders providers, while freeProviders() alone decides who is free
+     * (RTC-G2-OBS-02).
      *
      * @param  non-empty-list<int>  $free
      */

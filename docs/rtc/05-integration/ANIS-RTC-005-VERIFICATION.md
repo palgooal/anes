@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-VERIFICATION.md` |
-| Version | 0.2.2 |
-| Date | 2026-12-10 |
+| Version | 0.2.4 |
+| Date | 2026-12-11 |
 | Basis | D-06-C08, D-09-C09, D-12-C04/C05/C09, D-14-C10, N-01 to N-06, geographic clarification (2026-12-10); LB-01 to LB-10 (RTC-DEC-23); RTC-04 test matrix (140 tests: 126 PASS, 12 PARTIAL, 2 FAIL); ANIS testing policy (targeted tests first; full MariaDB at major closures; no parallel suites) |
-| Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. Nothing here has been run |
+| Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; 0.2.2 records the acceptance and 0.2.3 adds the open observations of §4B. Nothing in §1 to §4A has changed |
 
 ## 1. Principles
 - **No repeats without reason.** Accepted RTC-04 and LNK tests are not re-run unless the integration changes what they cover, or independent verification is needed (D-12-C09).
@@ -172,6 +172,53 @@ Set by the owner with the final acceptance of RTC-05 («ANIS — RTC-05 Official
 | RTC05-V02 | Verify the lock order and the safety of concurrent transactions, especially on MariaDB, and handle possible deadlocks | VER-DB-09; database §5.1 (step 6a) | Parallel confirmations and setting changes on MariaDB with real row locks: no deadlock in the documented order; each confirmation pins the value valid at its commit order; if MariaDB still reports a deadlock, the transaction rolls back whole and the outcome is recorded, not hidden |
 | RTC05-V03 | Prove that the second concurrent administrative request is refused with `409`, and that the lock alone is not taken as enough for this | VER-DB-09, VER-BE-28; [contracts](ANIS-RTC-005-CONTRACTS.md) R12 | Two administrators submit the same `expected_current`: one succeeds and the other gets `409 stale` with no row and no audit write. The test shows the refusal comes from the `expected_current` comparison made under the lock; a run without that comparison must fail the test |
 | RTC05-V04 | Verify that migration rollback is safe and that existing meeting-channel pins are not lost | VER-DB-07; database §7 | Rollback `--step=4` and re-apply on SQLite and MariaDB, with the setting reset (O-05) shown. **Open point for RTC-06:** the rollback in database §7 drops `booking_rtc_sessions`, which holds the pins, so as written a rollback loses them. RTC-06 must show how V04 is met before acceptance (for example a pre-rollback check or export of pins), and bring that choice to the owner; this document does not decide it. No pin may be lost or changed silently |
+## 4B. Open observations from the RTC-06 group reviews (owner, 2026-12-11)
+Recorded by the owner with the conditional acceptance of the second implementation group («ANIS — RTC-06 Group 2 Acceptance & Group 3 Authorization»). **Open requirements, not results:** none is closed without verification evidence, and RTC-06 is not accepted while any is open.
+
+| ID | Requirement (owner) | Context | Evidence expected |
+|---|---|---|---|
+| RTC-G2-OBS-01 | Prove that the original provider's capacity cannot be lost on a reschedule or reassignment while a meeting is active or its end is unverified, including concurrent cases and time boundaries | The hook of a reschedule or reassignment claims the generation's end, and its hold counts against the booking's current time and provider. Both operations refuse a booking whose start has passed, and a room is created only from the start time | Tests on the boundary minutes around the start and in parallel on MariaDB, showing that no reschedule or reassignment releases or moves the original provider's capacity while a room may exist |
+| RTC-G2-OBS-02 | Assess the effect of bookings that hold capacity on the least-busy provider choice, within the completion of B7 | `leastBusy()` counts active bookings only; a booking closed or cancelled during a meeting that still holds capacity (F-01) blocks time but is not counted | A decision with its reasoning, and tests of the chosen behaviour |
+| RTC-G2-OBS-03 | Verify the lifecycle of the rollback named lock: its release on failure or on a lost connection, and the recovery procedure after a partial rollback | `RtcRollbackGuard` holds a MariaDB named lock across the four `down()` calls; DDL is not atomic (V04-C03, C04 PARTIAL) | Tests for release on refusal, on an exception and on a closed connection; a written recovery procedure for a partial rollback, verified on the test database |
+
+## 4C. Evidence from RTC-06 group 3 (2026-12-11; not yet accepted by the owner)
+**Scope of this evidence:** ANIS code with an in-memory media server (`tests/Support/FakeRtcProvider.php`) whose tokens are signed and checked by the real `LiveKitProvider` code. **No real LiveKit, Caddy or TURN was run.** Nothing below closes a criterion that needs the media path (REPLAY-02 FAIL, SPK-17 FAIL, SPK-15 PARTIAL, LB-01 to LB-10, VER-INT, VER-LNX, VER-NET stay as they were).
+
+| Item | Status after group 3 | Evidence |
+|---|---|---|
+| CT-01-C01 to C12 | Implemented; tested at code level | `RtcJoinFlowTest` (SQLite): cookie attributes and no `Domain`, single use, 31 s → `410`, wrong origins incl. `null` and look-alike hosts, wrong host, preflight, GET `405`, code in URL ignored, wrong nonce, another grant's code, another browser session, eligibility change and booking close between issue and exchange. `RtcConcurrencyTest` (MariaDB): one code in three parallel processes → exactly one cookie |
+| CT-01-C13 | Implemented | Three configured host names, distinct and under one parent, else every RTC route `404`. No name adopted; no DNS change |
+| F-01 (real service) | Tested at code level | Close during an extended meeting keeps the extended time and buffer held (SQLite); extend vs close in parallel, three rounds (MariaDB): either extended and held, or ended and not extended |
+| F-03 | Tested at code level | Capacity races (hold, staff booking vs extension) now run the real `RtcExtension` on MariaDB: no double booking, no deadlock |
+| VER-DB-02 | Tested (MariaDB) | Two parallel extensions → one `extended`, one `already_extended`, one accepted event |
+| VER-DB-08 | Tested (MariaDB) | Two activations of the same role → one `live_key` |
+| RTC05-V02 | Extended, still **PARTIAL** | Mixed extension, staff booking, hold and close in parallel, three rounds: no deadlock reported. Not a load test; V02 needs the owner's review |
+| RTC05-V04 | **Open** (unchanged) | No change in group 3 |
+| Room name and the deadline agent | Checked | `room_name` is 32 hex characters, so `room_name-g<n>` has one suffix, at most 44 characters, and matches the agent's `/-g(\d+)$/`. Test: `^[0-9a-f]{32}-g1$` |
+| `request_id` in event detail | Contract conflict resolved | Contracts §3.4 needs it; Database §3.3 allow-list did not list it. Added to the allow-list (Database 0.3.0) |
+
+**RTC-G2-OBS-01 — evidence, proposed for closure by the owner:**
+- `BookingAdmin` refuses reschedule, reassignment and cancellation with `started` from `starts_at`, under the booking lock; a room is created only by a join at or after `starts_at` (join refuses `too_early` before).
+- Test at 1 s before the start: join refused; reassignment ends the generation immediately with no room (`room_created_at` null).
+- Test after the start, joined and extended: reschedule, reassign and cancel all refused `started`; time, provider, generation and held capacity unchanged.
+- The parallel case is the existing MariaDB test of a reschedule racing a confirmation (group 2) plus extend vs close above. A reschedule racing a join at exactly `starts_at` was not run in parallel; both decide under the booking row lock.
+
+**RTC-G2-OBS-02 — decision and evidence:** `leastBusy()` keeps counting active bookings only. Reason: it orders providers who are already free; whether a provider is free is decided only by `freeProviders()`, which does see held capacity. Counting a held booking would change the fairness order for a meeting that no longer exists as a booking. Test: a provider with only a held (closed, extended) meeting is blocked over the held time and still counts zero bookings in `leastBusy()`. The reasoning is in the method's PHPDoc. **For the owner to accept or change.**
+
+**RTC-G2-OBS-03 — evidence and recovery procedure:**
+- Tested on MariaDB in a separate process holding the named lock: (a) the process ends after an exception → lock free; (b) the process is killed (lost connection) → lock free within 10 s; afterwards the setting can change again. Release on a refused rollback is covered by the group 2 rollback tests.
+- **Recovery after a partial rollback** (a failure between two drops): 1. confirm no rollback runs (`SELECT IS_USED_LOCK('anis_rtc_rollback:<database>')` is null); 2. `php artisan migrate:status` shows which RTC migrations are still applied; 3. run `php artisan migrate` to re-create the dropped tables (they were empty, because the guard refused any rollback with data); 4. check the `rtc_settings` row is `link`. **Not yet verified by an injected failure between two drops**, so OBS-03 stays **PARTIAL**.
+
+**Owner review of group 3 (2026-12-11, «ANIS — RTC-06 Group 3 Acceptance & Group 4 Authorization"):** accepted at the level of code and tests (B2, B6, B7, CT-01 staged, F-01 and F-03 with the simulated media server, room name, the amend, `request_id`). Status after the review:
+- OBS-01 **PARTIAL** until a join racing a reschedule or reassignment at the start boundary is tested.
+- OBS-02 **closed** within its scope (the `leastBusy` / `freeProviders` separation is accepted).
+- OBS-03 **PARTIAL** until recovery after a real failure during a rollback is tested.
+- V02 and V04 **PARTIAL**.
+- CT-01-C04 final verification **open**: holding the code and the nonce together is not by itself independent proof of the original browser session.
+- **New requirement:** verify that no media can be published or received before R4 succeeds (needs the real media server).
+- `admission_hash` accepted on condition that the exchange state and the admission state are kept apart. Evidence: `test_the_exchange_state_and_the_admission_state_never_stand_for_each_other` (the code, join id or nonce never admit before the exchange; after it the cookie is not accepted as a code and the spent code is not accepted as a cookie). The separation is cryptographic: the exchange form is an HMAC with the application key that no cookie hash can equal without a SHA-256 preimage.
+
+**Amendment of the group 2 commit (documented at the owner's request):** the commit message of group 2 was corrected once with `git commit --amend` (reflog: `9476b5a` → `85dbc24`). Both commits have the same tree `ec8a445ae7870cf300f78af851a0f7d3251d3b72` and the same parent `a444ff5`, so the content did not change. No further amend was made.
 
 ## 5. Change log
 | Version | Date | Change |
@@ -180,3 +227,5 @@ Set by the owner with the final acceptance of RTC-05 («ANIS — RTC-05 Official
 | 0.2.0 | 2026-12-10 | VER-BE-18 to 27 (pinning, toggles, emergency disable, buffer exactness, F-01, permanent fallback, F-02, tokens, settings card); VER-DB-09 to 11; VER-LNX-10, 11; VER-FI-06; Internet tests refocused on Saudi ↔ Saudi with VER-NET-06 (route) and VER-NET-07 (developer track) |
 | 0.2.1 | 2026-12-10 | C-01: VER-BE-28 to 30 (`rtc_settings`, read and failure rules, history is not state); VER-DB-07 four migrations; VER-DB-09 on the setting row and two administrators. Nothing run |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change; new §4A records RTC05-V01 to V04 as RTC-06 acceptance requirements (not run); the RTC-06 row in §4 now names VER-BE 01 to 30 (it still said 01 to 27 after C-01 added 28 to 30) and §4A |
+| 0.2.3 | 2026-12-11 | §4B: open observations RTC-G2-OBS-01 to 03 recorded from the owner's group 2 review; no change to §1 to §4A |
+| 0.2.4 | 2026-12-11 | §4C: group 3 evidence (CT-01, F-01, F-03, VER-DB-02, 08, V02 extension, OBS-01 to 03, room name, amend record). Simulated media server only; no criterion closed |

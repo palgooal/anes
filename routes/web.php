@@ -10,6 +10,8 @@ use App\Http\Controllers\BookingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MyBookingsController;
+use App\Http\Controllers\Rtc\AdmissionController;
+use App\Http\Controllers\Rtc\MeetingController;
 use App\Http\Controllers\Staff\Availability\AvailabilityController;
 use App\Http\Controllers\Staff\BookingAdminController;
 use App\Http\Controllers\Staff\Catalog\ServiceController;
@@ -25,8 +27,12 @@ use App\Http\Controllers\Staff\TeamMemberStatusController;
 use App\Http\Controllers\Staff\WhatsAppSettingsController;
 use App\Http\Controllers\WhatsAppWebhookController;
 use Illuminate\Auth\Middleware\RequirePassword;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::get('/', HomeController::class)->name('home');
 
@@ -49,6 +55,23 @@ Route::prefix('booking')->group(function () {
 Route::middleware('throttle:whatsapp-webhook')->withoutMiddleware(PreventRequestForgery::class)->group(function () {
     Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('whatsapp.webhook.verify');
     Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('whatsapp.webhook');
+});
+
+/*
+| Integrated meetings (ANIS-RTC-005-CONTRACTS 2). Every route answers 404 while RTC_ENABLED is
+| false. The participant routes use the session and CSRF token of the ANIS page. The exchange
+| (CT-01) is answered on the signalling host only and the admission check on loopback only:
+| both run without session, CSRF and cookie encryption, and never create a session.
+*/
+Route::prefix('rtc')->middleware('auth')->group(function () {
+    Route::post('/bookings/{booking}/join', [MeetingController::class, 'join'])->whereNumber('booking')->middleware('throttle:rtc-join')->name('rtc.join');
+    Route::post('/grants/{joinId}/activate', [MeetingController::class, 'activate'])->where('joinId', '[A-Za-z0-9_-]{43}')->middleware('throttle:rtc-activate')->name('rtc.activate');
+    Route::post('/bookings/{booking}/extend', [MeetingController::class, 'extend'])->whereNumber('booking')->middleware('throttle:rtc-extend')->name('rtc.extend');
+});
+Route::withoutMiddleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])->group(function () {
+    Route::options('/rtc/session', [AdmissionController::class, 'preflight'])->middleware('throttle:rtc-exchange');
+    Route::post('/rtc/session', [AdmissionController::class, 'exchange'])->middleware('throttle:rtc-exchange')->name('rtc.exchange');
+    Route::get('/internal/rtc/admit', [AdmissionController::class, 'admit'])->name('rtc.admit');
 });
 
 /*

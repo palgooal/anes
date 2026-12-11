@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-OWNER-DECISION-REGISTER.md` |
-| Version | 0.2.2 |
-| Date | 2026-12-10 |
+| Version | 0.3.0 |
+| Date | 2026-12-11 |
 | Source | Owner messages «ANIS — RTC-05 Architecture & Design Authorization» (D-01 to D-14) and «ANIS — RTC-05 Final Architecture Revision Authorization» (N-01 to N-07 and the geographic scope clarification) and «ANIS — RTC-05 Targeted Final Revision — C-01 Authorization» (C-01), all 2026-12-10, after [RTC-INTEGRATION-READINESS-REVIEW.md](RTC-INTEGRATION-READINESS-REVIEW.md) |
 | Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. Association and legal approvals pending |
 | Central register | Pointer entries in [DECISION-LOG §10.17](../../00-governance/DECISION-LOG.md); RTC-DEC-01 revision in [RTC Decision Matrix §9](../01-requirements/RTC-DECISION-MATRIX.md) |
@@ -464,6 +464,31 @@ Source: «ANIS — RTC-05 Targeted Final Revision — C-01 Authorization». It a
 
 **Tables approved after C-01:** `booking_rtc_sessions`, `rtc_join_grants`, `rtc_session_events`, `rtc_settings`. The name `rtc_settings` was proposed by the owner and checked against the existing naming (`whatsapp_settings`).
 
+## 2D. CT-01 — Admission across host names (Option B; 2026-12-11; approved limited change)
+
+**Source:** owner message «ANIS — CT-01 Approval & RTC-06 Group 3 Continuation» (2026-12-11). It settles the open contract item CT-01 ([Contracts §7](ANIS-RTC-005-CONTRACTS.md)), raised in RTC-06 group 2.
+
+**Decision:** a secure one-time exchange code that results in an admission cookie for the RTC host only. This is a **limited architectural change** to Contracts §3.2 (R3 no longer sets the cookie) and adds route R13 (§3.2A). It adds no decision on tables, dependencies, DNS or names; the count of approved decisions stays 22 plus this change, recorded as **CT-01** and not renumbered. All earlier texts stay as they were.
+
+| Condition | Text (summary) | Implementation (RTC-06 group 3) |
+|---|---|---|
+| CT-01-C01 | Cryptographically secure random value, ≥ 256 bits | `random_bytes(32)`, base64url, 43 characters (`RtcGrantSecrets::random`) |
+| CT-01-C02 | Valid ≤ 30 s, single use | `exchange_seconds` = 30 from `issued_at`; `410 expired` after |
+| CT-01-C03 | Atomic consumption | Conditional `UPDATE … WHERE admission_hash = <expected>` under the grant row lock; one row or refusal. MariaDB race test with three processes |
+| CT-01-C04 | Bound to grant, generation, identity and browser session; binding verified at exchange | Keyed hash of code, nonce hash, generation id, identity and session hash; the nonce is checked at R13; the session is re-proven at R4. Limit stated in Contracts §3.2A |
+| CT-01-C05 | Eligibility re-checked at exchange | Role re-derived under the lock order; generation and channel re-read |
+| CT-01-C06 | Hash stored, not the value | `rtc_join_grants.admission_hash` holds the keyed exchange hash, then sha256 of the cookie |
+| CT-01-C07 | POST only; not in URL or logs; no-cache | JSON body only; `Cache-Control: no-store, private`; refusals log the code name only |
+| CT-01-C08 | Secure, HttpOnly, SameSite=Strict, no Domain, suitable expiry and Path | `Path=/rtc`, expiry effective end + 15 min, no `Domain` |
+| CT-01-C09 | CORS for the exact ANIS origin; Origin checked; no wildcard | Exact string comparison; `Vary: Origin`; other origins get `403` without CORS headers |
+| CT-01-C10 | Codes and grants revoked when eligibility or generation changes | Existing revocation in RtcProvisioner; an unconsumed code dies with its grant |
+| CT-01-C11 | Four tables; no new dependency | Existing `admission_hash` and `browser_session_hash` columns; no package |
+| CT-01-C12 | Tests: expiry, reuse, concurrency, origins, eligibility change | `RtcJoinFlowTest` (SQLite) and `RtcConcurrencyTest` (MariaDB) |
+| CT-01-C13 | Configurable ANIS, RTC and TURN host names, same registered domain; no final names; no DNS change | `RTC_HOST_ANIS`, `RTC_HOST_RTC`, `RTC_HOST_TURN`; distinct names under one parent, otherwise `404` |
+| CT-01-C14 | REPLAY-02, SPK-17 and SPK-15 stay open | Unchanged; they need the real media server |
+
+**Approval status:** approved by the owner 2026-12-11. It does not close any verification criterion; the media path and Caddy forwarding are unverified until a real LiveKit and Caddy run.
+
 ## 3. Decisions changed from the Readiness Review recommendation
 
 | Decision | Readiness Review recommendation | Owner decision | Effect |
@@ -530,3 +555,4 @@ The acceptance covers:
 | 0.2.0 | 2026-12-10 | N-01 to N-07 with all conditions (§2A); geographic scope clarification and the D-10-C03 / RTC-DEC-17 relation (§2B); D-11 correction note; conflict C-01 referenced; approvals table extended |
 | 0.2.1 | 2026-12-10 | C-01 decided, Option B modified, with C-01-C01 to C15 (§2C); amendment notes on D-06, N-01-C03, N-01-C04, N-01-C05, N-02-C08, N-02-C09 and N-04-C12, with the original texts kept; changed-decision and approvals rows. 22 decisions |
 | 0.2.2 | 2026-12-10 | Final acceptance recorded (§4A): RTC-05 — Completed — Owner Accepted (Architecture & Design); RTC05-V01 to V04 referenced; N-07-C01, C05 and the N-07 rows marked applied (DR-29); approvals rows for acceptance, commit and RTC-06. No decision text changed |
+| 0.3.0 | 2026-12-11 | CT-01 recorded as an owner-approved limited change, option B, with CT-01-C01 to C14 (§2D). No earlier decision text changed |

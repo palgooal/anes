@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-CONTRACTS.md` |
-| Version | 0.2.2 |
-| Date | 2026-12-10 |
+| Version | 0.3.0 |
+| Date | 2026-12-11 |
 | Basis | D-12-C03, N-01, N-02, N-04, C-01; [ANIS-RTC-005](ANIS-RTC-005.md); [Database](ANIS-RTC-005-DATABASE.md); RTC-04 PoC routes (PoC-verified shapes) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No route, controller or script exists. Route names are proposals |
 
@@ -35,6 +35,7 @@
 | R10 | `POST /staff/bookings/{booking}/rtc/switch-to-link` | web, auth, staff | Administrator | **Permanent** switch to the external link: end, revoke, verify (§3.6; N-04) |
 | R11 | `GET /staff/bookings/{booking}/rtc` | web, auth, staff | Administrator | Admin card state (no media, no identities) |
 | R12 | `GET` and `PUT /staff/settings/meetings` | web, auth, staff, `manage-meeting-channel` (proposed; same rule as `manage-bookings`) | Active administrator | Default meeting channel and the read-only switch state (§3.7; N-01) |
+| R13 | `OPTIONS` and `POST https://<rtc host>/rtc/session` | throttle; no session, no CSRF, no cookie encryption; signalling host only | The meeting page, cross-origin from the ANIS origin | One-time admission exchange: code → host-only admission cookie (§3.2A; CT-01, added 0.3.0) |
 
 **Binding and visibility:**
 - `{booking}` is bound by id.
@@ -69,8 +70,9 @@
 - `status` is one of `none` (not yet provisioned), `provisioned`, `live`, `ending` or `ended`.
 
 ### 3.2 Join (R3)
-**Request:** `{ "mode": "video" | "audio" }`.
+**Request:** `{ "mode": "video" | "audio", "proof": "<sha256 hex of a random nonce kept by the page>" }`.
 - `mode` is honoured only from the beneficiary, and only for the first join of a generation (RTC-DEC-02). For any other caller it is ignored.
+- `proof` (added 0.3.0, CT-01-C04): the page draws a nonce of 256 bits, keeps it in memory, and sends only its hash. Without a 64-hex `proof` the answer is `422 invalid_request`.
 
 **Response 200:**
 ```json
@@ -79,13 +81,13 @@
   "ws_url": "wss://rtc.<domain>",
   "token": "<LiveKit JWT, connect-only, no publish/subscribe>",
   "join_id": "<random, 43 chars>",
+  "exchange": { "url": "https://rtc.<domain>/rtc/session", "code": "<random, 43 chars>", "expires_at": "…" },
   "role": "beneficiary",
   "mode": "audio",
   "effective_ends_at": "…"
 }
 ```
-- **Header:** `Set-Cookie: __Secure-anis_rtc_adm=<secret>; Domain=rtc.<domain>; Path=/rtc; Secure; HttpOnly; SameSite=Strict`.
-- **Cookie domain:** the cookie must reach `rtc.*` from the ANIS page. The domain layout decides whether a parent-domain cookie or a top-level redirect handshake is used (to settle in RTC-06; the PoC used one host). Recorded as an open design item, **CT-01**.
+- **No cookie is set by R3** (changed in 0.3.0 by CT-01). The text of 0.2.2 is kept here for the record: *"Header: `Set-Cookie: __Secure-anis_rtc_adm=<secret>; Domain=rtc.<domain>; …`. The domain layout decides whether a parent-domain cookie or a top-level redirect handshake is used. Recorded as an open design item, CT-01."* A response from the ANIS host cannot set a cookie for the signalling host without widening it to the parent domain, which CT-01-C08 forbids. The page exchanges `exchange.code` at R13 instead (§3.2A).
 - **Idempotency:** a repeated join from the same browser and role revokes the previous non-activated grant and returns a new one (`superseded`). An activated grant is replaced only when the new grant activates (§3.3).
 
 **Errors:**
@@ -99,7 +101,35 @@
 | 423 | `ineligible` | Provider no longer eligible, or account inactive |
 | 503 | `media_unavailable` | LiveKit API failed or unconfirmed deadline record; nothing issued |
 | 503 | `config_unsafe` | Auto-create guard tripped (PoC `configurationSafe`) |
+| 422 | `invalid_request` | `proof` missing or malformed (0.3.0) |
 | 429 | `throttled` | Rate limit |
+
+### 3.2A Admission exchange (R13; CT-01, owner-approved option B)
+**Request:** `POST https://<rtc host>/rtc/session`, `Content-Type: application/json`, `credentials: "include"`, body `{ "join_id", "code", "proof": "<the nonce itself>" }`. The page sends it immediately after R3 and before connecting the WebSocket.
+
+**Checks, in this order, in one transaction under the approved lock order (Database §5):**
+1. R13 exists only on the configured signalling host; any other host → `404`. `RTC_ENABLED=false` → `404`.
+2. `Origin` must equal the configured ANIS origin exactly; otherwise `403 forbidden_origin` with no CORS headers. A body that is not JSON → `403` (no simple-request form posts). The code is read from the JSON body only; values in the URL are ignored (CT-01-C07).
+3. Format checks → `422 invalid_request`.
+4. Participants, booking `FOR UPDATE`, role re-derived (CT-01-C05); generation and grant `FOR UPDATE`.
+5. The stored `admission_hash` must equal `HMAC(app key, "rtc-exchange" | code | sha256(nonce) | generation id | identity | browser_session_hash)`. Any difference → `404` (CT-01-C04).
+6. Issued more than 30 s ago → `410 expired` (CT-01-C02). Role, channel or generation no longer valid → `404` (CT-01-C05, C10).
+7. Consumption is one conditional `UPDATE … SET admission_hash = sha256(cookie) WHERE id = ? AND revoked_at IS NULL AND admission_hash = <expected>`; exactly one row or the request fails (CT-01-C03).
+
+**Response 200:** `{ "server_time": "…" }` with
+`Set-Cookie: __Secure-anis_rtc_adm=<256-bit secret>; Path=/rtc; Expires=<effective end + 15 min>; Secure; HttpOnly; SameSite=Strict` — **no `Domain` attribute**, so the cookie belongs to the signalling host only (CT-01-C08). Headers: `Access-Control-Allow-Origin: <ANIS origin>` (never `*`), `Access-Control-Allow-Credentials: true`, `Vary: Origin`, `Cache-Control: no-store, private` (CT-01-C07, C09).
+
+**Preflight:** `OPTIONS` answers `204` with `Allow-Methods: POST`, `Allow-Headers: Content-Type`, `Max-Age: 600` for the ANIS origin only; any other origin → `403`.
+
+**Binding to the browser session (CT-01-C04), stated with its limit:** the signalling host never receives the ANIS session cookie, and CORS or SameSite alone do not prove a session. The binding is therefore carried as follows:
+- At R3 (same-origin, authenticated, CSRF-protected) the keyed exchange hash includes `browser_session_hash` and the hash of a nonce only that page holds.
+- At R13 the nonce must be presented; a code stolen from a response without the page's memory fails.
+- At R4 the ANIS session cookie must again match `browser_session_hash`, so media permissions are given only to the session that joined.
+- **Limit:** a script running inside the joining page itself (XSS) holds both the code and the nonce. That case is out of scope of the exchange and depends on the meeting page's own protections (CSP and output escaping), to be checked with the frontend page.
+
+**Errors:** `403 forbidden_origin`, `404 not_found`, `410 expired`, `422 invalid_request`, `429 throttled`. Each refusal writes `admission_refused` with the `refusal` code only (`exchange_mismatch`, `expired`, `revoked`, `ineligible`, `ended`, …).
+
+**Host names (CT-01-C13):** `RTC_HOST_ANIS`, `RTC_HOST_RTC` and `RTC_HOST_TURN` are configuration only. They must be three distinct host names under the same parent; otherwise every RTC route answers `404`. No final name is adopted and no DNS is changed.
 
 ### 3.3 Activate (R4)
 - **Request:** `{ "participant_sid": "PA_…" }`. The browser session must be the one the grant was issued to.
@@ -228,7 +258,7 @@
 ## 7. Open contract items
 | ID | Item | To settle in |
 |---|---|---|
-| CT-01 | Admission cookie across `anis.*` and `rtc.*` host names (parent-domain cookie vs handshake) | RTC-06, after the D-04 names |
+| CT-01 | Admission cookie across `anis.*` and `rtc.*` host names (parent-domain cookie vs handshake) | **Decided 2026-12-11 (owner, option B): one-time exchange code, host-only cookie (§3.2A).** Kept here for traceability |
 | CT-02 | Exact throttle values | RTC-06 |
 | CT-03 | Whether R6 "leave" should end the room when the provider leaves | Owner, if needed; the default keeps the room until the deadline (RTC-DEC-07) |
 
@@ -239,3 +269,4 @@
 | 0.2.0 | 2026-12-10 | R12 meeting settings (N-01); `rtc_unavailable` channel (N-02); permanent fallback semantics and verification rule for R10 (N-04); `effective_ends_at` for display (F-02) |
 | 0.2.1 | 2026-12-10 | C-01: R12 reads and writes `rtc_settings`; history from `audit_logs` for display only; `expected_current`, `409 stale`, `422`, `503 setting_unavailable` and `notice: "unchanged"` |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |
+| 0.3.0 | 2026-12-11 | CT-01 (owner-approved limited change, option B; Decision Register §2D): R3 no longer sets a cookie and returns `exchange`; R3 takes `proof`; new R13 exchange (§3.2A) with its binding mechanism and limit; `invalid_request`; configurable host names. The 0.2.2 cookie text is quoted, not deleted. No other contract changed |
