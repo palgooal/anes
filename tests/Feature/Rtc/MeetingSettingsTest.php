@@ -12,7 +12,9 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
+use PDOException;
 use RuntimeException;
 use Tests\Support\RemovesRowsBlockingRollback;
 use Tests\TestCase;
@@ -173,6 +175,35 @@ class MeetingSettingsTest extends TestCase
 
         $this->assertSame(['link'], DB::table('rtc_settings')->pluck('default_channel')->all());
         $this->assertSame(0, $this->auditCount());
+    }
+
+    /**
+     * RTC05-V02, a deadlock that persists past the retries. Simulated: every attempt's update
+     * fails with MariaDB error 1213 after the audit entry was written. Three real deadlocks in a
+     * row cannot be produced deterministically; the real deadlock and its retry are proven in
+     * RtcConcurrencyTest on MariaDB.
+     */
+    public function test_a_deadlock_on_every_attempt_rolls_back_whole_and_is_reported_not_hidden(): void
+    {
+        Exceptions::fake();
+        $attempts = 0;
+        $armed = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$attempts, &$armed) {
+            if ($armed && str_starts_with(strtolower(ltrim($query)), 'update') && str_contains($query, 'rtc_settings')) {
+                $attempts++;
+
+                throw new QueryException(DB::getDefaultConnection(), $query, [], new PDOException('SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'));
+            }
+        });
+
+        $this->change('rtc', 'link')->assertStatus(500);
+        // Disarmed before teardown, whose rollback check also updates the row.
+        $armed = false;
+
+        $this->assertSame(3, $attempts);
+        $this->assertSame(['link'], DB::table('rtc_settings')->pluck('default_channel')->all());
+        $this->assertSame(0, $this->auditCount());
+        Exceptions::assertReported(fn (QueryException $failure) => str_contains($failure->getMessage(), '1213 Deadlock found'));
     }
 
     public function test_the_history_never_decides_the_value_and_the_readiness_page_warns_on_a_mismatch(): void

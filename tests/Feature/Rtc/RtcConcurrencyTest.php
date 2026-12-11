@@ -11,6 +11,7 @@ use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
 use App\Services\Availability\AvailabilityService;
+use App\Services\Booking\BookingAdmin;
 use App\Services\Rtc\LiveKitProvider;
 use App\Services\Rtc\RtcJoin;
 use App\Services\Rtc\RtcProvider;
@@ -18,6 +19,7 @@ use App\Services\Rtc\RtcRollbackGuard;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -407,6 +409,33 @@ class RtcConcurrencyTest extends TestCase
         $this->assertSame(1, RtcJoinGrant::query()->whereNotNull('live_key')->count(), json_encode($results));
     }
 
+    /** VER-DB-01: after a reschedule, the provider's and the beneficiary's first joins in parallel provision one new generation. */
+    public function test_two_first_joins_after_a_reschedule_provision_one_new_generation(): void
+    {
+        $provider = $this->service->providers()->sole();
+        $patient = User::factory()->patient()->create();
+        $hosts = ['anis_rtc.hosts' => ['anis' => 'anis.example.test', 'rtc' => 'rtc.example.test', 'turn' => 'turn.example.test']];
+        foreach ([1, 2, 3] as $round) {
+            $booking = Booking::factory()->create([
+                'service_id' => $this->service->id, 'reserved_provider_id' => $provider->id, 'user_id' => $patient->id, 'status' => 'confirmed', 'confirmed_at' => now(),
+                'assigned_at' => now(), 'reference' => 'ANS-ENSURE0'.$round, 'is_demo' => true, 'starts_at' => '2026-12-06 06:00:00', 'ends_at' => '2026-12-06 07:00:00',
+                'duration_minutes' => 60, 'buffer_minutes' => 10,
+            ]);
+            BookingRtcSession::factory()->ended('rescheduled')->create(['booking_id' => $booking->id]);
+            $join = fn (int $actor) => ['op' => 'rtc-join', 'booking' => $booking->id, 'actor' => $actor, 'rtc' => true, 'now' => '2026-12-06 06:00:10', 'media' => $this->media(), 'config' => $hosts];
+
+            $results = $this->race([$join($provider->user_id), $join($patient->id)]);
+
+            $this->assertSame(['ok', 'ok'], array_column($results, 'result'), json_encode($results));
+            $this->assertEqualsCanonicalizing(['provider', 'beneficiary'], array_column($results, 'value'));
+            $generations = BookingRtcSession::query()->where('booking_id', $booking->id)->orderBy('generation')->get();
+            $this->assertSame([1, 2], $generations->pluck('generation')->all());
+            $this->assertSame(['ended', 'live'], $generations->pluck('status')->all());
+            $this->assertSame(2, DB::table('rtc_join_grants')->where('booking_rtc_session_id', $generations[1]->id)->count());
+            $this->clearMeetings();
+        }
+    }
+
     // --- B9: enforcer and webhooks (VER-BE-13, 16 with real row locks) -------------------------
 
     public function test_several_enforcers_at_once_end_a_meeting_once(): void
@@ -456,6 +485,94 @@ class RtcConcurrencyTest extends TestCase
 
         $this->assertEqualsCanonicalizing(['stored', 'duplicate', 'duplicate'], array_column($results, 'value'), json_encode($results));
         $this->assertSame(1, DB::table('rtc_session_events')->where('external_id', 'EV_race01')->count());
+    }
+
+    // --- B10: the switch to the external link against a join (VER-DB-11, N-04-C04) ------------
+
+    public function test_a_switch_to_the_link_and_a_join_in_parallel_never_leave_a_grant_after_the_claim(): void
+    {
+        $provider = $this->service->providers()->sole();
+        $hosts = ['anis_rtc.hosts' => ['anis' => 'anis.example.test', 'rtc' => 'rtc.example.test', 'turn' => 'turn.example.test']];
+        $outcomes = [];
+        foreach ([1, 2, 3, 4, 5, 6] as $round) {
+            $booking = Booking::factory()->create([
+                'service_id' => $this->service->id, 'reserved_provider_id' => $provider->id, 'status' => 'confirmed', 'confirmed_at' => now(), 'assigned_at' => now(),
+                'reference' => 'ANS-SWITCH0'.$round, 'is_demo' => true, 'starts_at' => '2026-12-06 06:00:00', 'ends_at' => '2026-12-06 07:00:00',
+                'duration_minutes' => 60, 'buffer_minutes' => 10,
+            ]);
+            BookingRtcSession::factory()->create(['booking_id' => $booking->id]);
+            $results = $this->race([
+                ['op' => 'rtc-join', 'booking' => $booking->id, 'actor' => $provider->user_id, 'rtc' => true, 'now' => '2026-12-06 06:00:10', 'media' => $this->media(), 'config' => $hosts],
+                ['op' => 'rtc-switch', 'booking' => $booking->id, 'actor' => $this->admin->id, 'rtc' => true, 'now' => '2026-12-06 06:00:10', 'media' => $this->media()],
+            ]);
+
+            $this->assertSame('ok', $results[1]['result'], json_encode($results));
+            $this->assertSame('claimed', $results[1]['value'], json_encode($results));
+            $joined = $results[0]['result'] === 'ok';
+            $outcomes[] = $joined ? 'joined-then-claimed' : $results[0]['reason'];
+            if (! $joined) {
+                $this->assertContains($results[0]['reason'], ['switched_to_link', 'media_unavailable'], json_encode($results));
+            }
+            $generation = BookingRtcSession::query()->where('booking_id', $booking->id)->sole();
+            $this->assertSame(['ending', 'switched_to_link'], [$generation->status, $generation->end_reason]);
+            // Whatever the order, no grant of this booking survives the claim.
+            $this->assertSame(0, DB::table('rtc_join_grants')->where('booking_rtc_session_id', $generation->id)->whereNull('revoked_at')->count(), json_encode($results));
+            $this->assertSame(1, AuditLog::query()->where('action', AuditAction::MeetingSwitchedToLink)->where('subject_id', $booking->id)->count());
+            $this->clearMeetings();
+        }
+        fwrite(STDERR, 'VER-DB-11 outcomes: '.implode(', ', $outcomes).PHP_EOL);
+    }
+
+    /**
+     * The interleaving that lost the switch's claim, made deterministic: the join's first
+     * transaction has passed, the switch claims and holds its locks, the join's second transaction
+     * takes its snapshot and then waits on the rows the switch holds. The pause is in the fake media server
+     * between the two transactions; ANIS code runs unchanged.
+     */
+    public function test_a_join_whose_second_transaction_waits_behind_the_switch_sees_its_claim(): void
+    {
+        $provider = $this->service->providers()->sole();
+        $booking = Booking::factory()->create([
+            'service_id' => $this->service->id, 'reserved_provider_id' => $provider->id, 'status' => 'confirmed', 'confirmed_at' => now(), 'assigned_at' => now(),
+            'reference' => 'ANS-SWITCHDT', 'is_demo' => true, 'starts_at' => '2026-12-06 06:00:00', 'ends_at' => '2026-12-06 07:00:00',
+            'duration_minutes' => 60, 'buffer_minutes' => 10,
+        ]);
+        BookingRtcSession::factory()->create(['booking_id' => $booking->id]);
+        $pause = sys_get_temp_dir().'/anis-rtc-pause-'.bin2hex(random_bytes(6));
+        $this->files = [...$this->files, $pause.'-paused', $pause.'-resume'];
+        $hosts = ['anis' => 'anis.example.test', 'rtc' => 'rtc.example.test', 'turn' => 'turn.example.test'];
+        config(['anis_rtc.enabled' => true, 'anis_rtc.hosts' => $hosts]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 06:00:10', 'UTC'));
+
+        $results = $this->race([
+            ['op' => 'rtc-join', 'booking' => $booking->id, 'actor' => $provider->user_id, 'rtc' => true, 'now' => '2026-12-06 06:00:10',
+                'media' => $this->media() + ['pause' => $pause], 'config' => ['anis_rtc.hosts' => $hosts]],
+        ], function () use ($booking, $pause) {
+            // 1. The join's first transaction is done; it waits in the media call.
+            $deadline = microtime(true) + 20;
+            while (! file_exists($pause.'-paused') && microtime(true) < $deadline) {
+                clearstatcache();
+                usleep(10000);
+            }
+            $this->assertFileExists($pause.'-paused');
+            $this->assertSame('provisioned', BookingRtcSession::query()->where('booking_id', $booking->id)->sole()->status);
+            // 2. The real switch claims the meeting and keeps its locks: its commit is held back.
+            DB::beginTransaction();
+            $this->assertSame('claimed', app(BookingAdmin::class)->switchToLink($this->admin, $booking->id, 'Deterministic interleaving test', true));
+            // 3. The join's second transaction starts.
+            touch($pause.'-resume');
+            // Its snapshot is already taken by the plain read of the booking (RtcAccess::lockParticipants);
+            // it now waits on the first row the switch holds.
+            $this->waitForQuery('from `users`%lock in share mode');
+            // 4. The claim commits while the join waits.
+            DB::commit();
+        });
+
+        $this->assertSame(['refused', 'switched_to_link'], [$results[0]['result'], $results[0]['reason'] ?? null], json_encode($results));
+        $generation = BookingRtcSession::query()->where('booking_id', $booking->id)->sole();
+        $this->assertSame(['ending', 'switched_to_link'], [$generation->status, $generation->end_reason]);
+        $this->assertSame(0, DB::table('rtc_join_grants')->where('booking_rtc_session_id', $generation->id)->count());
+        $this->assertSame(1, AuditLog::query()->where('action', AuditAction::MeetingSwitchedToLink)->where('subject_id', $booking->id)->count());
     }
 
     // --- RTC-G2-OBS-01: a join racing a reschedule or a reassignment across starts_at ----------
@@ -549,6 +666,33 @@ class RtcConcurrencyTest extends TestCase
         $this->assertSame(['ok', 'rtc'], [$after[0]['result'], $after[0]['value']]);
     }
 
+    public function test_a_rollback_that_fails_between_two_drops_is_recovered_by_migrate_with_nothing_lost(): void
+    {
+        $setting = DB::table('rtc_settings')->first(['default_channel', 'updated_at']);
+        // Another session reads rtc_join_grants in an open transaction: it holds that table's
+        // metadata lock, so the rollback's second drop waits, then fails for real.
+        DB::beginTransaction();
+        DB::table('rtc_join_grants')->first();
+
+        $results = $this->race([['op' => 'rtc-rollback-interrupted']], fn () => $this->waitForQuery('rtc_join_grants`'));
+        DB::rollBack();
+
+        $this->assertSame('failed:lock_wait_timeout', $results[0]['value']);
+        // The first drop was committed; the later tables are in place; the lock went with the process.
+        $this->assertSame([false, true, true, true], array_map(fn (string $table) => Schema::hasTable($table), RtcRollbackGuard::TABLES));
+        $this->assertFalse(RtcRollbackGuard::inProgress());
+        $this->assertEquals($setting, DB::table('rtc_settings')->first(['default_channel', 'updated_at']));
+
+        // Recovery: migrate restores the schema, and the next rollback, and the migrate after it, run in full.
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+        $this->assertSame([true, true, true, true], array_map(fn (string $table) => Schema::hasTable($table), RtcRollbackGuard::TABLES));
+        $this->assertSame('rolled_back', $this->race([['op' => 'rtc-rollback']])[0]['value']);
+        $this->assertSame([false, false, false, false], array_map(fn (string $table) => Schema::hasTable($table), RtcRollbackGuard::TABLES));
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+        $this->assertSame(['link'], DB::table('rtc_settings')->pluck('default_channel')->all());
+        $this->assertFalse(RtcRollbackGuard::inProgress());
+    }
+
     // --- V02: confirmations and changes under load -------------------------------------------
 
     public function test_many_confirmations_and_two_changes_in_parallel_stay_consistent(): void
@@ -581,6 +725,41 @@ class RtcConcurrencyTest extends TestCase
         $this->assertSame($audits->isEmpty() ? 'link' : $audits->last()->changes['default_channel']['new'], DB::table('rtc_settings')->value('default_channel'));
         $this->assertSame(1, DB::table('rtc_settings')->count());
         $this->assertSame(0, BookingRtcSession::query()->where('status', '<>', 'provisioned')->count());
+    }
+
+    /**
+     * V02, the deadlock clause: a real deadlock, reported by MariaDB, against a setting change.
+     * The change takes the actor's account shared and then waits on the setting row this test
+     * holds; this test then asks for the actor's account exclusively, which closes the cycle.
+     * This test's transaction has modified many rows, so MariaDB rolls the change back as the
+     * victim; the change's transaction is retried whole and records its outcome once.
+     */
+    public function test_a_real_deadlock_rolls_the_change_back_whole_and_its_retry_records_one_outcome(): void
+    {
+        Service::factory()->count(60)->create();
+        $deadlocks = fn (): int => (int) DB::selectOne("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'")->Value;
+        $before = $deadlocks();
+        DB::beginTransaction();
+        DB::table('services')->update(['updated_at' => now()]);
+        DB::table('rtc_settings')->lockForUpdate()->get();
+        DB::statement('SET SESSION innodb_lock_wait_timeout = 8');
+        $tookAccount = null;
+
+        $results = $this->race([['op' => 'meeting-channel', 'actor' => $this->admin->id, 'to' => 'rtc', 'expected' => 'link']], function () use (&$tookAccount) {
+            $this->waitForQuery('`rtc_settings`%for update');
+            $started = microtime(true);
+            DB::table('users')->where('id', $this->admin->id)->lockForUpdate()->first();
+            $tookAccount = microtime(true) - $started;
+            // No change and no audit entry of the victim remains while this transaction is open.
+            $this->assertSame(0, AuditLog::query()->where('action', AuditAction::MeetingChannelChanged)->count());
+            DB::commit();
+        });
+
+        $this->assertSame(1, $deadlocks() - $before, 'MariaDB reported one deadlock.');
+        $this->assertLessThan(5, $tookAccount, 'The account lock came from the deadlock victim\'s rollback, not a lock-wait timeout.');
+        $this->assertSame(['ok', 'rtc'], [$results[0]['result'], $results[0]['value'] ?? null], json_encode($results));
+        $this->assertSame(1, AuditLog::query()->where('action', AuditAction::MeetingChannelChanged)->count());
+        $this->assertSame(['rtc'], DB::table('rtc_settings')->pluck('default_channel')->all());
     }
 
     // --- V04-C04: the setting during a rollback ------------------------------------------------

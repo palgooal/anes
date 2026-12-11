@@ -8,6 +8,7 @@ use App\Models\RtcJoinGrant;
 use App\Models\RtcSessionEvent;
 use App\Models\RtcSetting;
 use App\Services\Rtc\RtcRollbackGuard;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Artisan;
@@ -96,6 +97,53 @@ class RtcMigrationTest extends TestCase
         }
         // Re-applying never restores the earlier value: an administrator sets it again (DATABASE 7).
         $this->assertSame(['link'], DB::table('rtc_settings')->pluck('default_channel')->all());
+    }
+
+    /**
+     * V04-C11, failure injection: the rollback fails right after rtc_join_grants is dropped, before
+     * its migration record is removed. Laravel runs a down() in a transaction only on PostgreSQL
+     * and SQL Server, so on SQLite as on MariaDB the drop stands while its record stays (V04-C03,
+     * accepted limitation). Nothing is lost (the guard allowed only empty tables), the setting is
+     * unchanged, and the recovery restores the schema: the rollback is run again to its end,
+     * then migrate.
+     */
+    public function test_a_rollback_that_fails_after_a_drop_is_recovered_with_nothing_lost(): void
+    {
+        $setting = DB::table('rtc_settings')->first(['default_channel', 'updated_at']);
+        $armed = true;
+        DB::listen(function (QueryExecuted $query) use (&$armed) {
+            if ($armed && str_starts_with(strtolower($query->sql), 'drop table') && str_contains($query->sql, 'rtc_join_grants')) {
+                throw new RuntimeException('Injected failure after the drop.');
+            }
+        });
+
+        try {
+            Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
+            $this->fail('The injected failure must stop the rollback.');
+        } catch (RuntimeException $failure) {
+            $this->assertSame('Injected failure after the drop.', $failure->getMessage());
+        }
+        $armed = false;
+
+        $this->assertSame([false, false, true, true], array_map(fn (string $table) => Schema::hasTable($table), RtcRollbackGuard::TABLES));
+        $this->assertSame(3, DB::table('migrations')->where('migration', 'like', '%rtc%')->count());
+        $this->assertEquals($setting, DB::table('rtc_settings')->first(['default_channel', 'updated_at']));
+
+        // The dropped table's record is still there, so migrate alone would skip it: the rollback is
+        // run again to its end (dropIfExists passes over the missing table), then migrate.
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => 3, '--force' => true]));
+        $this->assertSame([false, false, false, false], array_map(fn (string $table) => Schema::hasTable($table), RtcRollbackGuard::TABLES));
+        $this->assertSame(0, DB::table('migrations')->where('migration', 'like', '%rtc%')->count());
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+        $this->assertSame([true, true, true, true], array_map(fn (string $table) => Schema::hasTable($table), RtcRollbackGuard::TABLES));
+        $this->assertSame(4, DB::table('migrations')->where('migration', 'like', '%rtc%')->count());
+        $this->assertSame(['link'], DB::table('rtc_settings')->pluck('default_channel')->all());
+
+        // After recovery a full rollback and migrate run as usual.
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]));
+        $this->assertSame([false, false, false, false], array_map(fn (string $table) => Schema::hasTable($table), RtcRollbackGuard::TABLES));
+        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
+        $this->assertFalse(RtcRollbackGuard::inProgress());
     }
 
     public function test_rollback_is_refused_while_a_booking_is_pinned_even_after_its_meeting_ended(): void

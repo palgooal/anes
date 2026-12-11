@@ -135,11 +135,17 @@ class RtcJoin
             throw new RtcRefused($isProvider ? 'ineligible' : 'not_found');
         }
         $channel = $this->channel->resolve($booking, lock: true);
-        $latest = BookingRtcSession::query()->where('booking_id', $booking->id)->orderByDesc('generation')->first();
+        // A locking read: a plain read here returns the transaction's first snapshot, taken before the
+        // booking lock was granted, so a switch, cancel or reschedule committed meanwhile would be missed
+        // and the saved generation would overwrite its "ending" (found by VER-DB-11 on MariaDB).
+        $latest = BookingRtcSession::query()->where('booking_id', $booking->id)->orderByDesc('generation')->lockForUpdate()->first();
         $now = CarbonImmutable::now('UTC');
+        // From the commit of the switch's claim, before its end is verified (CONTRACTS 3.6, N-04-C05).
+        if ($latest?->end_reason === 'switched_to_link' && $booking->status === 'confirmed') {
+            throw new RtcRefused('switched_to_link');
+        }
         if ($channel !== ResolvedMeetingChannel::Rtc) {
             throw new RtcRefused(match (true) {
-                $latest?->status === 'ended' && $latest->end_reason === 'switched_to_link' => 'switched_to_link',
                 $channel === ResolvedMeetingChannel::None && $booking->status === 'confirmed' && $latest !== null => 'ended',
                 default => 'not_found',
             });

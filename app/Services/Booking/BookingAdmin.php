@@ -8,6 +8,7 @@ use App\DeliveryMethod;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\BookingMeetingLink;
+use App\Models\BookingRtcSession;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
@@ -318,6 +319,74 @@ class BookingAdmin extends BookingService
             $this->assignUrl($link ?? (new BookingMeetingLink)->forceFill(['booking_id' => $booking->id]), $url)
                 ->forceFill(['set_by' => $actor->id])->saveOrFail();
             $this->recordLink($actor, $existed ? AuditAction::BookingMeetingLinkReplaced : AuditAction::BookingMeetingLinkSet, $booking, $existed, true);
+
+            return $booking;
+        });
+    }
+
+    /**
+     * R10: switch the booking's integrated meeting to the external link, for good (ANIS-RTC-005 11;
+     * N-04). An explicit confirmation and a reason are required. In the booking's own lock order the
+     * generation is claimed and every grant revoked; the audit row carries the actor and the reason.
+     * The booking's status, result and ends_at are not touched (N-04-C08). Returns the claim's outcome
+     * (RtcProvisioner::switchToLink); the end is verified after commit (RtcFallback).
+     *
+     * @return 'claimed'|'closed'|'switched'|'ending'
+     */
+    public function switchToLink(User $actor, int $bookingId, ?string $reason, bool $confirmed): string
+    {
+        if (! $confirmed) {
+            throw new BookingRefused('confirm_permanent');
+        }
+        $reason = $this->reason($reason) ?? throw new BookingRefused('reason');
+
+        return $this->operate($actor, $bookingId, null, function (User $actor, Booking $found) use ($reason) {
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            $channel = $this->rtc->channelOf($booking, lock: true);
+            if ($channel === ResolvedMeetingChannel::None) {
+                return new BookingRefused($booking->delivery_method === DeliveryMethod::Remote ? 'meeting_over' : 'status');
+            }
+            // On the link already: by an earlier switch (reported as it is, nothing written), or never on RTC.
+            if ($channel === ResolvedMeetingChannel::Link) {
+                $latest = BookingRtcSession::query()->where('booking_id', $booking->id)->orderByDesc('generation')->lockForUpdate()->first();
+
+                return $latest?->status === 'ended' && $latest->end_reason === 'switched_to_link' ? 'switched' : new BookingRefused('already_link');
+            }
+            $outcome = $this->rtc->switchToLink($booking, $actor);
+            if (in_array($outcome, ['already_link', 'end_unverified'], true)) {
+                return new BookingRefused($outcome);
+            }
+            // Audited once, by the call that switched it; a repeated call only reports the state.
+            if (in_array($outcome, ['claimed', 'closed'], true)) {
+                AuditLog::record($actor, AuditAction::MeetingSwitchedToLink, AuditSubject::Booking, $booking->id, ['meeting_channel' => ['old' => 'rtc', 'new' => 'link']], $reason);
+                $this->event($booking, 'meeting_switched_to_link');
+            }
+
+            return $outcome;
+        });
+    }
+
+    /**
+     * R9 (RTC-FR-11): end the booking's integrated meeting now. The booking itself, its result and
+     * its time are unchanged (D-06-C09); the room is deleted and verified by the enforcer.
+     */
+    public function endMeeting(User $actor, int $bookingId, ?string $reason): Booking
+    {
+        $reason = $this->reason($reason) ?? throw new BookingRefused('reason');
+
+        return $this->operate($actor, $bookingId, null, function (User $actor, Booking $found) use ($reason) {
+            $booking = $this->confirmed($found);
+            if ($booking instanceof BookingRefused) {
+                return $booking;
+            }
+            if (! $this->rtc->endByAdministrator($booking, $actor)) {
+                return new BookingRefused('no_meeting');
+            }
+            AuditLog::record($actor, AuditAction::MeetingEndedByAdmin, AuditSubject::Booking, $booking->id, null, $reason);
+            $this->event($booking, 'meeting_ended_by_admin');
 
             return $booking;
         });

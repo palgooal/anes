@@ -32,13 +32,22 @@ use RuntimeException;
  * rollback started meanwhile is refused. SQLite has no named locks: there the protection is the
  * per-drop check only.
  *
- * Limits (V04-C03 and C04 stay PARTIAL): the drops are DDL, which MariaDB commits one by one,
- * so the four drops are not one atomic step. A failure between two drops leaves the later
- * tables in place and empty; running migrate again restores the schema, and no data is lost.
+ * Limits (V04-C03, PARTIAL, accepted by the owner): Laravel wraps a down() in a transaction only
+ * on PostgreSQL and SQL Server, so on SQLite and MariaDB each drop is committed on its own and
+ * the four drops are not one atomic step. A permitted rollback drops only empty tables (and the
+ * "link" row that migrate creates again), so a partial rollback loses no data. The recovery
+ * depends on where it failed:
+ * - before a drop: the tables not yet rolled back are in place with their migration records;
+ *   migrate restores the schema;
+ * - after a drop, before its migration record is removed (the case tested on SQLite and
+ *   MariaDB): run migrate:rollback again for the remaining RTC steps (dropIfExists passes over
+ *   the missing table), then migrate. Migrate alone would skip the table whose record remains.
+ * The guard checks again on every retry.
  *
  * There is no exceptional rollback path in this release: no flag, option or environment value
- * bypasses this check. An exceptional rollback needs its own approval, export and restore
- * verification (V04-C07 to C09), which are not implemented, so RTC05-V04 stays open (V04-C12).
+ * bypasses this check. Under amendment V04-A1, V04-C07 to C09 (independent approval, export and
+ * verified restore) do not apply to this release and remain mandatory for any future
+ * exceptional rollback, which needs its own decision and prior approval.
  */
 class RtcRollbackGuard
 {

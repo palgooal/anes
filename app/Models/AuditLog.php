@@ -40,7 +40,8 @@ class AuditLog extends Model
         // BKE-FR-25: operational fields only, never the seven beneficiary fields. A booking
         // the administrator enters also records its source and the attestation (MB-D1).
         // A meeting link is recorded as present or absent only, never the link (LNK-6).
-        'booking' => ['status', 'reserved_provider_id', 'assigned', 'starts_at', 'ends_at', 'source', 'identity_attested', 'meeting_link'],
+        // A switch to the external link records the channel only (rtc → link; N-04-C07).
+        'booking' => ['status', 'reserved_provider_id', 'assigned', 'starts_at', 'ends_at', 'source', 'identity_attested', 'meeting_link', 'meeting_channel'],
         // SR-4: the operational result, the version and the review only. Never a reason,
         // a note or a proposal: those stay encrypted in their own tables.
         'session_result' => ['outcome', 'version', 'review'],
@@ -54,7 +55,8 @@ class AuditLog extends Model
      *
      * @var list<AuditAction>
      */
-    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed, AuditAction::MeetingChannelChanged];
+    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed, AuditAction::MeetingChannelChanged,
+        AuditAction::MeetingSwitchedToLink, AuditAction::MeetingEndedByAdmin];
 
     /**
      * Get the attributes that should be cast.

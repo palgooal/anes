@@ -67,6 +67,7 @@ try {
         foreach ($spec['media']['participants'] ?? [] as [$room, $identity, $sid, $joinId]) {
             $media->connect($room, $identity, $sid, $joinId);
         }
+        $media->pauseOnCreate = $spec['media']['pause'] ?? null;
         $app->instance(RtcProvider::class, $media);
     }
     DB::connection()->getPdo();
@@ -131,6 +132,7 @@ try {
         })(),
         'close' => $admin()->close($actor(), $spec['booking'], true)->id,
         'rtc-join' => $app->make(RtcJoin::class)->join($spec['booking'], $actor(), 'race-session', null, hash('sha256', 'race-nonce'))['role'],
+        'rtc-switch' => $admin()->switchToLink($actor(), $spec['booking'], 'Race test reason for the switch', true),
         'rtc-enforce' => $app->make(RtcEnforcer::class)->run(),
         'rtc-webhook' => $app->make(RtcWebhook::class)->receive($spec['authorization'], $spec['body'])['outcome'],
         'rtc-exchange' => $app->make(RtcAdmissionExchange::class)->exchange($spec['join_id'], $spec['code'], $spec['proof'])['max_age'] > 0,
@@ -147,6 +149,18 @@ try {
             return 'held';
         })(),
         'meeting-channel' => $app->make(RtcChannelSetting::class)->change($actor(), MeetingChannel::from($spec['to']), MeetingChannel::from($spec['expected']), 'Race test reason')['default_channel'],
+        // A rollback that meets a real database failure part-way (RTC-G2-OBS-03): a short wait for
+        // metadata locks on this connection only, so a drop blocked by another session fails.
+        'rtc-rollback-interrupted' => (function () {
+            DB::statement('SET SESSION lock_wait_timeout = 5');
+            try {
+                Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
+
+                return 'rolled_back';
+            } catch (Throwable $failure) {
+                return 'failed:'.(str_contains($failure->getMessage(), 'Lock wait timeout') ? 'lock_wait_timeout' : $failure::class);
+            }
+        })(),
         'rtc-rollback' => (function () {
             try {
                 Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);

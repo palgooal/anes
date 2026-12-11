@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-CONTRACTS.md` |
-| Version | 0.3.1 |
+| Version | 0.3.2 |
 | Date | 2026-12-11 |
 | Basis | D-12-C03, N-01, N-02, N-04, C-01; [ANIS-RTC-005](ANIS-RTC-005.md); [Database](ANIS-RTC-005-DATABASE.md); RTC-04 PoC routes (PoC-verified shapes) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No route, controller or script exists. Route names are proposals |
@@ -41,6 +41,13 @@
 - `{booking}` is bound by id.
 - An unauthorized caller gets `404`, never `403`, so the existence of bookings is not revealed. This follows the existing booking pages.
 - Staff routes follow the existing `Staff\BookingAdminController` authorization.
+- **As implemented (0.3.2, group 5):**
+  - R9, R10 and R11 sit in the existing staff bookings group, so `{booking}` is bound by `reference` there, as for `staff.bookings.show`. The participant routes R1 to R6 are bound by id.
+  - Route names: `rtc.meeting` (R1), `rtc.state` (R2), `rtc.leave` (R6), `staff.bookings.rtc` (R11), `staff.bookings.rtc.end` (R9), `staff.bookings.rtc.switch` (R10).
+  - R1, R2 and R6 return `404` while `RTC_ENABLED=false`. R9, R10 and R11 stay reachable, so the administrator can still switch a pinned booking to the link (ANIS-RTC-005 §6.4).
+  - R9 to R11 carry the staff group's middleware (`role:staff`, `can:manage-bookings`): a staff account without that permission gets `403`, and a beneficiary is redirected to the portal, as on every staff booking route (`BookingAdminHttpTest`).
+  - Every R1, R2, R6 and R9 to R11 response is `Cache-Control: no-store`. R1 also sends `Referrer-Policy: no-referrer`.
+  - R1 is a minimal page in this phase. The full meeting interface belongs to RTC-07 (FRONTEND).
 
 ## 3. Contracts
 
@@ -68,6 +75,18 @@
 - `booking.effective_ends_at` is the end that the page uses for display, including after a fallback with an accepted extension (F-02).
 - `extension` is present for the provider only, and is advisory. R5 decides.
 - `status` is one of `none` (not yet provisioned), `provisioned`, `live`, `ending` or `ended`.
+- **As implemented (0.3.2, B11):**
+  - R2 only reads, under shared locks. It never creates a room, a grant or a generation.
+  - `meeting` also carries `end_reason` while `ending` or `ended`, so the page can tell an end at the deadline from an administrative end or a switch.
+  - A generation ended for a reschedule or a reassignment is reported as `none`, because the next R3 provisions a new one (VER-BE-07).
+  - `booking.effective_ends_at` is the accepted extension's end while its capacity is held, and the meeting end after a switch (F-02). Otherwise it is `ends_at`.
+  - `device_check_from` is the start minus 600 s. `extension.opens_at` is the effective end minus 300 s.
+- **R6 (as implemented):**
+  - It revokes only the caller's unrevoked grants for this browser session, with `revoke_reason = left`, and logs `grant_revoked`.
+  - After the commit it removes the caller's connection if that grant was activated.
+  - The room and the other party's grants stay.
+  - Response: `{ "server_time": "…", "left": true|false }`. Calling it a second time returns `left: false`.
+  - The admission check (R7) refuses the revoked grant from then on (VER-IT-04).
 
 ### 3.2 Join (R3)
 **Request:** `{ "mode": "video" | "audio", "proof": "<sha256 hex of a random nonce kept by the page>" }`.
@@ -188,7 +207,33 @@
 - The switch is audited with actor and reason.
 - Booking status, session result and `ends_at` are unchanged.
 
-**Then** the existing `setMeetingLink` route accepts a link for this booking, because the channel now resolves to `link` permanently (N-04-C05). R3 for this booking returns `channel_link` from the claim commit onward.
+**Then** the existing `setMeetingLink` route accepts a link for this booking, because the channel now resolves to `link` permanently (N-04-C05). R3 for this booking returns `409 switched_to_link` from the claim commit onward.
+
+**As implemented (0.3.2, B10):**
+- **Unified refusal (owner, 2026-12-11):** this paragraph said `channel_link` while the R3 error table (§3.2) names `409 switched_to_link`. The owner adopted `switched_to_link` for a booking switched permanently, and the text now says so. A join after the claim is refused `409 switched_to_link`, and so is the admission check (R7). `channel_link` is not a response code.
+- **Further refusals:**
+  - `422 confirm_permanent` when the confirmation is missing;
+  - `422 reason` when the reason is under 10 or over 500 characters;
+  - `409 meeting_over` when the meeting has ended.
+- **Repeating R10:**
+  - before the end is verified, it returns `202 ending` again;
+  - after it is verified, it returns `200 ended`;
+  - it never ends a new generation or audits twice.
+- **The switch:**
+  - It claims the generation (`ending`, `end_reason = switched_to_link`, `ended_by`) and revokes every grant in the same transaction.
+  - The room is deleted after the commit.
+  - `verified` follows the second absent read, at least `RtcEnforcer::SECOND_READ_SECONDS` after the first.
+- **A meeting that had already ended** gets a closing generation `n+1`, already `ended` with `switched_to_link`, so the channel resolves to `link` with no room to delete (DATABASE §5).
+- **R9:**
+  - `{ "reason": "<10 to 500 characters>" }`. It ends the active generation (`end_reason = admin`) and revokes its grants.
+  - Responses: `200 { "state": "ended", "verified": true }`, or `"ending"` while the deletion is not yet verified. With no active meeting: `409 no_meeting`.
+  - Audited as `booking.meeting_ended_by_admin`, with the reason.
+- **R11** returns:
+  - `channel` and `server_time`;
+  - `meeting`: generation, status, end reason, effective end, extension, claim and verification times, `end_unverified`, and the roles connected;
+  - `fallback`: `available`, `state`, `link_form_enabled`.
+  - No identity, name, token, URL or IP.
+- **Audit:** `booking.meeting_switched_to_link`, with the reason and `meeting_channel: rtc → link`.
 
 ### 3.7 Meeting settings (R12, N-01)
 **GET response:**
@@ -274,5 +319,6 @@
 | 0.2.0 | 2026-12-10 | R12 meeting settings (N-01); `rtc_unavailable` channel (N-02); permanent fallback semantics and verification rule for R10 (N-04); `effective_ends_at` for display (F-02) |
 | 0.2.1 | 2026-12-10 | C-01: R12 reads and writes `rtc_settings`; history from `audit_logs` for display only; `expected_current`, `409 stale`, `422`, `503 setting_unavailable` and `notice: "unchanged"` |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |
+| 0.3.2 | 2026-12-11 | RTC-06 group 5 (B10, B11): R1, R2, R6, R9, R10, R11 as implemented (§2, §3.1, §3.6); staff routes bound by reference; the conflict between §3.6 `channel_link` and the §3.2 table `switched_to_link` resolved in favour of the table, and §3.6 unified on `switched_to_link` after the owner's adoption. No contract shape changed |
 | 0.3.1 | 2026-12-11 | RTC-06 group 4 (B8, B9): R8 as implemented (§4); R13 preflight named `rtc.exchange.preflight`; R3 after a meeting ended at its deadline, by an administrator or by the switch returns `ended` and never provisions a new generation (only a reschedule or reassignment does, VER-BE-07). No contract shape changed |
 | 0.3.0 | 2026-12-11 | CT-01 (owner-approved limited change, option B; Decision Register §2D): R3 no longer sets a cookie and returns `exchange`; R3 takes `proof`; new R13 exchange (§3.2A) with its binding mechanism and limit; `invalid_request`; configurable host names. The 0.2.2 cookie text is quoted, not deleted. No other contract changed |

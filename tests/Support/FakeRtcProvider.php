@@ -32,6 +32,12 @@ class FakeRtcProvider implements RtcProvider
     /** Every call fails (media server unreachable). */
     public bool $down = false;
 
+    /**
+     * A file path: CreateRoom writes "<path>-paused" and waits for "<path>-resume", so a test can
+     * act between a join's two transactions (VER-DB-11). The pause is in this fake, not in ANIS.
+     */
+    public ?string $pauseOnCreate = null;
+
     /** @var list<string> */
     public array $calls = [];
 
@@ -55,6 +61,14 @@ class FakeRtcProvider implements RtcProvider
     {
         if ($this->fails('CreateRoom')) {
             return $this->failed();
+        }
+        if ($this->pauseOnCreate !== null) {
+            touch($this->pauseOnCreate.'-paused');
+            $deadline = microtime(true) + 20;
+            while (! file_exists($this->pauseOnCreate.'-resume') && microtime(true) < $deadline) {
+                clearstatcache();
+                usleep(10000);
+            }
         }
         $this->rooms[$room] ??= ['metadata' => $this->failMetadata ? '' : $metadata, 'participants' => []];
 

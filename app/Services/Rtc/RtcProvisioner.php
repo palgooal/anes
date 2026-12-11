@@ -84,9 +84,80 @@ class RtcProvisioner
         if (! in_array($reason, self::END_REASONS, true)) {
             throw new LogicException('Unknown end reason.');
         }
+        $this->endActive($booking, $reason, $actor, 'booking_changed');
+    }
+
+    /**
+     * R9 (RTC-FR-11): an administrator ends the booking's meeting. The caller holds the booking FOR
+     * UPDATE in its transaction. The meeting is not provisioned again afterwards (RtcJoin). False
+     * when the booking has no meeting that can be ended (none yet, or one already ending or ended).
+     */
+    public function endByAdministrator(Booking $booking, User $actor): bool
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new LogicException('A meeting is ended inside the transaction of the administrator\'s operation.');
+        }
+
+        return $this->endActive($booking, 'admin', $actor, 'admin');
+    }
+
+    /**
+     * R10, the permanent switch to the external link (ANIS-RTC-005 11; N-04). The caller holds the
+     * booking FOR UPDATE in its transaction. From this commit the join is refused for good; the link
+     * form opens only once the end is verified (the enforcer's close, two absent reads).
+     *
+     * - claimed: the active generation is now "ending", every grant revoked;
+     * - closed: no room can exist (the previous generation's end was verified), so a closing
+     *   generation records the switch as ended, with nothing to delete;
+     * - switched: an earlier switch, already verified;
+     * - ending: an earlier switch still being verified;
+     * - already_link: the booking was never on an integrated meeting;
+     * - end_unverified: an earlier end of another kind is still unverified; the switch waits for it.
+     *
+     * @return 'claimed'|'closed'|'switched'|'ending'|'already_link'|'end_unverified'
+     */
+    public function switchToLink(Booking $booking, User $actor): string
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new LogicException('A switch to the external link is claimed inside the transaction of the administrator\'s operation.');
+        }
+        $latest = BookingRtcSession::query()->where('booking_id', $booking->id)->orderByDesc('generation')->lockForUpdate()->first();
+        if ($latest === null) {
+            return 'already_link';
+        }
+        if ($latest->end_reason === 'switched_to_link') {
+            return $latest->status === 'ended' ? 'switched' : 'ending';
+        }
+        if ($latest->status === 'ending') {
+            return 'end_unverified';
+        }
+        $now = CarbonImmutable::now('UTC');
+        if ($latest->status === 'ended') {
+            $closing = $this->newGeneration($booking, $latest->generation + 1)->forceFill([
+                'status' => 'ended', 'active_booking_id' => null, 'end_reason' => 'switched_to_link', 'end_claimed_at' => $now,
+                'end_verified_at' => $now, 'ended_by' => $actor->getKey(), 'capacity_released_at' => $now,
+            ]);
+            $closing->saveOrFail();
+            $this->event($closing, 'end_claimed', $actor, 'switched_to_link', $now);
+            $this->event($closing, 'end_verified', $actor, 'switched_to_link', $now);
+
+            return 'closed';
+        }
+        // Even a meeting whose room was never created is verified by two reads (ANIS-RTC-005 11, step 3).
+        $latest->forceFill(['status' => 'ending', 'end_reason' => 'switched_to_link', 'end_claimed_at' => $now, 'ended_by' => $actor->getKey()])->saveOrFail();
+        DB::table('rtc_join_grants')->where('booking_rtc_session_id', $latest->id)->whereNull('revoked_at')
+            ->update(['revoked_at' => $now, 'revoke_reason' => 'admin', 'live_key' => null]);
+        $this->event($latest, 'end_claimed', $actor, 'switched_to_link', $now);
+
+        return 'claimed';
+    }
+
+    /** Claim the booking's active generation ended; false when there is none to claim. */
+    private function endActive(Booking $booking, string $reason, ?User $actor, string $revokeReason): bool
+    {
         $generation = BookingRtcSession::query()->where('active_booking_id', $booking->id)->lockForUpdate()->first();
         if ($generation === null || $generation->status === 'ending') {
-            return;
+            return false;
         }
 
         $now = CarbonImmutable::now('UTC');
@@ -104,11 +175,13 @@ class RtcProvisioner
         ])->saveOrFail();
 
         DB::table('rtc_join_grants')->where('booking_rtc_session_id', $generation->id)->whereNull('revoked_at')
-            ->update(['revoked_at' => $now, 'revoke_reason' => 'booking_changed', 'live_key' => null]);
+            ->update(['revoked_at' => $now, 'revoke_reason' => $revokeReason, 'live_key' => null]);
         $this->event($generation, 'end_claimed', $actor, $reason, $now);
         if ($noRoom) {
             $this->event($generation, 'end_verified', $actor, $reason, $now);
         }
+
+        return true;
     }
 
     /**
@@ -154,6 +227,10 @@ class RtcProvisioner
             'status' => 'provisioned',
             'scheduled_ends_at' => $booking->ends_at,
             'effective_ends_at' => $booking->ends_at,
+            // The column defaults, set here so the returned model is complete: a join that provisions
+            // a generation writes its deadline record from this same instance (VER-DB-01).
+            'extended_seconds' => 0,
+            'deadline_seq' => 0,
         ]);
     }
 

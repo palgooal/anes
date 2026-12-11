@@ -90,6 +90,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('rtc-join', fn (Request $request) => Limit::perMinute(60)->by('rtc-join:'.$request->user()?->getKey()));
         RateLimiter::for('rtc-activate', fn (Request $request) => Limit::perMinute(120)->by('rtc-activate:'.$request->user()?->getKey()));
         RateLimiter::for('rtc-extend', fn (Request $request) => Limit::perMinute(120)->by('rtc-extend:'.$request->user()?->getKey()));
+        // R2 is polled by the meeting page (on load, on reconnection and on room events).
+        RateLimiter::for('rtc-state', fn (Request $request) => Limit::perMinute(120)->by('rtc-state:'.$request->user()?->getKey()));
         RateLimiter::for('rtc-exchange', fn (Request $request) => Limit::perMinute(60)->by('rtc-exchange:'.$request->ip()));
 
         ResetPassword::toMailUsing(function (User $user, string $token): MailMessage {

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-VERIFICATION.md` |
-| Version | 0.2.5 |
+| Version | 0.2.9 |
 | Date | 2026-12-11 |
 | Basis | D-06-C08, D-09-C09, D-12-C04/C05/C09, D-14-C10, N-01 to N-06, geographic clarification (2026-12-10); LB-01 to LB-10 (RTC-DEC-23); RTC-04 test matrix (140 tests: 126 PASS, 12 PARTIAL, 2 FAIL); ANIS testing policy (targeted tests first; full MariaDB at major closures; no parallel suites) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; 0.2.2 records the acceptance and 0.2.3 adds the open observations of §4B. Nothing in §1 to §4A has changed |
@@ -237,6 +237,230 @@ Recorded by the owner with the conditional acceptance of the second implementati
 
 **Still open:** CT-01-C04 final verification; media blocked before R4 (needs the real media server); OBS-03 recovery after a real failure during a rollback; V02 and V04 PARTIAL; REPLAY-02, SPK-17, SPK-15; LB-01 to LB-10; the enforcer's timing against a real deadline agent and LiveKit (VER-FI-01 to 05 on Linux).
 
+## 4E. Evidence from RTC-06 group 5, B10 and B11 (2026-12-11; not yet accepted by the owner)
+**Two kinds of evidence, kept apart:**
+- **(S) Simulated:** ANIS code with the in-memory media server, on SQLite and on the isolated MariaDB.
+- **(L) Real local:** `RtcLiveKitIntegrationTest` against a real LiveKit 1.13.11 (`auto_create: false`, loopback only), the RTC-04 Caddy and deadline-agent binaries run **unchanged** from their folder with **new test keys** in a separate folder, and the isolated MariaDB.
+
+**Limits of (L):**
+- Windows only.
+- No browser, no media track, no TURN, no Internet path.
+- Participants connect over the real signalling WebSocket but do not complete ICE.
+
+(L) does not replace VER-LNX, VER-NET or VER-BR. The test is skipped unless the `RTC_IT_*` variables and MariaDB are present.
+
+| Item | Kind | Status | Evidence |
+|---|---|---|---|
+| B10, R10 permanent switch (N-04) | S | Implemented; tested | `RtcFallbackTest`: <ul><li>the link form opens only after two absent reads ≥ 2 s apart;</li><li>a repeated R10 never ends or audits twice;</li><li>`end_unverified` blocks the link (`409`);</li><li>after the switch, R3 and R7 refuse `switched_to_link`, and no return to RTC is possible;</li><li>with RTC off, a pinned booking can still be switched;</li><li>`already_link` and `meeting_over` are refused;</li><li>the R11 card carries no identity.</li></ul> |
+| VER-BE-08 | S + L | **PASS** (code); real media path at local level | (S) as above. (L) `it05`: <ul><li>the switch claims the meeting;</li><li>the real room is deleted and the real connection closed;</li><li>`verified` is set only after the second absent read on the real server;</li><li>a later join is refused.</li></ul> |
+| F-02, final through the real switch path | S | **PASS** at code level | `RtcFallbackTest`: <ul><li>an accepted extension, then R10 at 07:05;</li><li>the link is shown until 07:15 and hidden from 07:15;</li><li>capacity is held until 07:15 and released then;</li><li>`ends_at` is unchanged.</li></ul> |
+| VER-DB-11, switch vs join (N-04-C04) | S (MariaDB) | **PASS** after a fix | <ul><li>Six rounds of R10 and R3 in parallel: never a grant left unrevoked after the claim, and each meeting ended `switched_to_link`.</li><li>**Defect found and fixed:** the latest generation was read without a lock inside the join's transaction, so under REPEATABLE READ a join waiting behind the switch wrote over its claim, leaving `live` with `switched_to_link` (a lost update).</li><li>Fixed with `FOR UPDATE` in `RtcJoin::admitted()` and in the switch (DATABASE 0.3.2 §5.4).</li><li>The same exposure existed for a cancel or reschedule racing a join (group 3 code).</li><li>There is no deterministic reproduction without a production hook; the race failed before the fix and passes after it.</li></ul> |
+| R1, R2, R6, R9, R11 (B11) | S | Implemented; tested | <ul><li>`RtcMeetingStateTest`: R2 per role and channel, with the extension offer for the provider only, and `404` while off or for a stranger;</li><li>R6 revokes only the caller's grants (`left`), and a second call returns `left: false`;</li><li>R1 sends `no-store` and `no-referrer`.</li><li>R9 is in `RtcFallbackTest`.</li></ul> |
+| VER-IT-01, media withheld before R4 | L | **PASS** at the media-server permission level | <ul><li>Room created with no auto-create.</li><li>After connecting with the R3 token, the real server lists the participant with `canPublish`, `canSubscribe` and `canPublishData` all false.</li><li>After R4 with the real connection id, publish and subscribe are granted.</li><li>An administrative end is verified absent on the real server, and the real WebSocket is closed by the server.</li><li>The same token cannot bring the room back.</li></ul>A real browser attempting to publish before R4 is **not run** (VER-BR, RTC-07) |
+| VER-IT-02, deadline record and agent | L | **PASS** locally | <ul><li>The signed record is read back from the real room metadata and checked by `DeadlineRecord::verify`.</li><li>The RTC-04 agent, unchanged and with only its own test keys, deleted the room at its deadline, not before it.</li><li>ANIS's enforcer then recorded `ended` / `deadline` without a further delete.</li></ul>Agent supervision as a service is **not verified** (VER-LNX-07) |
+| VER-IT-03, real webhooks | L | **PASS** (two event kinds) | <ul><li>`room_started` and `room_finished`, signed by the real server, are verified and stored.</li><li>The same delivery a second time is `duplicate`.</li><li>One changed body byte is `invalid`.</li><li>No identity reaches the stored rows.</li></ul>`participant_joined` is not sent without ICE completing (needs a real client) |
+| VER-IT-04, Caddy `forward_auth`, token reuse | L | **PASS** locally (plain HTTP on loopback) | <ul><li>R13 over real HTTP through Caddy: a wrong nonce gives `404` with no cookie; the right one sets the admission cookie; the same code a second time gives `404`.</li><li>Signalling without the cookie gives `401`; from a foreign Origin, `403`. Nothing reaches the room.</li><li>With the cookie the connection is admitted, still without media.</li><li>After R6, the same token and cookie are refused (`403`, `revoked`).</li><li>`/twirp`, `/internal` and `/webhooks` give `404` through Caddy.</li><li>Refusals are logged as `exchange_mismatch`, `admission_cookie_missing`, `origin_mismatch` and `revoked`.</li></ul>TLS, the public host names and LB-01 are **not verified** |
+| RTC-G2-OBS-03, recovery after a partial rollback | S (MariaDB) | Tested; **proposed for closure** | <ul><li>A real failure between two drops: an open transaction holds a metadata lock on `rtc_join_grants` while `migrate:rollback --step 4` runs with `lock_wait_timeout = 5`.</li><li>The rollback, allowed by the guard (RTC off, no generation, grant or event), dropped `rtc_session_events` and then failed on `rtc_join_grants` with the database's own lock-wait timeout, leaving events [absent], grants, sessions and settings [present].</li><li>The named rollback lock was released, and the setting row (value and `updated_at`) was unchanged.</li><li>`migrate` restored the schema; a full rollback and `migrate` then gave the default setting `link`.</li><li>The guard was not bypassed: the failure came from the database itself.</li></ul> |
+| RTC05-V04 | S (MariaDB + SQLite) | **PARTIAL** (recovery evidence added) | <ul><li>Rollback `--step=4` and re-apply (group 2), plus recovery after a failed rollback (above).</li><li>No pin can be lost: `RtcRollbackGuard` refuses the rollback before any drop while a generation (pin), grant or event exists, the default is `rtc`, or RTC is on (group 2 tests).</li><li>Still open from the guard's own limits: the four drops are not one atomic step (V04-C03, C04), and there is no exceptional-rollback path (V04-C07 to C09, by the owner's instruction).</li></ul> |
+| RTC05-V02 | S (MariaDB) | **PARTIAL** (evidence extended) | <ul><li>New races (switch vs join, rollback vs open transaction) report no deadlock.</li><li>One lost update was found and fixed (VER-DB-11).</li><li>Not a load test.</li></ul> |
+| CT-01-C04 | L | **Open** | <ul><li>Through Caddy: the code works once only, with the right nonce, and from the ANIS origin.</li><li>Independent proof of the original browser session still needs a real browser (VER-BR).</li></ul> |
+
+**Regression (VER-REG-01, group 5 tree):**
+- **Full suite on MariaDB:** 2049 tests, 2036 passed, 12 skipped, 1 failed.
+  - The failure was the staff route inventory in `BookingAdminHttpTest`, which expects 20 routes and now found 23 (R9 to R11 added).
+  - The middleware and refusal checks of the same test already passed for the three new routes.
+  - The count was updated, and the test then passed on MariaDB and SQLite.
+- **Full suite on SQLite after the fix:** 2049 tests, 1899 passed, 150 skipped, 0 failed.
+- **Real local integration** (`RtcLiveKitIntegrationTest`, MariaDB): 5/5 passed, 93 assertions.
+- Pint passed.
+
+**Unchanged:** REPLAY-02 and SPK-17 **FAIL**, SPK-15 **PARTIAL** (RTC-04, Linux and real devices); LB-01 to LB-10; VER-LNX, VER-NET, VER-FI-01 to 05 on Linux.
+
+## 4F. RTC-06 final acceptance (2026-12-11; accepted by the owner with documented limitations)
+The owner accepted group 5 at implementation level («ANIS — RTC-06 Final Acceptance Preparation»): B10, B11, the full SQLite run, the five real local LiveKit tests within their limits, F-01 to F-03 at backend level, V01, V03, OBS-03 closed within the tested recovery (not a closure of V04), OBS-01 and OBS-02 closed, and `switched_to_link` as the response for a booking switched permanently (CONTRACTS §3.6 unified). This section records the limited final verification. **A successful recovery after a partial rollback is not evidence that the rollback is atomic.**
+
+### VER-DB-11, focused evidence
+| Evidence | Result |
+|---|---|
+| Deterministic interleaving (`test_a_join_whose_second_transaction_waits_behind_the_switch_sees_its_claim`, MariaDB) | <ul><li>The join's first transaction passes, then the join waits inside the media call of the **fake** media server (a pause file in `FakeRtcProvider`; no ANIS code changed).</li><li>The real switch (`BookingAdmin::switchToLink`) claims the meeting in a transaction the test holds open.</li><li>The join's second transaction takes its snapshot (the plain read of the booking) and waits on the rows the switch holds; the claim then commits.</li><li>Result: the join is refused `switched_to_link`, the generation stays `ending` / `switched_to_link`, no grant exists, one audit entry.</li></ul> |
+| Negative control | With `lockForUpdate()` removed from the generation read in `RtcJoin::admitted()` (local, temporary, restored and checked by `git diff`), the same test fails: the join returns `ok` after the claim, the lost update. With the fix it passes |
+| Parallel rounds | Six rounds of R10 and R3 in parallel, all `switched_to_link` (§4E) |
+
+**Status: PASS** (MariaDB, simulated media server).
+
+### Defect found during the final verification: RTC06-FA-01 (fixed, for the owner's review)
+- **Found by:** VER-DB-01 on MariaDB (`test_two_first_joins_after_a_reschedule_provision_one_new_generation`, new: provider and beneficiary make their first joins in parallel after a reschedule, three rounds).
+- **Defect:** the first join after a reschedule, reassignment or other change that provisions a new generation failed with a `TypeError` (HTTP 500). `RtcProvisioner::ensure()` returned the newly saved generation without the column defaults (`extended_seconds`, `deadline_seq`), and the join wrote the deadline record from that same instance. Not a concurrency defect: one join alone failed, on SQLite too. No test covered a join through a new generation.
+- **Fix:** the new generation sets both column defaults (0) explicitly. No schema change.
+- **Tests:**
+  - new SQLite test `test_the_first_join_after_a_reschedule_opens_the_next_generation`: failed before the fix (the same `TypeError`), passes after it;
+  - VER-DB-01 on MariaDB: passes, one new generation and two grants in each of three rounds.
+
+### Regression runs (2026-12-11)
+| Run | Tree | Result |
+|---|---|---|
+| Full suite, MariaDB | After the route-count fix, the VER-DB-11 deterministic test and the fake-server pause; before the RTC06-FA-01 fix and the VER-DB-01 and deadlock tests | 2050 tests: 2038 passed, 12 skipped, 0 failed (159,513 assertions) |
+| VER-DB-01 and the real-deadlock test, MariaDB | Final | 2 passed |
+| `tests/Feature/Rtc`, MariaDB | Final | 157 tests: 152 passed, 5 skipped, 0 failed |
+| `tests/Feature/Rtc` and `tests/Feature/Booking`, SQLite | Final | 429 tests: 344 passed, 85 skipped (MariaDB-only and real LiveKit), 0 failed |
+
+| **Full suite, MariaDB (owner's evidence of record)** | **Final: after the RTC06-FA-01 fix and the three new tests** | **2053 tests: 2041 passed, 12 skipped, 0 failed (159,558 assertions)** |
+
+The first full run is not evidence for the final tree (owner, 2026-12-11).
+
+**Targeted runs after the owner's decisions (2026-12-11; tests only, no production code changed since the run of record):**
+| Run | Engine | Result |
+|---|---|---|
+| New V02 test `MeetingSettingsTest::test_a_deadlock_on_every_attempt_rolls_back_whole_and_is_reported_not_hidden` | SQLite and MariaDB | Passed on both |
+| New C11 test `RtcMigrationTest::test_a_rollback_that_fails_after_a_drop_is_recovered_with_nothing_lost` | SQLite and MariaDB | Passed on both |
+| `MeetingSettingsTest`, whole file | SQLite / MariaDB | 13 passed / 13 passed (75 assertions each) |
+| `RtcMigrationTest`, whole file | SQLite / MariaDB | 11 passed / 11 passed (80 assertions each) |
+| **`RtcLiveKitIntegrationTest` IT-01 to IT-05, rerun on the final tree** (owner: the earlier run is not relied on) | MariaDB with the real local LiveKit 1.13.11, Caddy and the RTC-04 agent (same setup and limits as §4E) | **5 passed, 0 skipped, 90 assertions** |
+
+The full MariaDB suite was not rerun (owner, 2026-12-11): production code is unchanged since the run of record; only two tests were added.
+
+**The 12 skipped tests of the final MariaDB run** (listed by JUnit over the files that skip on MariaDB):
+| Test | Reason | Origin |
+|---|---|---|
+| `CatalogLockWaitTest::test_nothing_is_set_on_sqlite` | SQLite only | Earlier phase, accepted before RTC |
+| `LockWaitTest::test_nothing_is_set_on_sqlite` | SQLite only | Earlier phase, accepted before RTC |
+| `CatalogFailureTest::test_an_integrity_error_raised_by_the_engine_stays_a_server_error` | Uses an SQLite trigger; on MariaDB a trigger (DDL) would commit the test transaction | Earlier phase, accepted before RTC |
+| `CatalogFailureTest::test_errors_in_the_data_or_the_code_stay_server_errors`, three SQLite data sets | SQLite error codes | Earlier phase, accepted before RTC |
+| `DemoSeedGuardTest::test_refuses_a_link_to_another_file` | This Windows account cannot create symbolic links | Earlier phase, accepted before RTC |
+| `RtcLiveKitIntegrationTest`, IT-01 to IT-05 | Need the local LiveKit stack (`RTC_IT_*`), not started in the full run | New in group 5. Run separately against real local LiveKit: accepted by the owner (§4E), then rerun on the final tree, 5 passed (above) |
+
+On SQLite, the other skips are the MariaDB-only concurrency files (whole files, by design) and the same LiveKit tests.
+
+### RTC05-V02 evidence matrix (owner, 2026-12-11: before any final PASS)
+Requirement (§4A, verbatim): «Verify the lock order and the safety of concurrent transactions, especially on MariaDB, and handle possible deadlocks». Expected evidence (verbatim): «Parallel confirmations and setting changes on MariaDB with real row locks: no deadlock in the documented order; each confirmation pins the value valid at its commit order; if MariaDB still reports a deadlock, the transaction rolls back whole and the outcome is recorded, not hidden». Every test below is in `RtcConcurrencyTest`, runs on the isolated MariaDB (InnoDB, REPEATABLE READ) with separate worker processes, and fails on any worker error, deadlocks included.
+
+| # | Clause | Test(s) | What the test asserts | Limits | Proposed |
+|---|---|---|---|---|---|
+| 1 | The lock order (database §5.1, step 6a: the setting row before the pin) | `test_a_change_waits_for_a_confirmation_holding_the_row`; `test_a_confirmation_waiting_on_a_change_pins_the_value_that_change_commits` | Each waits on the named resource, checked in `information_schema.PROCESSLIST` (`waitForQuery`), so the order is observed in the database, not inferred from the result | Only the setting and pin step. The order of the other locks is covered by the capacity, extension, join and switch races (groups 3 to 5) | PASS |
+| 2 | Parallel confirmations and setting changes, real row locks | `test_confirmations_racing_a_change_never_deadlock_and_each_is_confirmed_once`; `test_many_confirmations_and_two_changes_in_parallel_stay_consistent` (five confirmations and two changes) | Every confirmation is confirmed once; audit entries equal the changes; one setting row; the final value is the last audited | Parallel on one machine; not a load test | PASS |
+| 3 | No deadlock in the documented order | The tests of rows 1 and 2, and every other MariaDB race in the file | No worker reports an error; a deadlock would fail the test | Within the tested combinations; not exhaustive | PASS (within the tested combinations) |
+| 4 | Each confirmation pins the value valid at its commit order | `test_a_confirmation_waiting_on_a_change_pins_the_value_that_change_commits` (both ways: to `rtc` pins, to `link` does not); `test_a_change_waits_for_a_confirmation_holding_the_row` (the confirmation reads the earlier value) | The pin equals the value committed before the confirmation's lock was granted | — | PASS |
+| 5 | A deadlock that MariaDB still reports rolls back whole | `test_a_real_deadlock_rolls_the_change_back_whole_and_its_retry_records_one_outcome` | `Innodb_deadlocks` rises by exactly 1; the waiting session gets its lock in under 5 s (from the rollback, not a timeout); no change and no audit entry of the victim remains while the other transaction is open | One deadlock shape, made on purpose; the victim is a setting change | PASS |
+| 6 | The outcome is recorded, not hidden | Same test; and `MeetingSettingsTest::test_a_deadlock_on_every_attempt_rolls_back_whole_and_is_reported_not_hidden` (SQLite and MariaDB) | Retry succeeds: one change and one audit entry; the setting is `rtc`. Deadlock on every attempt: exactly three attempts; the setting is unchanged and no audit entry exists (the entry written before the failing update was rolled back with it); the `QueryException` (1213) is reported to the exception handler; the response is HTTP 500 | The persistent failure is **simulated**: each attempt's update raises MariaDB error 1213 through a hook on the test connection; three real deadlocks in a row cannot be produced deterministically. The real deadlock and its rollback are row 5 | PASS |
+
+**Resolution of the two notes of row 6 (owner, 2026-12-11):**
+- **The deadlock is not logged when the retry succeeds:** not required. The criterion asks that «the outcome» be recorded; the outcome is the transaction's result, recorded as one change and one audit entry. MariaDB itself counts the deadlock (`Innodb_deadlocks`). No production code was changed.
+- **Failure after three attempts:** part of the criterion, because then the outcome is the failure. Proven by the new test above, on the current code; no production code was changed.
+
+**Overall status: PASS for RTC-06** (evidence complete for every clause; final acceptance is the owner's). A load test is not part of V02's criterion; it belongs to production readiness (§4).
+
+#### Earlier summary (superseded by the matrix above)
+| Part of the criterion | Evidence | Status |
+|---|---|---|
+| Parallel confirmations and setting changes on MariaDB with real row locks | `RtcConcurrencyTest`: a confirmation waiting on a change; a change waiting on a confirmation; confirmations racing a change; five confirmations and two changes in parallel | PASS |
+| No deadlock in the documented order | Every MariaDB race fails on any worker error, deadlocks included: the setting races above, and the capacity, extension, enforcer, webhook, switch and rollback races of groups 3 to 5. None reported a deadlock | PASS (within the tested combinations) |
+| Each confirmation pins the value valid at its commit order | Deterministic both ways: a confirmation that waited on a change to `rtc` pins, one that waited on a change to `link` does not; a change waits for a confirmation holding the row, which reads the earlier value | PASS |
+| A deadlock, if MariaDB still reports one, rolls back whole and the outcome is recorded, not hidden | `test_a_real_deadlock_rolls_the_change_back_whole_and_its_retry_records_one_outcome`: a real deadlock is made against a setting change (MariaDB's `Innodb_deadlocks` rises by one). The change is the victim: no change or audit entry of it remains, and the waiting session gets its lock from the rollback, not from a timeout. The change's transaction is retried whole (`DB::transaction(..., 3)`) and records one change and one audit entry | PASS, with a note |
+
+**Note:** when the retry succeeds, the deadlock itself is not logged. Only the final outcome is recorded. After three failed attempts the exception reaches the error handler, which reports it; that path was not injected. A load test is not part of V02's criterion: it belongs to production readiness (§4). **Proposed status: PASS for RTC-06**, for the owner to decide.
+
+### RTC05-V04, conditions V04-C01 to C12 (owner, «Option C modified»)
+| Condition | Evidence | Status |
+|---|---|---|
+| C01 Refuse the default rollback while RTC data must be kept | `RtcRollbackGuard`: refused while any generation, grant or event exists. `RtcMigrationTest` (SQLite and MariaDB) | PASS |
+| C02 Refuse with an active meeting or an unverified end | Refused while a generation is not `ended` or has no `end_verified_at` | PASS |
+| C03 Check before dropping any table, to prevent a partial rollback | The first `down()` checks all four tables, so a **refused** rollback drops nothing (tested). A rollback that passes the check and then fails (each drop is committed on its own, on SQLite as on MariaDB) is still partial: tested on both engines, recovered with nothing lost (C11) | **PARTIAL — Accepted Limitation** (owner decision, 2026-12-11; Option B; see below). Not PASS |
+| C04 Protect the check from concurrency with new bookings or sessions | MariaDB: the check waits for a pin being written and then refuses; during a rollback the setting cannot change, a second rollback is refused, and a process with an older `RTC_ENABLED=true` pins nothing; a rollback waiting on a change to `rtc` refuses; the named lock is released on failure or a killed process. SQLite has no named locks: the per-drop check only (SQLite is not the production engine) | PASS (MariaDB) |
+| C05 No booking loses its meeting-channel pin | Refused while any generation row (pin) exists | PASS |
+| C06 Disable with `RTC_ENABLED`, not by dropping tables | Refused while `RTC_ENABLED` is true; with the switch off, live meetings end and every pin is kept (`RtcEnforcerTest`) | PASS |
+| C07 Independent approval for an exceptional rollback | No exceptional path exists (owner: no exceptional rollback). No flag or option bypasses the guard | **Not applicable to this release under amendment V04-A1** (owner, 2026-12-11). Not implemented, not PASS; binding on any future exceptional path |
+| C08 Safe export of data and relations before an exceptional rollback | As C07 | **Not applicable to this release under V04-A1**. Not implemented, not PASS |
+| C09 Restore and integrity verified before an exceptional rollback | As C07 | **Not applicable to this release under V04-A1**. Not implemented, not PASS |
+| C10 RTC bookings never become LNK through data loss | Pins cannot be dropped while they exist (C05) | PASS |
+| C11 Rollback, failure and recovery tested on SQLite and MariaDB | Rollback and re-apply: both engines (group 2). Failure and recovery: <ul><li>MariaDB, a real failure from the database before a drop (lock-wait timeout, `RtcConcurrencyTest`), recovered by `migrate`;</li><li>SQLite and MariaDB, an injected failure right after a drop and before its migration record is removed (`RtcMigrationTest::test_a_rollback_that_fails_after_a_drop_is_recovered_with_nothing_lost`), recovered by running the rollback again to its end, then `migrate`.</li></ul>Each time: the setting row unchanged, the guard not bypassed, and a full rollback and `migrate` afterwards succeed | **PASS on both engines** (owner, 2026-12-11) |
+| C12 V04 stays open until every condition is proven | Under V04-A1, evaluated over C01 to C06, C10 and C11, with C03 as the owner's accepted limitation. Original text kept below | **Met under V04-A1** (owner, 2026-12-11) |
+
+**V04 status: CLOSED under amendment V04-A1** (owner, 2026-12-11), with C03 **PARTIAL — Accepted Limitation** and C07 to C09 **N/A for this release**. It was OPEN until that decision. C03 is not PASS, and C07 to C09 are not PASS: they are classified by the owner's decision, not by evidence.
+
+#### Amendment V04-A1 (owner, 2026-12-11)
+**Original texts, kept unchanged (owner, «Option C modified»):**
+- C07: «اشتراط موافقة مستقلة على التراجع الاستثنائي.»
+- C08: «نسخ البيانات والعلاقات اللازمة بصورة آمنة قبل التراجع الاستثنائي.»
+- C09: «التحقق من إمكانية الاستعادة وسلامة البيانات قبل السماح بالتراجع الاستثنائي.»
+- C12: «إبقاء RTC05-V04 مفتوحة حتى إثبات تحقق جميع شروطها.»
+
+**History:**
+- The owner first kept C07 to C09 open «until the safe exceptional rollback procedure is completed», and instructed no exceptional rollback.
+- 2026-12-11: the review showed that marking them not applicable changes the criterion itself (C12 asks for all conditions and has no «not applicable» category), so it needs a formal amendment.
+- The owner approved V04-A1 on the same day.
+
+**The amendment:**
+- There is no exceptional rollback in this release, and the guard cannot be bypassed: no flag, option or environment value does it (tested: every refusal case in `RtcMigrationTest`).
+- C07 to C09 are not applicable to this release under the amended criterion.
+- C07 to C09 stay mandatory for any future exceptional rollback path. Such a path needs its own decision and prior approval before it is built.
+- C12 is evaluated for this release over C01 to C06, C10 and C11, with C03 accepted as a documented limitation.
+
+#### C03, accepted limitation (owner, 2026-12-11)
+- **Decision:** Option B is approved. Option A (`RENAME TABLE` quarantine) is rejected, given the risks and complexity shown by the probe below.
+- **What stays as it is:** `RtcRollbackGuard` is unchanged. The migrations and their `down()` methods are unchanged, and no `RENAME TABLE` is introduced.
+- **What holds:** the check runs before any table is dropped. A refused rollback drops nothing (tested on both engines).
+- **What does not hold:** the rollback as a whole is not atomic. Laravel runs the four `down()` methods one after another and removes each migration record after its own `down()`. It wraps a `down()` in a transaction only on PostgreSQL and SQL Server, so on SQLite and MariaDB each drop is committed on its own.
+  - **Correction:** the earlier C03 proposal stated that «on SQLite, DDL is transactional, so the drops run in one transaction». That is not what Laravel does. The C11 test showed it.
+
+**Why Option A was rejected** (probe on the isolated MariaDB 11.4.14 with throwaway `zz_probe_*` tables, removed afterwards):
+- A multi-table `RENAME TABLE` is atomic, but a multi-table `DROP TABLE` is not.
+- Foreign keys follow the renamed tables, and their constraint names do not change. Creating the tables again while the moved tables exist fails with error 121 (duplicate foreign key name), so `migrate` would be blocked.
+- `RENAME TABLE` commits an open transaction implicitly.
+- The approach would couple the four migrations, so `--step` below 4 would break.
+- The rollback as a whole would still not be atomic.
+
+**Conditions for a safe rollback** (all are enforced by the guard, which refuses otherwise):
+- `RTC_ENABLED` is false.
+- The default channel is `link`.
+- No generation (pin), grant or event exists.
+- No other rollback is running (MariaDB named lock).
+
+So a rollback the guard allows only ever drops empty tables, plus the single `link` setting row, which `migrate` creates again (O-05). A partial rollback therefore loses no data.
+
+**Recovery after a partial rollback:**
+| Failure point | State left | Recovery | Evidence |
+|---|---|---|---|
+| Before a drop (for example a lock-wait timeout on the next table) | The tables already rolled back are gone, together with their records; the rest are in place | `php artisan migrate --force` | `RtcConcurrencyTest` (MariaDB, a real failure) |
+| After a drop, before its migration record is removed | That table is gone, but its record remains; the later tables are in place | Run `php artisan migrate:rollback` again for the remaining RTC steps (`dropIfExists` passes over the missing table), then `php artisan migrate --force`. `migrate` alone would skip the table whose record remains | `RtcMigrationTest` (SQLite and MariaDB, an injected failure) |
+
+In both cases the guard checks again on the retry. A full rollback and `migrate` afterwards succeed (tested).
+
+**Limits of the evidence:**
+- The failure after a drop is injected through a hook on the test connection, not caused by the database.
+- A crash of the database server in the middle of a rollback was not tested.
+- The class comment of `RtcRollbackGuard` named only `migrate` as the recovery. With the owner's approval (2026-12-11), the comment alone was corrected to give the recovery for each failure point as in the table above. No logic, protection or migration changed.
+
+#### Proposal for the remaining V04 conditions (history; decided by the owner on 2026-12-11)
+Decisions: C03 Option B (Option A rejected); C07 to C09 by V04-A1; C11 SQLite failure injection added; C12 updated under V04-A1 (all above). The SQLite statement in Option A below is corrected under «C03, accepted limitation».
+| Condition | Proposal | Change | Effort |
+|---|---|---|---|
+| C03 | **Option A, make the removal atomic on MariaDB.** One `RENAME TABLE` statement moves the four tables aside, then they are dropped. MariaDB applies a multi-table `RENAME TABLE` atomically. A failure after the rename leaves every row in the renamed tables, restored by one reverse `RENAME`. On SQLite, DDL is transactional, so the drops run in one transaction. **Option B, accept the documented limit.** The check runs before any drop; a failure between drops is recovered by `migrate` with nothing lost (verified, OBS-03). | Option A: the `down()` of the four RTC migrations, with tests on both engines. Option B: none | A: about 0.5 day. B: none |
+| C07 to C09 | Record that this release has no exceptional rollback path (owner: «no exceptional rollback»), and that the guard cannot be bypassed (tested). Any future exceptional path is a new change that must bring its own independent approval, export and verified restore. The three conditions stay NOT IMPLEMENTED and are marked not applicable to this release only if the owner accepts this, as a separate decision | Documentation only | — |
+| C11 | Add the missing SQLite case: a failure between two drops, then recovery by `migrate`, with nothing lost. With Option A of C03, the same test also shows the atomic behaviour on each engine | One test (tests only) | About 0.25 day |
+| C12 | V04 closes only when C03, C07 to C09 and C11 are each decided or proven | — | — |
+
+### Requirements for the final acceptance of RTC-06
+**Final acceptance (owner, 2026-12-11): RTC-06 — Completed — Accepted with Documented Limitations.**
+- **RTC05-V02:** PASS (accepted).
+- **RTC05-V04:** closed under V04-A1; C03 PARTIAL — Accepted Limitation; C07 to C09 N/A for this release, mandatory for any future exceptional rollback.
+- **V04-C11:** PASS on SQLite and MariaDB. **V04-C12:** met under V04-A1.
+- **IT-01 to IT-05** on the final tree: accepted, within the limits of §4E.
+- This is backend acceptance only (D-12-C10): not operational, security or production acceptance, and not RTC activation.
+
+**Moved to RTC-07 F1 by owner decision (2026-12-11), still open verification requirements:**
+| Requirement | Why it cannot close in RTC-06 | Depends on | Closes when |
+|---|---|---|---|
+| **CT-01-C04**, final verification of the binding to the browser session | Holding the code and the nonce together does not by itself prove the original browser session. That proof needs a real browser running the page | RTC-07 F1 (the meeting page with `livekit-client`); the local LiveKit stack and Caddy (VER-IT setup); a real browser | A browser test (VER-BR, run in F1 and repeated in F6) shows that a different browser session holding the same code and nonce is refused, and the original one is admitted |
+| **Media withheld before R4, from a real client** | Shown so far at the media-server permission level only (VER-IT-01) | As above | A real browser connected before activation (R4) cannot publish or receive media; after R4 it can |
+
+Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not accepted without them.
+
+**Assigned to later work by the approved plan (RTC-05-IMPLEMENTATION-PLAN §2.3 to 2.5, this document §4):**
+- RTC-07: VER-FE-01 to 07, browser tests.
+- Linux track L1 to L7: LB-01 to LB-10, VER-LNX (including agent supervision, VER-LNX-07), VER-NET-01 to 07 from Saudi Arabia, VER-FI-01 to 05, TLS and public host names.
+- Production readiness (§4): load test, security acceptance (RTC-10), LB-08 to LB-10, legal and association approvals.
+- RTC-04 items REPLAY-02 and SPK-17 (**FAIL**) and SPK-15 (**PARTIAL**) need Linux and real devices; they are unchanged and not closed.
+
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -245,5 +469,9 @@ Recorded by the owner with the conditional acceptance of the second implementati
 | 0.2.1 | 2026-12-10 | C-01: VER-BE-28 to 30 (`rtc_settings`, read and failure rules, history is not state); VER-DB-07 four migrations; VER-DB-09 on the setting row and two administrators. Nothing run |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change; new §4A records RTC05-V01 to V04 as RTC-06 acceptance requirements (not run); the RTC-06 row in §4 now names VER-BE 01 to 30 (it still said 01 to 27 after C-01 added 28 to 30) and §4A |
 | 0.2.3 | 2026-12-11 | §4B: open observations RTC-G2-OBS-01 to 03 recorded from the owner's group 2 review; no change to §1 to §4A |
+| 0.2.6 | 2026-12-11 | §4E: group 5 evidence (B10, B11): simulated (S) kept apart from real local LiveKit (L); VER-BE-08, F-02 final, VER-DB-11 with the lost-update fix, VER-IT-01 to 04 locally, OBS-03 recovery after a real failed rollback, V02 and V04 still PARTIAL, CT-01-C04 open. No criterion closed by the simulated server |
+| 0.2.7 | 2026-12-11 | §4F: final acceptance preparation. VER-DB-11 deterministic evidence and negative control (PASS); V02 checked against its criterion, with a real deadlock test (proposed PASS); V04-C01 to C12 one by one (V04 open); defect RTC06-FA-01 found by VER-DB-01 and fixed; regression runs; blocking and later-assigned requirements. After the owner's review: the V02 evidence matrix, V04 kept OPEN with a proposal for C03, C07 to C09 and C11 (nothing implemented), CT-01-C04 and media withheld before R4 moved to RTC-07 F1 as open requirements |
+| 0.2.9 | 2026-12-11 | §4F: owner's final acceptance recorded. RTC-06 — Completed — Accepted with Documented Limitations; V02 PASS; V04 closed under V04-A1 (C03 PARTIAL — Accepted Limitation, C07 to C09 N/A for this release); C11 PASS on both engines; C12 met; IT-01 to IT-05 accepted. CT-01-C04 and media withheld before R4 stay open for RTC-07 F1; all other launch requirements unchanged |
+| 0.2.8 | 2026-12-11 | §4F, after the owner's decisions:<ul><li>C03 PARTIAL — Accepted Limitation (Option B; Option A rejected), with the conditions for a safe rollback, recovery for each failure point, and the limits of the evidence.</li><li>Amendment V04-A1: C07 to C09 not applicable to this release, original texts and history kept; C12 updated.</li><li>C11 completed with an SQLite and MariaDB failure-injection test; the earlier statement that SQLite drops run in one transaction is corrected.</li><li>V02 row 6 completed with a simulated persistent-deadlock test; both notes resolved; V02 PASS.</li><li>IT-01 to IT-05 rerun on the final tree, 5 passed.</li></ul>Tests only; no production code changed |
 | 0.2.5 | 2026-12-11 | §4C: owner review of group 3 recorded (OBS-02 closed; admission_hash separation evidence). §4D: group 4 evidence (B8, B9, OBS-01 boundary race, CSRF guard fix). Simulated media server only; no criterion closed on simulation |
 | 0.2.4 | 2026-12-11 | §4C: group 3 evidence (CT-01, F-01, F-03, VER-DB-02, 08, V02 extension, OBS-01 to 03, room name, amend record). Simulated media server only; no criterion closed |

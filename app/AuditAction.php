@@ -43,4 +43,8 @@ enum AuditAction: string
     case SessionResultViewed = 'session_result.viewed';
     // ANIS-RTC-005-DATABASE 3.4 (C-01-C06): a change of the central default meeting channel.
     case MeetingChannelChanged = 'rtc_settings.meeting_channel_changed';
+    // ANIS-RTC-005 11 (N-04-C07) and RTC-FR-11: a booking's meeting switched to the external link
+    // for good, and a meeting ended by an administrator. Each carries its reason.
+    case MeetingSwitchedToLink = 'booking.meeting_switched_to_link';
+    case MeetingEndedByAdmin = 'booking.meeting_ended_by_admin';
 }

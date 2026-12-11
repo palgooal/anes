@@ -149,6 +149,19 @@ class RtcJoinFlowTest extends TestCase
         $this->assertSame(0, RtcJoinGrant::query()->count());
     }
 
+    /** VER-BE-07 through the join: the first join after a reschedule provisions the next generation and opens its room. */
+    public function test_the_first_join_after_a_reschedule_opens_the_next_generation(): void
+    {
+        $meeting = $this->meeting('06:00', [], ['status' => 'ended', 'active_booking_id' => null, 'end_reason' => 'rescheduled', 'end_verified_at' => now(), 'capacity_released_at' => now()]);
+        $this->at('06:00:10');
+
+        $this->assertSame('beneficiary', $this->join($meeting, $this->patient)['role']);
+
+        $generation = $this->generationOf($meeting);
+        $this->assertSame([2, 'live', 0, 1], [$generation->generation, $generation->status, $generation->extended_seconds, $generation->deadline_seq]);
+        $this->assertSame($generation->effective_ends_at->getTimestamp(), app(DeadlineRecord::class)->stored($generation->mediaRoom())['deadline']);
+    }
+
     public function test_the_mode_is_the_beneficiarys_choice_at_the_first_join_only(): void
     {
         $meeting = $this->meeting();

@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Services\Rtc\RtcActivation;
 use App\Services\Rtc\RtcExtension;
 use App\Services\Rtc\RtcJoin;
+use App\Services\Rtc\RtcMeetingState;
 use App\Services\Rtc\RtcRefused;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * The meeting endpoints of a signed-in participant (ANIS-RTC-005-CONTRACTS R3, R4, R5): same-origin
@@ -19,6 +21,34 @@ use Illuminate\Http\Request;
  */
 class MeetingController extends Controller
 {
+    /**
+     * R1: the meeting page. The participant's role is checked as R2 checks it; the page itself (device
+     * check, room, countdown) is the RTC-07 frontend. Not cacheable.
+     */
+    public function page(Request $request, int $booking, RtcMeetingState $meeting): Response
+    {
+        try {
+            $state = $meeting->state($booking, $request->user());
+        } catch (RtcRefused) {
+            abort(404);
+        }
+
+        return response()->view('rtc.meeting', ['state' => $state, 'booking' => $booking])
+            ->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    /** R2. */
+    public function state(Request $request, int $booking, RtcMeetingState $meeting): JsonResponse
+    {
+        return $this->answer(fn () => $meeting->state($booking, $request->user()));
+    }
+
+    /** R6. */
+    public function leave(Request $request, int $booking, RtcMeetingState $meeting): JsonResponse
+    {
+        return $this->answer(fn () => $meeting->leave($booking, $request->user(), $request->session()->getId()));
+    }
+
     public function join(Request $request, int $booking, RtcJoin $join): JsonResponse
     {
         return $this->answer(fn () => $join->join($booking, $request->user(), $request->session()->getId(),

@@ -15,6 +15,7 @@ use App\Http\Controllers\Rtc\MeetingController;
 use App\Http\Controllers\Rtc\WebhookController;
 use App\Http\Controllers\Staff\Availability\AvailabilityController;
 use App\Http\Controllers\Staff\BookingAdminController;
+use App\Http\Controllers\Staff\BookingMeetingController;
 use App\Http\Controllers\Staff\Catalog\ServiceController;
 use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
 use App\Http\Controllers\Staff\Catalog\ServiceOrderController;
@@ -65,6 +66,9 @@ Route::middleware('throttle:whatsapp-webhook')->withoutMiddleware(PreventRequest
 | both run without session, CSRF and cookie encryption, and never create a session.
 */
 Route::prefix('rtc')->middleware('auth')->group(function () {
+    Route::get('/bookings/{booking}', [MeetingController::class, 'page'])->whereNumber('booking')->name('rtc.meeting');
+    Route::get('/bookings/{booking}/state', [MeetingController::class, 'state'])->whereNumber('booking')->middleware('throttle:rtc-state')->name('rtc.state');
+    Route::post('/bookings/{booking}/leave', [MeetingController::class, 'leave'])->whereNumber('booking')->middleware('throttle:rtc-join')->name('rtc.leave');
     Route::post('/bookings/{booking}/join', [MeetingController::class, 'join'])->whereNumber('booking')->middleware('throttle:rtc-join')->name('rtc.join');
     Route::post('/grants/{joinId}/activate', [MeetingController::class, 'activate'])->where('joinId', '[A-Za-z0-9_-]{43}')->middleware('throttle:rtc-activate')->name('rtc.activate');
     Route::post('/bookings/{booking}/extend', [MeetingController::class, 'extend'])->whereNumber('booking')->middleware('throttle:rtc-extend')->name('rtc.extend');
@@ -197,6 +201,10 @@ Route::prefix('staff/bookings')->middleware(['auth', 'role:staff', 'can:manage-b
     Route::post('/{booking:reference}/reminded', [BookingAdminController::class, 'reminded'])->name('staff.bookings.reminded');
     Route::post('/{booking:reference}/meeting-link', [BookingAdminController::class, 'setMeetingLink'])->name('staff.bookings.meeting-link');
     Route::post('/{booking:reference}/meeting-link/remove', [BookingAdminController::class, 'removeMeetingLink'])->name('staff.bookings.meeting-link.remove');
+    // The booking's integrated meeting (ANIS-RTC-005-CONTRACTS R9 to R11), JSON.
+    Route::get('/{booking:reference}/rtc', [BookingMeetingController::class, 'show'])->name('staff.bookings.rtc');
+    Route::post('/{booking:reference}/rtc/end', [BookingMeetingController::class, 'end'])->name('staff.bookings.rtc.end');
+    Route::post('/{booking:reference}/rtc/switch-to-link', [BookingMeetingController::class, 'switchToLink'])->name('staff.bookings.rtc.switch');
     // Session results (SR-4 to SR-6): documented access, reviews and decisions.
     Route::post('/{booking:reference}/result/view', [SessionResultAdminController::class, 'view'])->name('staff.bookings.result.view');
     Route::post('/{booking:reference}/result/review', [SessionResultAdminController::class, 'openReview'])->name('staff.bookings.result.review');

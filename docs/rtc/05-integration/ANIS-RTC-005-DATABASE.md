@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-DATABASE.md` |
-| Version | 0.3.1 |
+| Version | 0.3.2 |
 | Date | 2026-12-11 |
 | Basis | D-06 (C01 to C10), D-09 (C01 to C10), D-08, N-01 to N-04, **C-01 (Option B modified, C01 to C15)**; [ANIS-RTC-005](ANIS-RTC-005.md); ANIS schema at `b90c927` (Code-verified) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No migration exists or runs before RTC-06 is approved (C-01-C15). **Four tables**: the three of D-06 plus `rtc_settings`, the single exception allowed by C-01 (C-01-C01, C-01-C03). `bookings` is unchanged (C-01-C02, N-02-C09, N-04-C12) |
@@ -69,7 +69,7 @@ There is no relation between the RTC tables and `booking_meeting_links` or `sess
 | `end_claimed_at` | datetime | yes | | Termination claimed |
 | `end_verified_at` | datetime | yes | | Room verified absent |
 | `end_reason` | string(24) | yes | | `deadline`, `admin`, `booking_cancelled`, `rescheduled`, `reassigned`, `closed`, `provider_ineligible`, `switched_to_link`, `rtc_disabled` (N-02, emergency technical disable) |
-| `ended_by` | FK → `users.id`, `nullOnDelete` | yes | | Administrator or the actor of the booking change |
+| `ended_by` | FK → `users.id`, `nullOnDelete` | yes | | Administrator or the actor of the booking change. Set by R9 and R10 (group 5) |
 | `capacity_released_at` | datetime | yes | | Set when the extra capacity is released (D-09-C07) |
 | `created_at`, `updated_at` | timestamps | | | |
 
@@ -104,7 +104,7 @@ There is no relation between the RTC tables and `booking_meeting_links` or `sess
 | `participant_sid` | string(40) | yes | LiveKit connection id after activation |
 | `live_key` | string(40) | yes | `"{session_id}:{role}"` while activated and not revoked; null otherwise. **Unique** → one live connection per role (D-06-C02) |
 | `revoked_at` | datetime | yes | |
-| `revoke_reason` | string(24) | yes | `superseded`, `replaced`, `session_ended`, `booking_changed`, `ineligible`, `admin`, `expired` |
+| `revoke_reason` | string(24) | yes | `superseded`, `replaced`, `session_ended`, `booking_changed`, `ineligible`, `admin`, `expired`; `left` added in RTC-06 group 5 (R6, voluntary leave) |
 
 **Indexes:**
 - `unique(join_id_hash)`
@@ -233,6 +233,9 @@ There is no relation between the RTC tables and `booking_meeting_links` or `sess
 | Confirm (pin, N-02) | the existing `confirm()` / `createForBeneficiary()` order; then `rtc_settings` (shared, step 6a, only while `RTC_ENABLED` is true) → booking `FOR UPDATE` | `confirmed_at` (existing); insert generation 1 when the effective default is `rtc` | — |
 | Change default channel (N-01, C-01) | actor account (shared) → `rtc_settings` `FOR UPDATE` | `default_channel`, `updated_at` and the `audit_logs` row, in one transaction (§3.4) | — |
 | Switch to external link (N-04) | the existing `BookingAdmin::operate()` order → booking `FOR UPDATE` → generation `FOR UPDATE` → its grants | `ending`, reason `switched_to_link`; revoke all grants; `audit_logs` row | Delete; verify twice; then `ended`. The link form opens only after that |
+| Switch after the meeting ended (group 5) | the same order | Insert a closing generation `n+1`: `ended`, `switched_to_link`, end claimed and verified now, capacity released now, `ended_by`; `audit_logs` row | — (no room) |
+| Administrative end R9 (group 5) | the same order | `ending`, reason `admin`, `ended_by`; revoke grants (`admin`); `audit_logs` row | Delete and verify |
+| Voluntary leave R6 (group 5) | account (shared) → booking `FOR UPDATE` → active generation `FOR UPDATE` → the caller's grants | `revoked_at`, `revoke_reason = left` | Remove the caller's connection if it was activated |
 | Ensure generation | booking `FOR UPDATE` → generation | Insert generation (generation ≥ 2, only for an already pinned booking) | — |
 | Join (grant issue) | account (shared) → booking `FOR UPDATE` → generation `FOR UPDATE` → grants of the role | Revoke non-activated grants of the role; insert grant | Create the room if needed. If the room is created after commit, a second short transaction sets `live` |
 | Activate | booking (shared) → generation (shared) → grant `FOR UPDATE` | Set `activated_at`, `participant_sid`, `live_key` (old live grant of the same role → `replaced`) | `UpdateParticipant` permissions; remove the replaced sid |
@@ -255,6 +258,7 @@ There is no relation between the RTC tables and `booking_meeting_links` or `sess
 | Two administrators changing at once | Exclusive lock on the same row; the second sees the first one's value and gets `409 stale` unless it saw the same value (§3.4) |
 | N-04-C04, never both channels | Claim and grant revocation commit before the link form opens. `setMeetingLink()` re-checks the channel under the booking lock |
 | F-03, reading extensions in `occupancy()` | Locking read when `$lock = true`. Under MariaDB REPEATABLE READ a plain read could use an older snapshot |
+| Join, change or switch reading the latest generation (VER-DB-11, group 5) | The latest generation is read `FOR UPDATE` in `RtcJoin::admitted()` and in the switch. A plain read inside the transaction returned the first snapshot under REPEATABLE READ, so a join that waited on the booking lock behind a switch wrote over the claim: the generation ended `live` with `switched_to_link` (lost update). It was found by the switch/join race on MariaDB and fixed in group 5. It also covered a cancel or reschedule racing a join (group 3 code) |
 | Locking only RTC rows | Transactions that lock only RTC rows (enforcer, webhooks, activation T2) never take an engine lock afterwards. This keeps the order acyclic |
 
 **SQLite and MariaDB (D-06-C08):**
@@ -368,5 +372,6 @@ The interval `[effective_ends_at, effective_ends_at + minutes + buffer)` for the
 | 0.2.0 | 2026-12-10 | N-01 to N-04 revision. Added: channel pin by generation row; `rtc_channel` lock row; new operations (pin at confirmation, default change, switch to link); concurrency rows; buffer exactness and example; F-01 (closed or cancelled bookings with live holds) and F-03 (locking read); release rules for fallback and emergency disable; retention rule for pin rows. End reason `disabled` renamed `rtc_disabled`. Still three tables; `bookings` unchanged |
 | 0.2.1 | 2026-12-10 | C-01 Option B modified: fourth table `rtc_settings` (§3.4) with fields, default, single-row guarantee, change transaction, read rules, failure handling and recovery. The setting row replaces the `rtc_channel` lock row (§5.1, 5.3, 5.4). Four migrations and rollback `--step=4` (§7). Retention rows (§8). The three D-06 tables and `bookings` are unchanged |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |
+| 0.3.2 | 2026-12-11 | RTC-06 group 5: `revoke_reason = left`; closing generation for a switch after the end; R9 and R6 operations; locking read of the latest generation (VER-DB-11 lost update fixed); audit field `meeting_channel` (`audit_logs` allow-list, not an RTC table). No column, table or `bookings` change |
 | 0.3.1 | 2026-12-11 | RTC-06 group 4: detail value rule (VER-UN-06); event names used by the enforcer and webhooks listed. No column, table or `bookings` change |
 | 0.3.0 | 2026-12-11 | RTC-06 group 3: `admission_hash` also holds the CT-01 exchange hash before the exchange (no new column); `request_id` added to the event detail allow-list to match Contracts §3.4. Four tables and `bookings` unchanged |

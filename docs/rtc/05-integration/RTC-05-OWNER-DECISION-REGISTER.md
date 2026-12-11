@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-OWNER-DECISION-REGISTER.md` |
-| Version | 0.3.0 |
+| Version | 0.4.0 |
 | Date | 2026-12-11 |
 | Source | Owner messages «ANIS — RTC-05 Architecture & Design Authorization» (D-01 to D-14) and «ANIS — RTC-05 Final Architecture Revision Authorization» (N-01 to N-07 and the geographic scope clarification) and «ANIS — RTC-05 Targeted Final Revision — C-01 Authorization» (C-01), all 2026-12-10, after [RTC-INTEGRATION-READINESS-REVIEW.md](RTC-INTEGRATION-READINESS-REVIEW.md) |
-| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. Association and legal approvals pending |
+| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). Association and legal approvals pending |
 | Central register | Pointer entries in [DECISION-LOG §10.17](../../00-governance/DECISION-LOG.md); RTC-DEC-01 revision in [RTC Decision Matrix §9](../01-requirements/RTC-DECISION-MATRIX.md) |
 
 ## 1. Approval levels (DOC-POL-10)
@@ -530,7 +530,10 @@ D-01, D-03 to D-06, D-08, D-10, D-12, D-13 and D-14 follow the recommendation, w
 | Formal registration in DOCUMENT-REGISTER (N-07) | After RTC-05 acceptance. **Done 2026-12-10** (DR-29) | — | — |
 | RTC-05 final acceptance (architecture and design) | **Accepted 2026-12-10** (§4A) | — | — |
 | Local commit of RTC-05 documents | Pending separate approval | — | — |
-| RTC-06 start | Not authorized | — | — |
+| RTC-06 start | Not authorized at RTC-05 acceptance; authorized later by the owner | — | — |
+| RTC-06 final acceptance (backend) | **Accepted 2026-12-11 with documented limitations** (§4B) | — | — |
+| Amendment V04-A1 to RTC05-V04 | **Approved 2026-12-11** (§4B) | — | — |
+| RTC-07 start | Not authorized: after review of the RTC-06 closure report and approval of the F1 plan | — | — |
 
 ## 4A. Final acceptance of RTC-05 (owner, 2026-12-10)
 **Source:** owner message «ANIS — RTC-05 Official Documentation Registration Authorization» (2026-12-10).
@@ -548,6 +551,32 @@ The acceptance covers:
 
 **Registration (N-07):** applied the same day as DR-29 in [DOCUMENT-REGISTER](../../00-governance/DOCUMENT-REGISTER.md), with the pointer note in [DECISION-LOG §10.17](../../00-governance/DECISION-LOG.md). The acceptance adds no decision ID; the count stays 22.
 
+## 4B. Final acceptance of RTC-06 (owner, 2026-12-11)
+**Status: RTC-06 — Completed — Accepted with Documented Limitations** (backend only).
+
+Accepted results ([verification plan](ANIS-RTC-005-VERIFICATION.md) §4F):
+- RTC05-V01 and V03 (accepted at group 5); RTC05-V02 **PASS**.
+- RTC05-V04 **closed under amendment V04-A1**:
+  - C03 **PARTIAL — Accepted Limitation**: the check runs before any drop, and the rollback as a whole is not atomic. Option B approved, Option A (`RENAME TABLE`) rejected. Conditions for a safe rollback, recovery per failure point and the limits of the evidence are recorded in §4F.
+  - C07 to C09 **N/A for this release**.
+  - C11 **PASS** on SQLite and MariaDB.
+  - C12 met under V04-A1.
+- RTC06-FA-01 (fixed, with its regression test), VER-DB-01 and VER-DB-11.
+- The full MariaDB run on the final tree: 2053 tests, 2041 passed, 12 skipped (documented), 0 failed.
+- IT-01 to IT-05 against real local LiveKit on the final tree (5 passed), within the limits of §4E.
+
+**Amendment V04-A1 (approved 2026-12-11).** The original texts of C07 to C09 and C12 are kept unchanged in §4F.
+- There is no exceptional rollback in this release, and the guard cannot be bypassed.
+- C07 to C09 are not applicable to this release.
+- C07 to C09 stay mandatory for any future exceptional rollback path, which needs its own decision and prior approval.
+- C12 is evaluated over C01 to C06, C10 and C11, with C03 as an accepted limitation.
+
+**Still open:**
+- **Mandatory for RTC-07 F1 acceptance:** CT-01-C04 (binding to the original browser session) and media withheld before R4 from a real client.
+- **Unchanged:** every other launch and production requirement: LB-01 to LB-10, VER-LNX, VER-NET, VER-FI, VER-BR and VER-FE, the load test, security acceptance (RTC-10), REPLAY-02 and SPK-17 (FAIL), and SPK-15 (PARTIAL), plus association and legal approvals.
+
+**It does not mean:** operational, security or production acceptance, or RTC activation (`RTC_ENABLED` stays false). It does not authorize starting RTC-07.
+
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -556,3 +585,4 @@ The acceptance covers:
 | 0.2.1 | 2026-12-10 | C-01 decided, Option B modified, with C-01-C01 to C15 (§2C); amendment notes on D-06, N-01-C03, N-01-C04, N-01-C05, N-02-C08, N-02-C09 and N-04-C12, with the original texts kept; changed-decision and approvals rows. 22 decisions |
 | 0.2.2 | 2026-12-10 | Final acceptance recorded (§4A): RTC-05 — Completed — Owner Accepted (Architecture & Design); RTC05-V01 to V04 referenced; N-07-C01, C05 and the N-07 rows marked applied (DR-29); approvals rows for acceptance, commit and RTC-06. No decision text changed |
 | 0.3.0 | 2026-12-11 | CT-01 recorded as an owner-approved limited change, option B, with CT-01-C01 to C14 (§2D). No earlier decision text changed |
+| 0.4.0 | 2026-12-11 | §4B: RTC-06 final acceptance (Completed — Accepted with Documented Limitations), amendment V04-A1 and the C03 accepted limitation; approvals rows for RTC-06, V04-A1 and RTC-07. No earlier decision text changed |
