@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-VERIFICATION.md` |
-| Version | 0.2.9 |
+| Version | 0.3.2 |
 | Date | 2026-12-11 |
 | Basis | D-06-C08, D-09-C09, D-12-C04/C05/C09, D-14-C10, N-01 to N-06, geographic clarification (2026-12-10); LB-01 to LB-10 (RTC-DEC-23); RTC-04 test matrix (140 tests: 126 PASS, 12 PARTIAL, 2 FAIL); ANIS testing policy (targeted tests first; full MariaDB at major closures; no parallel suites) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; 0.2.2 records the acceptance and 0.2.3 adds the open observations of §4B. Nothing in §1 to §4A has changed |
@@ -453,6 +453,30 @@ Decisions: C03 Option B (Option A rejected); C07 to C09 by V04-A1; C11 SQLite fa
 | **CT-01-C04**, final verification of the binding to the browser session | Holding the code and the nonce together does not by itself prove the original browser session. That proof needs a real browser running the page | RTC-07 F1 (the meeting page with `livekit-client`); the local LiveKit stack and Caddy (VER-IT setup); a real browser | A browser test (VER-BR, run in F1 and repeated in F6) shows that a different browser session holding the same code and nonce is refused, and the original one is admitted |
 | **Media withheld before R4, from a real client** | Shown so far at the media-server permission level only (VER-IT-01) | As above | A real browser connected before activation (R4) cannot publish or receive media; after R4 it can |
 
+**Amendment CT-01-C04-A1 (owner, 2026-12-11; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4C).** The closure text above is kept as written. CT-01-C04 closes in F1 when a real-browser test proves all of:
+- **(a)** a consumed code, or a wrong nonce, is refused at R13 with no cookie;
+- **(b)** a different browser session holding the same code and nonce never receives media permission: R4 refuses it, the sweep removes its connection within the grant's conditions (activation grace of RTC07-DEF-01, connect window), and R7 refuses its reconnection;
+- **(c)** the original session is admitted and receives media, after a new join if its code was consumed first.
+
+Not PASS before (a), (b) and (c) are all proven in practice. CSP is not treated as an absolute guarantee against XSS, nor XSS as the only path for leaking the code and the nonce.
+
+**Media withheld before R4, method (owner decision Q3):** a real publish, subscribe and data attempt made before R4 by an independent test tool outside the repository, read back from the media server, then the expected permissions after R4. Blocking the R4 request in DevTools is not evidence on its own.
+
+**Added for F1 by RTC07-DEF-01:** a full reconnection of an activated grant from a real client is kept through its new R4 (not removed as a replay), and an unactivated connection is removed about 5 s after it joined (ANIS-RTC-005 §8.3). Simulated-server tests alone do not close it.
+
+**Added for F1 by RTC07-F1-OBS-01 (owner, 2026-12-11; amendment R7-A1, [Contracts](ANIS-RTC-005-CONTRACTS.md) §3.5).** Read from the media server, not from the page:
+- **No media before R4 on a full reconnection:** a full reconnection that runs no new R4 has no publish, subscribe or data permission and no track at any point until it is removed (S5). A legitimate one has none until its new R4, then has media again (S4).
+- **Resume:** a resumed connection (same participant id) keeps its permissions and tracks, and is not removed (V0). If it does not, the remedy must not rest on the client's `reconnect`, `sid` or `join_request` alone.
+- **Fail closed:** R7's refusals carry no substitute token; Caddy refuses a request when R7's 200 carries none; a client-sent `X-Anis-Rtc-Token` never reaches R7's decision or the media server; no token appears in a response to the client, a log or the evidence.
+
+**RTC-07 F1 closure (owner, 2026-12-11; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4E): Completed — Accepted with Documented Open Items.** The criteria above are kept as written.
+- **PASS:** CT-01-C04-A1 (a), (b), (c); media withheld before R4 from a real client; RTC07-DEF-01; RTC07-F1-OBS-01 (R7-A1: no media before R4 on a full reconnection, resume, fail closed).
+- **Evidence:** first run `F:\ANIS-TEST-EVIDENCE\RTC-07\F1`; rerun after R7-A1 and option B `F:\ANIS-TEST-EVIDENCE\RTC-07\F1\R7-A1-rerun`. Targeted PHP tests on SQLite and the isolated MariaDB; JS tests.
+- **S4 as it happened:** 3 of 4 runs PASS; run 1 failed at call setup, recorded as RTC07-F1-OPEN-02.
+- **Partial or open:** VER-FE-02 partial (Q8, device switch to F2); RTC07-F1-OBS-02 and OPEN-02 (F2); OPEN-03 (F5); SH-01 (RTC-10); OPEN-05, the R7-A1 Caddy configuration and LB-01 on Linux (mandatory for launch).
+
+**VER-FE-02 in F1 (owner decision Q8):** recorded as partial; the in-call device switch moves to F2 and stays open.
+
 Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not accepted without them.
 
 **Assigned to later work by the approved plan (RTC-05-IMPLEMENTATION-PLAN §2.3 to 2.5, this document §4):**
@@ -472,6 +496,9 @@ Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not ac
 | 0.2.6 | 2026-12-11 | §4E: group 5 evidence (B10, B11): simulated (S) kept apart from real local LiveKit (L); VER-BE-08, F-02 final, VER-DB-11 with the lost-update fix, VER-IT-01 to 04 locally, OBS-03 recovery after a real failed rollback, V02 and V04 still PARTIAL, CT-01-C04 open. No criterion closed by the simulated server |
 | 0.2.7 | 2026-12-11 | §4F: final acceptance preparation. VER-DB-11 deterministic evidence and negative control (PASS); V02 checked against its criterion, with a real deadlock test (proposed PASS); V04-C01 to C12 one by one (V04 open); defect RTC06-FA-01 found by VER-DB-01 and fixed; regression runs; blocking and later-assigned requirements. After the owner's review: the V02 evidence matrix, V04 kept OPEN with a proposal for C03, C07 to C09 and C11 (nothing implemented), CT-01-C04 and media withheld before R4 moved to RTC-07 F1 as open requirements |
 | 0.2.9 | 2026-12-11 | §4F: owner's final acceptance recorded. RTC-06 — Completed — Accepted with Documented Limitations; V02 PASS; V04 closed under V04-A1 (C03 PARTIAL — Accepted Limitation, C07 to C09 N/A for this release); C11 PASS on both engines; C12 met; IT-01 to IT-05 accepted. CT-01-C04 and media withheld before R4 stay open for RTC-07 F1; all other launch requirements unchanged |
+| 0.3.2 | 2026-12-11 | §4F: RTC-07 F1 closure by the owner (Completed — Accepted with Documented Open Items): PASS items, evidence paths, S4 3 of 4, open items and phases. No criterion changed |
+| 0.3.1 | 2026-12-11 | §4F: F1 acceptance criteria for RTC07-F1-OBS-01 (amendment R7-A1): no media before R4 on a full reconnection, resume, fail closed; read from the media server. No earlier criterion changed |
+| 0.3.0 | 2026-12-11 | §4F: amendment CT-01-C04-A1 (owner, Q2-A) with the original closure text kept; pre-R4 method (Q3); RTC07-DEF-01 real-client reconnection requirement; VER-FE-02 partial in F1 (Q8). No earlier criterion text changed |
 | 0.2.8 | 2026-12-11 | §4F, after the owner's decisions:<ul><li>C03 PARTIAL — Accepted Limitation (Option B; Option A rejected), with the conditions for a safe rollback, recovery for each failure point, and the limits of the evidence.</li><li>Amendment V04-A1: C07 to C09 not applicable to this release, original texts and history kept; C12 updated.</li><li>C11 completed with an SQLite and MariaDB failure-injection test; the earlier statement that SQLite drops run in one transaction is corrected.</li><li>V02 row 6 completed with a simulated persistent-deadlock test; both notes resolved; V02 PASS.</li><li>IT-01 to IT-05 rerun on the final tree, 5 passed.</li></ul>Tests only; no production code changed |
 | 0.2.5 | 2026-12-11 | §4C: owner review of group 3 recorded (OBS-02 closed; admission_hash separation evidence). §4D: group 4 evidence (B8, B9, OBS-01 boundary race, CSRF guard fix). Simulated media server only; no criterion closed on simulation |
 | 0.2.4 | 2026-12-11 | §4C: group 3 evidence (CT-01, F-01, F-03, VER-DB-02, 08, V02 extension, OBS-01 to 03, room name, amend record). Simulated media server only; no criterion closed |

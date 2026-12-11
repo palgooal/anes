@@ -7,6 +7,7 @@ use App\Models\BookingRtcSession;
 use App\Models\RtcJoinGrant;
 use App\Services\Booking\BookingAdmin;
 use App\Services\Rtc\DeadlineRecord;
+use App\Services\Rtc\RtcActivation;
 use App\Services\Rtc\RtcEnforcer;
 use App\Services\Rtc\RtcExtension;
 use App\Services\Rtc\RtcGrantSecrets;
@@ -258,6 +259,215 @@ class RtcEnforcerTest extends TestCase
         $this->assertSame(2, $this->enforce()['removed']);
         $this->assertSame([], array_keys($this->media->rooms[$room]['participants']));
         $this->assertEqualsCanonicalizing(['unknown_identity', 'not_activated', 'replayed_join'], DB::table('rtc_session_events')->where('event', 'participant_removed')->orderBy('id')->pluck('detail')->map(fn ($detail) => json_decode($detail, true)['refusal'])->all());
+    }
+
+    /** RTC07-DEF-01 (ANIS-RTC-005 8.3 item 4): removed 5 s after joining, inside the connect window. */
+    public function test_an_unactivated_connection_is_removed_when_its_activation_grace_ends(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $joined = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $this->media->connect($generation->mediaRoom(), $generation->beneficiary_identity, 'PA_one', $joined['join_id'], now()->getTimestampMs());
+
+        $this->assertSame(0, $this->enforce()['removed']);
+        $this->at('06:00:09');
+        $this->assertSame(0, $this->enforce()['removed']);
+        $this->at('06:00:10');
+        $this->assertSame(1, $this->enforce()['removed']);
+        $this->assertSame(['not_activated'], $this->removals());
+    }
+
+    /** RTC07-DEF-01: a full reconnection (new participant id) is kept through its new R4, not taken for a replay. */
+    public function test_a_full_reconnection_of_an_activated_grant_is_kept_through_its_new_activation(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $joined = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $room = $generation->mediaRoom();
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_one', $joined['join_id'], now()->getTimestampMs());
+        app(RtcActivation::class)->activate($joined['join_id'], $this->patient, 'b', 'PA_one');
+
+        $this->at('06:00:40');
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_two', $joined['join_id'], now()->getTimestampMs());
+        $this->assertSame(0, $this->enforce()['removed']);
+        $this->assertNull($this->media->rooms[$room]['participants'][$generation->beneficiary_identity]['permission'], 'The grace granted media.');
+
+        $this->at('06:00:42');
+        app(RtcActivation::class)->activate($joined['join_id'], $this->patient, 'b', 'PA_two');
+        $this->at('06:01:30');
+        $this->assertSame(0, $this->enforce()['removed']);
+        $this->assertSame('PA_two', $this->media->rooms[$room]['participants'][$generation->beneficiary_identity]['sid']);
+        $this->assertSame('PA_two', RtcJoinGrant::query()->whereNotNull('activated_at')->sole()->participant_sid);
+    }
+
+    /** RTC07-DEF-01: replay protection stays: a reconnection not activated within the grace is removed. */
+    public function test_a_reconnection_that_does_not_activate_within_the_grace_is_removed_as_a_replay(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $joined = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $room = $generation->mediaRoom();
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_one', $joined['join_id'], now()->getTimestampMs());
+        app(RtcActivation::class)->activate($joined['join_id'], $this->patient, 'b', 'PA_one');
+
+        $this->at('06:00:40');
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_copy', $joined['join_id'], now()->getTimestampMs());
+        $this->at('06:00:44');
+        $this->assertSame(0, $this->enforce()['removed']);
+        $this->at('06:00:45');
+        $this->assertSame(1, $this->enforce()['removed']);
+        $this->assertSame(['replayed_join'], $this->removals());
+    }
+
+    /** RTC07-DEF-01: the grace never outlasts a revocation or the grant's connect window. */
+    public function test_the_grace_never_outlasts_a_revocation_or_the_connect_window(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $first = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $room = $generation->mediaRoom();
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_one', $first['join_id'], now()->getTimestampMs());
+        // A new join supersedes the unactivated grant: its connection goes at once, within its grace.
+        $second = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $this->assertSame(1, $this->enforce()['removed']);
+
+        // A connection made just before the connect window closes is not kept past it.
+        $this->at('06:01:04');
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_late', $second['join_id'], now()->getTimestampMs());
+        $this->assertSame(0, $this->enforce()['removed']);
+        $this->at('06:01:06');
+        $this->assertSame(1, $this->enforce()['removed']);
+        $this->assertSame(['revoked', 'not_activated'], $this->removals());
+    }
+
+    /** RTC07-DEF-01: a join time far ahead of ANIS's clock gives no grace (fail closed). */
+    public function test_a_join_time_ahead_of_the_clock_gives_no_grace(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $joined = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $room = $generation->mediaRoom();
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_one', $joined['join_id'], now()->getTimestampMs());
+        app(RtcActivation::class)->activate($joined['join_id'], $this->patient, 'b', 'PA_one');
+
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_two', $joined['join_id'], now()->addSeconds(10)->getTimestampMs());
+        $this->assertSame(1, $this->enforce()['removed']);
+        $this->assertSame(['replayed_join'], $this->removals());
+    }
+
+    /** @return list<string> */
+    private function revocations(): array
+    {
+        return DB::table('rtc_session_events')->where('event', 'grant_revoked')->orderBy('id')->pluck('detail')->map(fn ($detail) => json_decode($detail, true)['reason'])->all();
+    }
+
+    /** CT-01-C04-A1 (b): the grant of a connection removed as not activated is revoked, once, before the removal. */
+    public function test_a_connection_removed_as_not_activated_has_its_grant_revoked_once(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $joined = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $this->media->connect($generation->mediaRoom(), $generation->beneficiary_identity, 'PA_one', $joined['join_id'], now()->getTimestampMs());
+
+        // Within the grace: neither removed nor revoked.
+        $this->assertSame(0, $this->enforce()['removed']);
+        $this->assertNull(RtcJoinGrant::query()->sole()->revoked_at);
+
+        $this->at('06:00:10');
+        $this->assertSame(1, $this->enforce()['removed']);
+        $this->assertSame('not_activated', RtcJoinGrant::query()->sole()->revoke_reason);
+        // The same connection back again (its grant now revoked): removed as revoked, no second revocation.
+        $this->media->connect($generation->mediaRoom(), $generation->beneficiary_identity, 'PA_again', $joined['join_id'], now()->getTimestampMs());
+        $this->assertSame(1, $this->enforce()['removed']);
+        $this->assertSame(['not_activated', 'revoked'], $this->removals());
+        $this->assertSame(['not_activated'], $this->revocations());
+    }
+
+    /** CT-01-C04-A1 (b): an activated grant is never revoked by the sweep, a replay included. */
+    public function test_the_sweep_never_revokes_an_activated_grant(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $joined = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $room = $generation->mediaRoom();
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_one', $joined['join_id'], now()->getTimestampMs());
+        app(RtcActivation::class)->activate($joined['join_id'], $this->patient, 'b', 'PA_one');
+
+        $this->at('06:00:40');
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_copy', $joined['join_id'], now()->getTimestampMs());
+        $this->at('06:00:46');
+        $this->assertSame(1, $this->enforce()['removed']);
+        $this->assertSame(['replayed_join'], $this->removals());
+        $grant = RtcJoinGrant::query()->sole();
+        $this->assertNull($grant->revoked_at);
+        $this->assertSame($generation->id.':beneficiary', $grant->live_key);
+        $this->assertSame([], $this->revocations());
+    }
+
+    /** CT-01-C04-A1 (b): R4 committing during the sweep wins; the grant is not revoked and its connection is kept. */
+    public function test_a_grant_activated_during_the_sweep_is_neither_revoked_nor_removed(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $joined = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $room = $generation->mediaRoom();
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_one', $joined['join_id'], now()->getTimestampMs());
+        $this->at('06:00:10');
+        // Between the sweep's verdict and its revocation, R4 activates the grant for this connection.
+        $this->media->onList = function (int $call): void {
+            if ($call === 2) {
+                RtcJoinGrant::query()->update(['activated_at' => now(), 'participant_sid' => 'PA_one']);
+            }
+        };
+
+        $this->assertSame(0, $this->app->make(RtcEnforcer::class)->sweep($generation));
+        $this->assertNull(RtcJoinGrant::query()->sole()->revoked_at);
+        $this->assertSame('PA_one', $this->media->rooms[$room]['participants'][$generation->beneficiary_identity]['sid']);
+        $this->assertSame([], $this->revocations());
+    }
+
+    /** CT-01-C04-A1 (b): an identity taken by a newer connection is left to that connection's own grant. */
+    public function test_a_newer_connection_of_the_same_identity_and_its_grant_are_untouched(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        $old = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $room = $generation->mediaRoom();
+        $this->media->connect($room, $generation->beneficiary_identity, 'PA_old', $old['join_id'], now()->getTimestampMs());
+        $this->at('06:00:10');
+        $new = null;
+        // While the sweep judges the old connection, the user joins again and the new connection takes the identity.
+        $this->media->onList = function (int $call) use (&$new, $meeting, $room, $generation): void {
+            if ($call === 2) {
+                $new = app(RtcJoin::class)->join($meeting->id, $this->patient, 'b', null, hash('sha256', 'nonce'));
+                $this->media->connect($room, $generation->beneficiary_identity, 'PA_new', $new['join_id'], now()->getTimestampMs());
+            }
+        };
+
+        $this->assertSame(0, $this->app->make(RtcEnforcer::class)->sweep($generation));
+        $this->media->onList = null;
+        $this->assertSame('PA_new', $this->media->rooms[$room]['participants'][$generation->beneficiary_identity]['sid']);
+        $this->assertNull(RtcJoinGrant::query()->where('join_id_hash', RtcGrantSecrets::hash($new['join_id']))->sole()->revoked_at);
+        $this->assertSame('superseded', RtcJoinGrant::query()->where('join_id_hash', RtcGrantSecrets::hash($old['join_id']))->sole()->revoke_reason);
+        $this->assertSame([], $this->revocations());
+        // The new connection activates normally.
+        app(RtcActivation::class)->activate($new['join_id'], $this->patient, 'b', 'PA_new');
+        $this->assertSame(0, $this->enforce()['removed']);
+    }
+
+    /** @return list<string> */
+    private function removals(): array
+    {
+        return DB::table('rtc_session_events')->where('event', 'participant_removed')->orderBy('id')->pluck('detail')->map(fn ($detail) => json_decode($detail, true)['refusal'])->all();
     }
 
     /** VER-BE-14: meeting events never change a booking or a session result. */

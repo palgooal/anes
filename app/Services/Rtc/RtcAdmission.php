@@ -23,11 +23,37 @@ class RtcAdmission
 
     public function __construct(private RtcProvider $provider, private RtcHosts $hosts, private RtcJoin $join, private RtcEventLog $events) {}
 
+    /** The response header that carries the substitute token to the reverse proxy (R7-A1). */
+    public const TOKEN_HEADER = 'X-Anis-Rtc-Token';
+
+    /**
+     * The decision on one signalling request (R7-A1): on admission, a connect-only token that the
+     * reverse proxy puts in place of the client's token, so the media server never sees a token it
+     * did not get from this check (a refreshed token carries the media permissions, RTC07-F1-OBS-01).
+     * Same identity, room and join reference as the admitted grant; no media, no data, short life.
+     *
+     * @return array{refusal: ?string, token: ?string}
+     */
+    public function decide(Request $request): array
+    {
+        $admitted = null;
+        $refusal = $this->check($request, $admitted);
+        if ($refusal !== null || $admitted === null) {
+            return ['refusal' => $refusal ?? 'admission_unknown', 'token' => null];
+        }
+        [$generation, $grant, $joinId] = $admitted;
+
+        return ['refusal' => null, 'token' => $this->provider->connectToken($generation->mediaRoom(), $this->join->identity($generation, $grant->role), (int) config('anis_rtc.connect_seconds'), $joinId)];
+    }
+
     /**
      * null when the connection may proceed, otherwise the refusal code.
+     *
+     * @param-out array{0: BookingRtcSession, 1: RtcJoinGrant, 2: string}|null $admitted
      */
-    public function refusal(Request $request): ?string
+    private function check(Request $request, ?array &$admitted = null): ?string
     {
+        $admitted = null;
         if (! config('anis_rtc.enabled') || ! $this->hosts->configured()) {
             return 'disabled';
         }
@@ -65,6 +91,8 @@ class RtcAdmission
         };
         if ($code !== null) {
             $this->events->record($generation?->id, 'admission', 'admission_refused', null, $grant?->role, ['refusal' => $code]);
+        } else {
+            $admitted = [$generation, $grant, $tokenJoin];
         }
 
         return $code;

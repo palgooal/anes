@@ -5,6 +5,7 @@ namespace Tests\Support;
 use App\Services\Rtc\LiveKitProvider;
 use App\Services\Rtc\RtcCall;
 use App\Services\Rtc\RtcProvider;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -41,6 +42,16 @@ class FakeRtcProvider implements RtcProvider
     /** @var list<string> */
     public array $calls = [];
 
+    /**
+     * Called before each ListParticipants answer with the call's number, so a test can act between
+     * two reads of one sweep (a concurrent R4 or a new connection). The hook is in this fake only.
+     *
+     * @var (Closure(int): void)|null
+     */
+    public ?Closure $onList = null;
+
+    public int $listCalls = 0;
+
     private LiveKitProvider $signer;
 
     private int $baseLevel;
@@ -51,10 +62,15 @@ class FakeRtcProvider implements RtcProvider
         $this->baseLevel = DB::transactionLevel();
     }
 
-    /** A connection the media server reports for $identity, carrying the join id of its token. */
-    public function connect(string $room, string $identity, string $sid, ?string $joinId): void
+    /**
+     * A connection the media server reports for $identity, carrying the join id of its token. A
+     * new connection of the same identity replaces the older one, as on the media server. With
+     * $joinedAtMs the join time is reported as protobuf JSON does (an int64 string).
+     */
+    public function connect(string $room, string $identity, string $sid, ?string $joinId, ?int $joinedAtMs = null): void
     {
-        $this->rooms[$room]['participants'][$identity] = ['sid' => $sid, 'identity' => $identity, 'metadata' => $joinId === null ? '' : json_encode(['j' => $joinId]), 'permission' => null];
+        $this->rooms[$room]['participants'][$identity] = ['sid' => $sid, 'identity' => $identity, 'metadata' => $joinId === null ? '' : json_encode(['j' => $joinId]), 'permission' => null]
+            + ($joinedAtMs === null ? [] : ['joined_at' => (string) intdiv($joinedAtMs, 1000), 'joined_at_ms' => (string) $joinedAtMs]);
     }
 
     public function createRoom(string $room, int $emptyTimeoutSeconds, int $maxParticipants, string $metadata): RtcCall
@@ -104,6 +120,10 @@ class FakeRtcProvider implements RtcProvider
     {
         if ($this->fails('ListParticipants')) {
             return $this->failed();
+        }
+        $this->listCalls++;
+        if ($this->onList !== null) {
+            ($this->onList)($this->listCalls);
         }
 
         return $this->ok(['participants' => array_values($this->rooms[$room]['participants'] ?? [])]);

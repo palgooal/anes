@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-IMPLEMENTATION-PLAN.md` |
-| Version | 0.2.2 |
+| Version | 0.2.3 |
 | Date | 2026-12-10 |
 | Basis | D-07, D-09 to D-14, N-01 to N-06, C-01, geographic clarification; [ANIS-RTC-005](ANIS-RTC-005.md) set; Readiness Review §9 (first estimate 18–29 days); v0.1.0 of this plan (31–45 days) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. These are estimates, not commitments. **The estimate is not approved** (owner, 2026-12-10); with the final acceptance (2026-12-10), the owner accepted 33–48 person-days as a non-binding planning reference only. No delivery date is given, because server and approval dates are unknown |
@@ -57,6 +57,12 @@
 | F5 | Reconnection and error states | PoC reconnection handling | Port | 0.5–1 | F1 | No | Yes | VER-FE-05 |
 | F6 | RTL, responsive and accessibility pass; browser tests | Existing ANIS styles | Pass | 1–1.5 | F1 to F5 | No | Yes | VER-FE-07 |
 | | **RTC-07 total** | | | **7.5–11.25** (v0.2.0: 7.5–11) | | | | Owner accepts RTC-07 |
+
+**Progress (recorded 2026-12-11; the table above is unchanged):**
+- **F1:** Completed — Accepted with Documented Open Items (owner, 2026-12-11; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4E).
+- **Carried forward:** to F2, RTC07-F1-OBS-02, RTC07-F1-OPEN-02 and the device switch of VER-FE-02; to F5, RTC07-F1-OPEN-03.
+- **Outside RTC-07:** SH-01 to RTC-10. OPEN-05, the R7-A1 Caddy configuration and LB-01 on Linux, goes to the Linux track and is a launch condition.
+- **F2 to F6:** not started; each needs the owner's authorization.
 
 ### 2.4 Linux operational verification (association server)
 | ID | Task | Reused | New work | Effort | Depends on | Parallel | CP | Accepted when |
@@ -191,4 +197,5 @@ PalGoals during gates:  L1 hardening ─ L2 components ─ L3 LB checks ─ L6 d
 | 0.1.0 | 2026-12-10 | First version (RTC-05): 31–45 days to the demo |
 | 0.2.0 | 2026-12-10 | Task-level table with reuse, dependencies, parallelism, critical path and acceptance. Effort separated from elapsed time and from waiting for the server, approvals and legal review. Increase from 18–29 explained line by line, and the RTC-05 and parallel-Linux double counting removed. New remaining estimate 32–47 person-days (about +4–5 for N-01, N-02, N-04, N-06 and F-01 to F-03). About 6–9 weeks elapsed in the best case. Saudi testers and the developer-access track added |
 | 0.2.1 | 2026-12-10 | C-01 effect only (§4.3): B1, B3 and F4 widened, +0.25–1 person-day, all on the critical path. 32–47 kept as the planning reference. C-01 removed from the external dependencies; risks updated. Re-estimate after the first RTC-06 task group |
+| 0.2.3 | 2026-12-11 | §2.3: RTC-07 progress recorded (F1 closed with documented open items; items carried to F2, F5, RTC-10 and the Linux track). Estimates and accepted content unchanged |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change; T05-2 applied; the 33–48 estimate accepted as a non-binding planning reference |

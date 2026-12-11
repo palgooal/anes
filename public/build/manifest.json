@@ -17,6 +17,15 @@
     "src": "resources/css/dashboard.css",
     "isEntry": true
   },
+  "resources/css/rtc.css": {
+    "file": "assets/rtc-C5lgyEms.css",
+    "name": "rtc",
+    "names": [
+      "rtc.css"
+    ],
+    "src": "resources/css/rtc.css",
+    "isEntry": true
+  },
   "resources/css/site.css": {
     "file": "assets/site-CvTrkfGm.css",
     "name": "site",
@@ -30,6 +39,12 @@
     "file": "assets/auth-B2BV8fYw.js",
     "name": "auth",
     "src": "resources/js/auth.js",
+    "isEntry": true
+  },
+  "resources/js/rtc.js": {
+    "file": "assets/rtc-DurmDAUy.js",
+    "name": "rtc",
+    "src": "resources/js/rtc.js",
     "isEntry": true
   },
   "resources/js/site.js": {

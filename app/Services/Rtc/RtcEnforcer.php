@@ -41,6 +41,15 @@ class RtcEnforcer
     /** A "pending" extension older than this is left by a failed request, not one in flight. */
     public const SETTLE_AFTER_SECONDS = 30;
 
+    /**
+     * A connection must activate (R4) within this many seconds of joining the room, as the media
+     * server reports it (ANIS-RTC-005 8.3 item 4; PoC JoinGate::ACTIVATION_GRACE_SECONDS; RTC07-DEF-01).
+     */
+    public const ACTIVATION_GRACE_SECONDS = 5;
+
+    /** A join time ahead of ANIS's clock by more than this gives no grace at all (fail closed). */
+    public const JOINED_AT_SKEW_SECONDS = 2;
+
     public function __construct(private RtcProvider $provider, private DeadlineRecord $deadline, private RtcEventLog $events) {}
 
     /**
@@ -122,6 +131,11 @@ class RtcEnforcer
             if ($verdict === null || $verdict === 'pending' || ! $this->stillHeldBy($room, $participant)) {
                 continue;
             }
+            // CT-01-C04-A1 (b): the grant of a connection that never activated is revoked first, so
+            // admission (R7) refuses its reuse; activated meanwhile, it is left to the next pass.
+            if ($verdict === 'not_activated' && ! $this->revokeUnactivated($generation, $participant)) {
+                continue;
+            }
             if ($this->provider->removeParticipant($room, (string) $participant['identity'])->ok) {
                 $removed++;
                 $this->events->record($generation->id, 'enforcer', 'participant_removed', role: $this->roleOf($generation, $participant), detail: ['refusal' => $verdict]);
@@ -135,25 +149,93 @@ class RtcEnforcer
      * Why a connection must be removed, 'pending' while it may still activate, or null when it is
      * the activated connection of a live grant.
      *
+     * The activation grace (RTC07-DEF-01) counts from the connection's own join time on the media
+     * server, which the client cannot set, so it cannot be renewed without a new connection; every
+     * new connection has to pass admission (R7) and replaces the identity's previous one. It never
+     * outlasts a revocation or, for a grant not yet activated, the grant's connect window, and it
+     * grants nothing: admission (R7-A1) lets every connection in with a connect-only token, so media
+     * permissions come from activation (R4) only, a full reconnection included. A connection of an activated
+     * grant with another participant id (a full reconnection) waits for its new R4 within the grace;
+     * after it, it is a replay. Without a readable join time the connect window alone applies.
+     *
      * @param  array<string, mixed>  $participant
      */
     public function verdict(BookingRtcSession $generation, array $participant, CarbonImmutable $now): ?string
     {
-        $role = $this->roleOf($generation, $participant);
-        if ($role === null) {
+        if ($this->roleOf($generation, $participant) === null) {
             return 'unknown_identity';
         }
-        $metadata = json_decode((string) ($participant['metadata'] ?? ''), true);
-        $joinId = is_array($metadata) && is_string($metadata['j'] ?? null) ? $metadata['j'] : null;
-        $grant = $joinId !== null && RtcGrantSecrets::isRandom($joinId) ? RtcJoinGrant::query()->where('join_id_hash', RtcGrantSecrets::hash($joinId))
-            ->where('booking_rtc_session_id', $generation->id)->where('role', $role)->first() : null;
+        $grant = $this->grantOf($generation, $participant);
+
+        $joinedAt = $this->joinedAt($participant);
+        $inGrace = $joinedAt !== null && $now->getTimestampMs() >= $joinedAt->getTimestampMs() - self::JOINED_AT_SKEW_SECONDS * 1000
+            && $now->getTimestampMs() < $joinedAt->getTimestampMs() + self::ACTIVATION_GRACE_SECONDS * 1000;
 
         return match (true) {
             $grant === null => 'unknown_join',
             $grant->revoked_at !== null => 'revoked',
-            $grant->activated_at !== null => $grant->participant_sid === ($participant['sid'] ?? null) ? null : 'replayed_join',
-            default => $now <= $grant->connect_by ? 'pending' : 'not_activated',
+            $grant->activated_at !== null && $grant->participant_sid === ($participant['sid'] ?? null) => null,
+            $grant->activated_at !== null => $inGrace ? 'pending' : 'replayed_join',
+            $now > $grant->connect_by => 'not_activated',
+            default => $joinedAt === null || $inGrace ? 'pending' : 'not_activated',
         };
+    }
+
+    /**
+     * The grant a connection names in its join reference, for its role in this generation.
+     *
+     * @param  array<string, mixed>  $participant
+     */
+    private function grantOf(BookingRtcSession $generation, array $participant): ?RtcJoinGrant
+    {
+        $role = $this->roleOf($generation, $participant);
+        $metadata = json_decode((string) ($participant['metadata'] ?? ''), true);
+        $joinId = is_array($metadata) && is_string($metadata['j'] ?? null) ? $metadata['j'] : null;
+
+        return $role !== null && $joinId !== null && RtcGrantSecrets::isRandom($joinId) ? RtcJoinGrant::query()->where('join_id_hash', RtcGrantSecrets::hash($joinId))
+            ->where('booking_rtc_session_id', $generation->id)->where('role', $role)->first() : null;
+    }
+
+    /**
+     * Revokes the grant of a connection removed as "not_activated" (CT-01-C04-A1 b), only while it
+     * is neither activated nor revoked: one conditional update, so a grant activated by R4 at the
+     * same time is never revoked, and of several enforcers only one records the event. True when
+     * the grant is revoked now or was already revoked; false when it was activated meanwhile.
+     *
+     * @param  array<string, mixed>  $participant
+     */
+    private function revokeUnactivated(BookingRtcSession $generation, array $participant): bool
+    {
+        $grant = $this->grantOf($generation, $participant);
+        if ($grant === null) {
+            return true;
+        }
+        $revoked = RtcJoinGrant::query()->whereKey($grant->id)->whereNull('revoked_at')->whereNull('activated_at')
+            ->update(['revoked_at' => CarbonImmutable::now('UTC'), 'revoke_reason' => 'not_activated', 'live_key' => null]);
+        if ($revoked === 1) {
+            $this->events->record($generation->id, 'enforcer', 'grant_revoked', null, $grant->role, ['reason' => 'not_activated']);
+
+            return true;
+        }
+
+        return RtcJoinGrant::query()->whereKey($grant->id)->whereNull('activated_at')->whereNotNull('revoked_at')->exists();
+    }
+
+    /**
+     * The time the media server says the connection joined: milliseconds when given, else seconds
+     * (protobuf JSON sends int64 as a string, under snake or camel case names). Null when absent.
+     *
+     * @param  array<string, mixed>  $participant
+     */
+    private function joinedAt(array $participant): ?CarbonImmutable
+    {
+        $milliseconds = $participant['joined_at_ms'] ?? $participant['joinedAtMs'] ?? null;
+        if (is_numeric($milliseconds) && (int) $milliseconds > 0) {
+            return CarbonImmutable::createFromTimestampMsUTC((int) $milliseconds);
+        }
+        $seconds = $participant['joined_at'] ?? $participant['joinedAt'] ?? null;
+
+        return is_numeric($seconds) && (int) $seconds > 0 ? CarbonImmutable::createFromTimestampUTC((int) $seconds) : null;
     }
 
     /**

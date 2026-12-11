@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-CONTRACTS.md` |
-| Version | 0.3.2 |
+| Version | 0.4.0 |
 | Date | 2026-12-11 |
 | Basis | D-12-C03, N-01, N-02, N-04, C-01; [ANIS-RTC-005](ANIS-RTC-005.md); [Database](ANIS-RTC-005-DATABASE.md); RTC-04 PoC routes (PoC-verified shapes) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No route, controller or script exists. Route names are proposals |
@@ -190,6 +190,13 @@
 - **No body detail** reaches the client. The refusal reason is recorded as an `admission_refused` event with the `refusal` code only.
 - **Loopback-only:** requests from any address other than loopback get `404`.
 
+**Amendment R7-A1 (owner, 2026-12-11; RTC07-F1-OBS-01; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4D).** The text above is kept as written; the output changes as follows.
+- **Why:** after R4 the media server refreshes the client's token with the media permissions. A full reconnection joins with that token, so it had media before any new R4. From now on the media server only ever sees a token issued by R7 for the connection it admits.
+- **Output on admit:** `200`, empty body, and the response header `X-Anis-Rtc-Token`: a new connect-only token signed by ANIS after every check above passed (original token, grant, admission cookie, origin, host). Same identity, room and join reference (`metadata.j`) as the grant; `canPublish`, `canSubscribe` and `canPublishData` false; no publish source; no forbidden grant; lifetime `anis_rtc.connect_seconds`. Refusals carry no such header.
+- **Caddy, in this order (`route`):** remove any `X-Anis-Rtc-Token` the client sent; `forward_auth` to R7 copying `X-Anis-Rtc-Token`; refuse with `401` when it is missing (fail closed); set the `access_token` query **and** the `Authorization: Bearer` header to it, so no client token reaches the media server; remove `X-Anis-Rtc-Token`; then proxy. It never reaches the client, and no log records it.
+- **Media still comes from R4 only:** the media server learns the permissions from R4's `UpdateParticipant`, for the activated connection only.
+- Host separation and LB-01 (the media server's own ports are not reachable from outside) are unchanged and remain a precondition.
+
 ### 3.6 Fallback (R10, then the existing LNK route)
 **R10 request:** `{ "reason": "<text, required>", "confirm_permanent": true }`. Without `confirm_permanent`, the response is `422`.
 
@@ -319,6 +326,7 @@
 | 0.2.0 | 2026-12-10 | R12 meeting settings (N-01); `rtc_unavailable` channel (N-02); permanent fallback semantics and verification rule for R10 (N-04); `effective_ends_at` for display (F-02) |
 | 0.2.1 | 2026-12-10 | C-01: R12 reads and writes `rtc_settings`; history from `audit_logs` for display only; `expected_current`, `409 stale`, `422`, `503 setting_unavailable` and `notice: "unchanged"` |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |
+| 0.4.0 | 2026-12-11 | Amendment R7-A1 (owner, RTC07-F1-OBS-01): on admit, R7 returns a connect-only substitute token in `X-Anis-Rtc-Token`; Caddy replaces the client's token with it (query and Authorization), fail closed. §3.5 original text kept |
 | 0.3.2 | 2026-12-11 | RTC-06 group 5 (B10, B11): R1, R2, R6, R9, R10, R11 as implemented (§2, §3.1, §3.6); staff routes bound by reference; the conflict between §3.6 `channel_link` and the §3.2 table `switched_to_link` resolved in favour of the table, and §3.6 unified on `switched_to_link` after the owner's adoption. No contract shape changed |
 | 0.3.1 | 2026-12-11 | RTC-06 group 4 (B8, B9): R8 as implemented (§4); R13 preflight named `rtc.exchange.preflight`; R3 after a meeting ended at its deadline, by an administrator or by the switch returns `ended` and never provisions a new generation (only a reschedule or reassignment does, VER-BE-07). No contract shape changed |
 | 0.3.0 | 2026-12-11 | CT-01 (owner-approved limited change, option B; Decision Register §2D): R3 no longer sets a cookie and returns `exchange`; R3 takes `proof`; new R13 exchange (§3.2A) with its binding mechanism and limit; `invalid_request`; configurable host names. The 0.2.2 cookie text is quoted, not deleted. No other contract changed |

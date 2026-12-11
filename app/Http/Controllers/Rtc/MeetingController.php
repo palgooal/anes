@@ -7,12 +7,14 @@ use App\Services\Rtc\RtcActivation;
 use App\Services\Rtc\RtcExtension;
 use App\Services\Rtc\RtcJoin;
 use App\Services\Rtc\RtcMeetingState;
+use App\Services\Rtc\RtcPagePolicy;
 use App\Services\Rtc\RtcRefused;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Vite;
 
 /**
  * The meeting endpoints of a signed-in participant (ANIS-RTC-005-CONTRACTS R3, R4, R5): same-origin
@@ -22,18 +24,21 @@ use Illuminate\Http\Response;
 class MeetingController extends Controller
 {
     /**
-     * R1: the meeting page. The participant's role is checked as R2 checks it; the page itself (device
-     * check, room, countdown) is the RTC-07 frontend. Not cacheable.
+     * R1: the meeting page (RTC-07 F1). The participant's role is checked as R2 checks it. Not
+     * cacheable, and served under its own Content-Security-Policy, whose nonce Vite puts on the
+     * page's script tags.
      */
-    public function page(Request $request, int $booking, RtcMeetingState $meeting): Response
+    public function page(Request $request, int $booking, RtcMeetingState $meeting, RtcPagePolicy $policy): Response
     {
         try {
             $state = $meeting->state($booking, $request->user());
         } catch (RtcRefused) {
             abort(404);
         }
+        $nonce = Vite::useCspNonce();
 
         return response()->view('rtc.meeting', ['state' => $state, 'booking' => $booking])
+            ->withHeaders($policy->headers($nonce))
             ->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache')->header('Referrer-Policy', 'no-referrer');
     }
 

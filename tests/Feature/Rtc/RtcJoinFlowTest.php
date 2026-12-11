@@ -10,6 +10,7 @@ use App\Services\Booking\BookingAdmin;
 use App\Services\Rtc\DeadlineRecord;
 use App\Services\Rtc\RtcActivation;
 use App\Services\Rtc\RtcAdmission;
+use App\Services\Rtc\RtcEnforcer;
 use App\Services\Rtc\RtcGrantSecrets;
 use App\Services\Rtc\RtcJoin;
 use App\Services\Rtc\RtcRefused;
@@ -438,6 +439,117 @@ class RtcJoinFlowTest extends TestCase
         $this->admit($joined['cookie'], $joined['token'])->assertForbidden();
         $codes = DB::table('rtc_session_events')->where('event', 'admission_refused')->pluck('detail')->map(fn ($detail) => json_decode($detail, true)['refusal'])->all();
         $this->assertSame(['admission_cookie_missing', 'identity_mismatch', 'token_missing', 'token_invalid', 'origin_mismatch', 'host_mismatch', 'admission_unknown', 'revoked'], $codes);
+    }
+
+    // --- R7-A1 (RTC07-F1-OBS-01): the substitute token --------------------------------------------
+
+    /**
+     * A token as the media server refreshes it after R4: same identity, room and join reference,
+     * with the media permissions of the activated connection.
+     *
+     * @param  array<string, mixed>  $video
+     */
+    private function refreshedToken(string $room, string $identity, string $joinId, array $video): string
+    {
+        $part = fn (array $value): string => rtrim(strtr(base64_encode((string) json_encode($value)), '+/', '-_'), '=');
+        $claims = ['iss' => config('anis_rtc.livekit.api_key'), 'sub' => $identity, 'nbf' => time() - 5, 'exp' => time() + 600, 'jti' => 'refresh',
+            'metadata' => json_encode(['j' => $joinId]), 'video' => ['room' => $room, 'roomJoin' => true] + $video];
+        $signed = $part(['alg' => 'HS256', 'typ' => 'JWT']).'.'.$part($claims);
+
+        return $signed.'.'.rtrim(strtr(base64_encode(hash_hmac('sha256', $signed, (string) config('anis_rtc.livekit.api_secret'), true)), '+/', '-_'), '=');
+    }
+
+    /** @return array<string, mixed> */
+    private function substituteClaims(TestResponse $response): array
+    {
+        $token = $response->headers->get(RtcAdmission::TOKEN_HEADER);
+        $this->assertIsString($token);
+        $claims = $this->media->tokenClaims($token);
+        $this->assertIsArray($claims, 'The substitute token is signed with the media server key.');
+
+        return $claims;
+    }
+
+    public function test_admission_answers_with_a_connect_only_substitute_for_the_admitted_grant(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:10');
+        $joined = $this->connected($meeting, $this->patient);
+        $generation = $this->generationOf($meeting);
+
+        $response = $this->admit($joined['cookie'], $joined['token'])->assertOk()->assertContent('');
+        $claims = $this->substituteClaims($response);
+        $this->assertNotSame($joined['token'], $response->headers->get(RtcAdmission::TOKEN_HEADER));
+        $this->assertSame($generation->beneficiary_identity, $claims['sub']);
+        $this->assertSame(['j' => $joined['join_id']], json_decode($claims['metadata'], true));
+        $this->assertSame(['room' => $generation->mediaRoom(), 'roomJoin' => true, 'canPublish' => false, 'canSubscribe' => false, 'canPublishData' => false, 'canPublishSources' => []], $claims['video']);
+        $this->assertLessThanOrEqual((int) config('anis_rtc.connect_seconds'), $claims['exp'] - time());
+        $this->assertGreaterThan(0, $claims['exp'] - time());
+    }
+
+    public function test_a_refreshed_token_with_media_permissions_reaches_the_media_server_only_as_connect_only(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:10');
+        $joined = $this->connected($meeting, $this->patient);
+        app(RtcActivation::class)->activate($joined['join_id'], $this->patient, 'session-one', 'PA_one');
+        $generation = $this->generationOf($meeting);
+        $refreshed = $this->refreshedToken($generation->mediaRoom(), $generation->beneficiary_identity, $joined['join_id'],
+            ['canPublish' => true, 'canSubscribe' => true, 'canPublishData' => false, 'canPublishSources' => ['MICROPHONE', 'CAMERA']]);
+
+        // A full reconnection after R4, past the connect window: admitted, but without media.
+        $this->travel(5)->minutes();
+        $claims = $this->substituteClaims($this->admit($joined['cookie'], $refreshed)->assertOk());
+        $this->assertFalse($claims['video']['canPublish']);
+        $this->assertFalse($claims['video']['canSubscribe']);
+        $this->assertFalse($claims['video']['canPublishData']);
+        $this->assertSame([], $claims['video']['canPublishSources']);
+        // Carried in the Authorization header instead of the query: the same answer.
+        $this->assertFalse($this->substituteClaims($this->admit($joined['cookie'], '', ['Authorization' => 'Bearer '.$refreshed]))['video']['canPublish']);
+    }
+
+    public function test_no_refusal_carries_a_substitute_token(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:10');
+        $joined = $this->connected($meeting, $this->patient);
+        $generation = $this->generationOf($meeting);
+        $admin = $this->refreshedToken($generation->mediaRoom(), $generation->beneficiary_identity, $joined['join_id'], ['roomAdmin' => true]);
+
+        foreach ([
+            $this->admit(null, $joined['token']),
+            $this->admit($joined['cookie'], null),
+            $this->admit($joined['cookie'], $joined['token'].'x'),
+            $this->admit($joined['cookie'], $admin),
+            $this->admit($joined['cookie'], $joined['token'], ['Origin' => 'https://evil.example.test']),
+            $this->admit($joined['cookie'], $joined['token'], address: '10.0.0.8'),
+        ] as $refused) {
+            $this->assertNotSame(200, $refused->getStatusCode());
+            $this->assertFalse($refused->headers->has(RtcAdmission::TOKEN_HEADER));
+        }
+        // A token-header value the client sent is never read by R7.
+        $this->admit(null, null, [RtcAdmission::TOKEN_HEADER => $joined['token']])->assertUnauthorized()->assertHeaderMissing(RtcAdmission::TOKEN_HEADER);
+    }
+
+    /** CT-01-C04-A1 (b): once the sweep revokes an unactivated grant, R7 refuses it; a new join works. */
+    public function test_admission_refuses_a_grant_revoked_as_not_activated_and_a_new_join_succeeds(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:10');
+        $joined = $this->connected($meeting, $this->patient);
+        $this->admit($joined['cookie'], $joined['token'])->assertOk();
+
+        // No R4 before the connect window closes: removed and revoked.
+        $this->travel(61)->seconds();
+        $this->assertSame(1, app(RtcEnforcer::class)->run()['removed']);
+        $this->admit($joined['cookie'], $joined['token'])->assertForbidden()->assertHeaderMissing(RtcAdmission::TOKEN_HEADER);
+        $this->assertSame('revoked', json_decode((string) DB::table('rtc_session_events')->where('event', 'admission_refused')->orderByDesc('id')->value('detail'), true)['refusal']);
+        $this->assertSame('not_found', $this->refusal(fn () => app(RtcActivation::class)->activate($joined['join_id'], $this->patient, 'session-one', 'PA_one')));
+
+        // The same browser joins again.
+        $again = $this->connected($meeting, $this->patient, 'session-one', 'PA_two');
+        $this->admit($again['cookie'], $again['token'])->assertOk()->assertHeader(RtcAdmission::TOKEN_HEADER);
+        $this->assertSame(['publish' => ['camera', 'microphone'], 'subscribe' => true], app(RtcActivation::class)->activate($again['join_id'], $this->patient, 'session-one', 'PA_two')['permissions']);
     }
 
     // --- VER-BE-17 (part): nothing secret is stored ---------------------------------------------

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-OWNER-DECISION-REGISTER.md` |
-| Version | 0.4.0 |
+| Version | 0.7.0 |
 | Date | 2026-12-11 |
 | Source | Owner messages «ANIS — RTC-05 Architecture & Design Authorization» (D-01 to D-14) and «ANIS — RTC-05 Final Architecture Revision Authorization» (N-01 to N-07 and the geographic scope clarification) and «ANIS — RTC-05 Targeted Final Revision — C-01 Authorization» (C-01), all 2026-12-10, after [RTC-INTEGRATION-READINESS-REVIEW.md](RTC-INTEGRATION-READINESS-REVIEW.md) |
 | Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). Association and legal approvals pending |
@@ -577,6 +577,112 @@ Accepted results ([verification plan](ANIS-RTC-005-VERIFICATION.md) §4F):
 
 **It does not mean:** operational, security or production acceptance, or RTC activation (`RTC_ENABLED` stays false). It does not authorize starting RTC-07.
 
+## 4C. RTC-07 F1 authorization (owner, 2026-12-11)
+**Source:** owner messages of 2026-12-11 reviewing [RTC-07-F1-PLAN.md](RTC-07-F1-PLAN.md) v0.2.0, the Q2 and Q3 clarification, and the final authorization. **Status: RTC-07 F1 authorized for execution** within the plan's scope. Not authorized: F2 or any later stage, merging into `main`, a commit or push before the owner reviews the F1 report.
+
+| Item | Decision |
+|---|---|
+| Q1 | `livekit-client` **2.26.2 exactly**, after a compatibility and security check (D-05) |
+| Q2 | **Option A: amendment CT-01-C04-A1** (below). The original texts of CT-01-C04 (§2D) and of the closure criterion ([Verification](ANIS-RTC-005-VERIFICATION.md) §4F) are kept unchanged |
+| Q3 | The pre-R4 proof uses an independent test tool outside the repository. CSP is not relaxed for it; no test code enters the production build; if the tool cannot be used, work stops and the alternative is presented before use |
+| Q4 | `RTC_ENABLED=true` only in the environment of the local test server process; no change to `.env` or production settings |
+| Q5 | A dedicated meeting layout, with the existing visual identity, RTL and responsive design |
+| Q6 | Node's built-in test runner; no new test framework |
+| Q7 | A second browser with its own session and a dedicated test profile; personal browser sessions are not touched |
+| Q8 | The in-call device switch moves to F2; the remaining part of VER-FE-02 stays open and is not recorded as a full PASS before it is met |
+
+**Amendment CT-01-C04-A1 (approved 2026-12-11).**
+> The binding is proven in two steps: the nonce at R13 and the ANIS browser session at R4. A browser test (VER-BR, run in F1 and repeated in F6) shows that:
+> (a) a code already consumed, or presented with a wrong nonce, is refused at R13 with no cookie;
+> (b) a different browser session holding the same code and nonce never receives media permission: R4 refuses it, its connection is removed by the sweep within the connect window, and R7 refuses its reconnection;
+> (c) the original session is admitted and receives media, after a new join if its code was consumed first.
+> Obtaining the nonce requires code inside the page (Contracts §3.2A Limit), covered by the page's CSP and output escaping.
+
+Conditions set by the owner:
+- CSP is **not** an absolute guarantee against XSS, and XSS is **not** the only possible path for leaking credentials (for example a compromised device, an extension, or a debugging tool on the user's machine).
+- CT-01-C04-A1 is **not** recorded as PASS before (a), (b) and (c) are all proven in practice.
+- Removal of the different session follows the grant's conditions (the activation grace and the connect window, RTC07-DEF-01 below).
+
+**RTC07-DEF-01: activation grace from the connection time not implemented (defect; fix approved inside F1).**
+- **Requirement:** [ANIS-RTC-005](ANIS-RTC-005.md) §8.3 item 4: a connection that does not activate within 5 s is removed by the sweep (PoC `JoinGate::ACTIVATION_GRACE_SECONDS`, counted from the participant's `joined_at`).
+- **Deviation:** `RtcEnforcer::verdict` used only the grant's connect window (`connect_by`, about 60 s from R3, [Database](ANIS-RTC-005-DATABASE.md) §3.2) and had no grace from `joined_at`. Consequences: an unauthorized connection could stay, without media, up to about 60 s; and a legitimate full reconnection of an activated grant (new participant id) was judged `replayed_join` at once, so it could be removed before its new R4.
+- **Fix scope:** `RtcEnforcer` only, with targeted tests. `connect_by` keeps its original scope (validity of the grant for R13, R7 and R4). No contract, table or architecture change; a need for one stops the work for a decision.
+- **Not a full reopening of RTC-06.** Its acceptance stays as recorded in §4B.
+
+**SH-01: join reference visible to the other participant (deferred security hardening, open).**
+- **Finding:** the connect token sets the participant metadata `{"j": join_id}`. The media server sends every participant's metadata to everyone in the room, so the other participant (and any connection admitted by R7 before R4) sees it. Only ANIS needs it (R4 and the sweep).
+- **Impact:** low. The join id alone opens nothing: R4 requires the grant's account and browser session, R13 requires the code and the nonce. It is still an unnecessary disclosure.
+- **Proposed fix (not implemented):** carry a keyed hash of the join id in the metadata instead of the raw value, in the token builder, R7, R4 and the sweep.
+- **Status:** **open**. Deferring it does not close the risk.
+
+## 4D. RTC-07 F1 report review (owner, 2026-12-11)
+
+The owner accepted the passing F1 browser results (evidence `F:\ANIS-TEST-EVIDENCE\RTC-07\F1`) and did **not** accept closing F1 until the items below are resolved. No acceptance criterion is changed to fit the current implementation.
+
+**RTC07-F1-OBS-01: media before R4 after a full reconnection (open; solution study requested, no code yet).**
+- **Finding (S5, S4):** after R4, the media server refreshes the client's token with the updated permissions. On a full reconnection (new participant id) the client joins with that refreshed token, so the new connection has publish and subscribe permission, and republishes its tracks, before any new R4. It keeps them until its R4 or its removal at the end of the activation grace (about 5 s). Data publishing stays off. A resume (same participant id) is not affected.
+- **Owner decision:** a media window of 5 s, or of 1 s, before R4 is **not accepted**. A limited solution must withhold media on a full reconnection until R4 succeeds, distinguish resume from full reconnection, and keep host separation, the binding to the original browser session, replay protection, the activation grace, legitimate reconnection and the data ban. The solution, its scope and its cost are presented before any code change for this item.
+- The `RtcEnforcer::verdict` note that the grace "grants nothing" does not hold for this case. It is corrected with the solution.
+
+**CT-01-C04-A1 (b): R7 inside the connect window (option B approved in principle).**
+- **Finding (S3):** a different browser session holding a leaked code and nonce never received media, and the sweep removed it within the grace. But R7 admitted its reconnection while the grant was unrevoked and inside `connect_by`, and refused it (`revoked`) only after the original session's new R3.
+- **Owner decision:** option B in principle: revoke the grant when the sweep removes its connection as `not_activated`, so that R7 refuses its reuse. Its effect on activated grants, other legitimate sessions and races is analysed first, and a wider contract change is presented before implementation. (b) stays **not PASS** until proven.
+
+**SEC-INC-F1-01: test secret shown in the session output (local security incident, contained).**
+- **What:** while building the F1 evidence archive, the agent printed in its own session output the API secret of the local F1 LiveKit test instance.
+- **Cause:** the redaction script deduplicated secret values by length (`Sort-Object Length -Unique`), so one of two values of equal length was dropped from the redaction list. The archive scan caught it, and the agent printed the check's output, which contained the value.
+- **Scope:** a test-only key generated for F1, used only by a loopback LiveKit instance that was already stopped. No production, shared or ANIS `.env` secret. The value is not repeated anywhere.
+- **Corrective actions:** script fixed (deduplication by value); archive rebuilt and rescanned: zero secret values. Test keys retired: their files deleted, never reused; new F1 runs generate new keys. Checked without printing the value: absent from the Git working tree, untracked files, history (no commit since the key was created) and stash; absent from `F:\ANIS-TEST-EVIDENCE` and from the session's scratch files. The only remaining copy is the agent session transcript.
+- **Status:** **contained**.
+
+**RTC07-F1-OBS-02: the beneficiary's video not shown to the guide after a reconnection (open).** Seen once in four runs, with the guide's window hidden. Not reproduced, cause not established; it stays open until its cause is known.
+
+**Implementation authorized (owner, 2026-12-11, inside RTC-07 F1):**
+- **OBS-01:** contract amendment R7-A1 ([Contracts](ANIS-RTC-005-CONTRACTS.md) §3.5): R7 issues a connect-only substitute token after all its checks, and Caddy replaces the client's token with it before the media server. Fail closed; a client-sent `X-Anis-Rtc-Token` is removed; no token in final headers, logs or evidence; host separation and LB-01 kept. The effect on resume is verified in practice. If resume needs more, it must not rest on the client's `reconnect`, `sid` or `join_request` alone. A substantial change to R4, or passing a token that carries media permissions, stops the work for a decision.
+- **CT-01-C04-A1 (b):** option B. The grant is revoked conditionally, before the removal, when the sweep removes its connection as `not_activated`. No revocation for an activated grant, for `replayed_join`, for a grant activated concurrently with the sweep, or for a new grant or legitimate participant holding the same identity. One `grant_revoked` event. R7 refuses the revoked grant, and the legitimate user can join again. A limited page change shows an R4 `not_found` after a lost connection as a lost connection, with joining again possible.
+- A new temporary Caddy local root in `CurrentUser\Root` only, with new test keys; removed after the tests.
+
+**Rerun evidence (2026-12-11; `F:\ANIS-TEST-EVIDENCE\RTC-07\F1\R7-A1-rerun`; proposed for closure, not accepted):**
+
+| Item | Result | Evidence |
+|---|---|---|
+| OBS-01 | Full reconnection without R4: no publish, subscribe or data permission and no track on the media server until removed (`replayed_join`); legitimate full reconnection: none until its R4, then media | S5; S4 runs 2 to 4; V0 second scenario |
+| Resume | Same participant id keeps its permissions and tracks; no event, no removal. No resume handling added | V0 |
+| Fail closed | Refusals carry no token; Caddy answers 401 when R7's 200 has none; a client-sent `X-Anis-Rtc-Token` is dropped; no token reaches the client | PHP tests; local Caddy test (`failclosed`) |
+| CT-01-C04-A1 (b) | Grant revoked `not_activated` (one event), reconnection refused by R7 `revoked`, legitimate rejoin with media | S3 (b); S2; PHP tests |
+| OBS-02 | Not reproduced in three S4 runs (hidden guide window still showed 320 px); stays open, no change made | S4 |
+
+Targeted PHP tests passed on SQLite and MariaDB (join flow 22, enforcer 19, fallback 9). S4 run 1 failed at call setup before the outage, without diagnostics. A wrongly passed argument started the full MariaDB suite once; it was stopped within minutes, with no other effect. Passing F1 evidence is kept and not repeated without a reason.
+
+## 4E. RTC-07 F1 closure (owner, 2026-12-11)
+
+**Status: Completed — Accepted with Documented Open Items.** The texts of §4C and §4D are kept as written.
+
+**Closed by the owner on the recorded evidence:**
+
+| Item | Evidence |
+|---|---|
+| RTC07-F1-OBS-01 | Rerun: S5, S4 runs 2 to 4, V0 (`F:\ANIS-TEST-EVIDENCE\RTC-07\F1\R7-A1-rerun`) |
+| CT-01-C04-A1, all of (a), (b), (c) | (a), (c): first run S3a, S3 (`F:\ANIS-TEST-EVIDENCE\RTC-07\F1`); (b): rerun S3 (b), S2 |
+| RTC07-DEF-01 | First run S2, S4, S5; rerun S4, S5; `RtcEnforcerTest` |
+| R7-A1 implementation and verification | `RtcAdmission`, `AdmissionController`, `RtcJoinFlowTest`; rerun `failclosed`, V0, S5 |
+
+**SEC-INC-F1-01:** accepted as a contained local security incident. Its record and corrective actions (§4D) are kept.
+
+**S4 result as it happened:** 3 of 4 runs PASS. Run 1 failed and is recorded as failed (RTC07-F1-OPEN-02); it is not counted as a pass.
+
+**Open items (not closed):**
+
+| ID | Description | Evidence | Phase | Closed when |
+|---|---|---|---|---|
+| RTC07-F1-OBS-02 | The beneficiary's video not shown to the guide after a reconnection | Seen once in the first run's S4 (guide window hidden); not reproduced in rerun S4 runs 2 to 4 (hidden window showed 320 px) | RTC-07 F2 | Cause established and either fixed or shown not to be a defect, in repeated real-browser runs with visible and hidden windows |
+| RTC07-F1-OPEN-02 | S4 run 1 of the rerun failed at call setup, before the outage: the guide's page did not show the remote video within 30 s; no diagnostics kept | Rerun S4 run 1 (error line only; its record was overwritten by run 2) | RTC-07 F2 | Repeated call-setup runs with diagnostics recorded; any cause found is fixed and verified |
+| RTC07-F1-OPEN-03 | Page race: an R4 `not_found` that lands between the sweep's revocation and the removal shows the end view instead of "connection lost" | Analysis of `room.js` and `RtcEnforcer::sweep`; not observed | RTC-07 F5 (VER-FE-05) | The page shows "lost" with joining again in that case, proven by a test |
+| SH-01 | `join_id` visible in the participant metadata | §4C | RTC-10, before launch | Hardening decided and verified in the security acceptance |
+| RTC07-F1-OPEN-05 | The R7-A1 Caddy configuration ([Contracts](ANIS-RTC-005-CONTRACTS.md) §3.5) applied on Linux, and LB-01 verified | F1 verified it locally only | Linux track (L1 to L3) | **Mandatory security condition for launch:** configuration applied as written and verified with fail-closed and substitution tests; LB-01 PASS |
+
+**Procedural incident, unintended full MariaDB suite (2026-12-11):** `run-tests.ps1` takes `-Variant` as its first positional parameter, so a test path given without `-Variant` was bound to it and phpunit ran with no path: the full suite started on the isolated MariaDB. The agent stopped it within minutes; only the isolated test database was involved. **Prevention:** always call `run-tests.ps1 -Variant ok <path>`, and check the running phpunit command line before waiting for results.
+
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -586,3 +692,6 @@ Accepted results ([verification plan](ANIS-RTC-005-VERIFICATION.md) §4F):
 | 0.2.2 | 2026-12-10 | Final acceptance recorded (§4A): RTC-05 — Completed — Owner Accepted (Architecture & Design); RTC05-V01 to V04 referenced; N-07-C01, C05 and the N-07 rows marked applied (DR-29); approvals rows for acceptance, commit and RTC-06. No decision text changed |
 | 0.3.0 | 2026-12-11 | CT-01 recorded as an owner-approved limited change, option B, with CT-01-C01 to C14 (§2D). No earlier decision text changed |
 | 0.4.0 | 2026-12-11 | §4B: RTC-06 final acceptance (Completed — Accepted with Documented Limitations), amendment V04-A1 and the C03 accepted limitation; approvals rows for RTC-06, V04-A1 and RTC-07. No earlier decision text changed |
+| 0.5.0 | 2026-12-11 | §4C: RTC-07 F1 authorized; Q1 to Q8; amendment CT-01-C04-A1 with the owner's conditions; defect RTC07-DEF-01 (fix approved inside F1); deferred hardening item SH-01 (open). No earlier decision text changed |
+| 0.7.0 | 2026-12-11 | §4D: R7-A1 and option B authorized, rerun evidence. §4E: F1 closed by the owner (Completed — Accepted with Documented Open Items); five open items with phases and closure criteria; S4 3 of 4 kept; unintended full-suite incident and its prevention |
+| 0.6.0 | 2026-12-11 | §4D: owner review of the F1 report: RTC07-F1-OBS-01 open (media window before R4 not accepted; solution study), CT-01-C04-A1 (b) option B approved in principle, incident SEC-INC-F1-01 (contained), RTC07-F1-OBS-02 open. No earlier decision text changed |

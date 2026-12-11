@@ -21,7 +21,8 @@ use Symfony\Component\HttpFoundation\Cookie;
  * - exchange: POST from the ANIS origin only (CORS for that one origin, with credentials, never a
  *   wildcard), JSON body only, so the browser sends a preflight first. The answer sets a host-only
  *   cookie: Secure, HttpOnly, SameSite=Strict, Path=/rtc, no Domain attribute (CT-01-C07 to C09).
- * - admit: the reverse proxy's forward_auth, loopback only; an empty 200, 401 or 403.
+ * - admit: the reverse proxy's forward_auth, loopback only; an empty 200, 401 or 403. A 200 carries
+ *   the connect-only substitute token in X-Anis-Rtc-Token for the proxy to use (R7-A1).
  */
 class AdmissionController extends Controller
 {
@@ -57,7 +58,8 @@ class AdmissionController extends Controller
         if (! in_array($request->server('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)) {
             abort(404);
         }
-        $refusal = $admission->refusal($request);
+        $decision = $admission->decide($request);
+        $refusal = $decision['refusal'];
         if ($refusal === 'disabled') {
             abort(404);
         }
@@ -66,8 +68,13 @@ class AdmissionController extends Controller
             'token_missing', 'token_invalid', 'admission_cookie_missing', 'admission_unknown' => 401,
             default => 403,
         };
+        $response = $this->noStore(response('', $status));
+        if ($refusal === null && $decision['token'] !== null) {
+            // Read by the reverse proxy only (R7-A1); it never reaches the client.
+            $response->headers->set(RtcAdmission::TOKEN_HEADER, $decision['token']);
+        }
 
-        return $this->noStore(response('', $status));
+        return $response;
     }
 
     /** The exact ANIS origin on the signalling host (CT-01-C09); otherwise nothing is answered. */

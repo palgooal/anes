@@ -12,6 +12,8 @@ export default defineConfig({
                 'resources/js/staff.js',
                 'resources/css/auth.css',
                 'resources/js/auth.js',
+                'resources/css/rtc.css',
+                'resources/js/rtc.js',
             ],
             refresh: true,
         }),
