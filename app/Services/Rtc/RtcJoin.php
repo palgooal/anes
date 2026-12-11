@@ -29,6 +29,9 @@ class RtcJoin
 
     public const MAX_PARTICIPANTS = 2;
 
+    /** End reasons after which a join may provision the booking's next generation (VER-BE-07). */
+    public const REPROVISIONED_AFTER = ['rescheduled', 'reassigned'];
+
     public function __construct(
         private RtcAccess $access,
         private RtcChannel $channel,
@@ -144,7 +147,10 @@ class RtcJoin
         if ($now < $booking->starts_at) {
             throw new RtcRefused('too_early');
         }
-        $generation = $latest->status === 'ended' ? $this->provisioner->ensure($booking->id) : $latest;
+        // A new generation follows only a booking change that moved the meeting (VER-BE-07). A meeting
+        // ended at its deadline, by an administrator or by the technical switch is not revived (12).
+        $generation = $latest->status !== 'ended' ? $latest
+            : (in_array($latest->end_reason, self::REPROVISIONED_AFTER, true) ? $this->provisioner->ensure($booking->id) : null);
         if ($generation === null || $generation->status === 'ending' || $now >= $generation->effective_ends_at) {
             throw new RtcRefused('ended');
         }

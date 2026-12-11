@@ -15,11 +15,14 @@ use App\Services\Catalog\ServiceManager;
 use App\Services\Rtc\RtcActivation;
 use App\Services\Rtc\RtcAdmissionExchange;
 use App\Services\Rtc\RtcChannelSetting;
+use App\Services\Rtc\RtcEnforcer;
 use App\Services\Rtc\RtcExtension;
+use App\Services\Rtc\RtcJoin;
 use App\Services\Rtc\RtcProvider;
 use App\Services\Rtc\RtcRefused;
 use App\Services\Rtc\RtcRollbackGuard;
 use App\Services\Rtc\RtcSettingRefused;
+use App\Services\Rtc\RtcWebhook;
 use App\Services\Sessions\SessionResultRefused;
 use App\Services\Sessions\SessionResults;
 use App\SessionOutcome;
@@ -75,6 +78,14 @@ try {
         }
         usleep(10000);
     }
+    // A clock that runs from the spec's "clock" when the race starts (the start file holds that
+    // moment), so a time boundary such as starts_at is crossed during the race itself.
+    if (isset($spec['clock'])) {
+        clearstatcache();
+        $origin = (float) file_get_contents($spec['start']);
+        $base = CarbonImmutable::parse($spec['clock'], 'UTC');
+        CarbonImmutable::setTestNow(fn () => $base->addMicroseconds((int) round((microtime(true) - $origin) * 1_000_000)));
+    }
     $engine = $app->make(BookingService::class);
     $phone = $spec['phone'] ?? '966551234567';
     $journey = $spec['journey'] ?? str_repeat('a', 40);
@@ -84,7 +95,7 @@ try {
     $at = fn () => CarbonImmutable::parse('2026-12-06 '.$spec['time'], 'UTC');
     $result = match ($spec['op']) {
         'assign' => $admin()->assign($actor(), $spec['booking'], $spec['provider'])->id,
-        'reschedule' => $admin()->reschedule($actor(), $spec['booking'], $at())->id,
+        'reschedule' => $admin()->reschedule($actor(), $spec['booking'], $at(), false, (bool) ($spec['exception'] ?? false), $spec['reason'] ?? null)->id,
         'cancel' => $admin()->cancel($actor(), $spec['booking'], 'Race test reason')->id,
         'resend' => $admin()->resendConfirmation($actor(), $spec['booking'])->id,
         'link' => $admin()->setMeetingLink($actor(), $spec['booking'], 'https://meet.example.test/race')->id,
@@ -119,6 +130,9 @@ try {
             }
         })(),
         'close' => $admin()->close($actor(), $spec['booking'], true)->id,
+        'rtc-join' => $app->make(RtcJoin::class)->join($spec['booking'], $actor(), 'race-session', null, hash('sha256', 'race-nonce'))['role'],
+        'rtc-enforce' => $app->make(RtcEnforcer::class)->run(),
+        'rtc-webhook' => $app->make(RtcWebhook::class)->receive($spec['authorization'], $spec['body'])['outcome'],
         'rtc-exchange' => $app->make(RtcAdmissionExchange::class)->exchange($spec['join_id'], $spec['code'], $spec['proof'])['max_age'] > 0,
         'rtc-activate' => $app->make(RtcActivation::class)->activate($spec['join_id'], $actor(), $spec['session'], $spec['sid'])['permissions']['subscribe'],
         // RTC-G2-OBS-03: take the rollback's named lock and keep this connection open until killed.

@@ -221,7 +221,9 @@ class WebhookVerificationTest extends TestCase
             ->map(fn ($route) => $route->getName())
             ->values()->all();
 
-        $this->assertEqualsCanonicalizing(['whatsapp.webhook', 'whatsapp.webhook.verify'], $excluded);
+        // Plus the RTC routes that never carry the ANIS session (CONTRACTS R7, R8, R13; CT-01): the
+        // signalling host's exchange, the proxy's admission check and the media server's webhooks.
+        $this->assertEqualsCanonicalizing(['whatsapp.webhook', 'whatsapp.webhook.verify', 'rtc.exchange.preflight', 'rtc.exchange', 'rtc.admit', 'rtc.webhook'], $excluded);
     }
 
     public function test_the_webhook_is_limited_to_600_requests_a_minute_per_address(): void

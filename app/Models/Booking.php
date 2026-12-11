@@ -89,13 +89,41 @@ class Booking extends Model
     }
 
     /**
+     * The booking's latest meeting generation, or none for a booking pinned to the external link
+     * (N-02). Read for the meeting's display end (F-02).
+     *
+     * @return HasOne<BookingRtcSession, $this>
+     */
+    public function latestRtcSession(): HasOne
+    {
+        return $this->hasOne(BookingRtcSession::class)->latestOfMany('generation');
+    }
+
+    /**
+     * When the meeting ends for the people who attend it (F-02; ANIS-RTC-005 11, N-04-C10): the
+     * effective end of a meeting switched to the external link after an accepted extension, as long
+     * as the booking keeps the time that meeting was planned for; otherwise ends_at. Display only:
+     * ends_at is never changed, and capacity follows its own rule (DATABASE 6.5). Eager-load
+     * latestRtcSession for lists.
+     */
+    public function meetingEndsAt(): CarbonImmutable
+    {
+        $generation = $this->latestRtcSession;
+        if ($generation !== null && $generation->end_reason === 'switched_to_link' && $generation->scheduled_ends_at->equalTo($this->ends_at)) {
+            return $this->ends_at->max($generation->effective_ends_at);
+        }
+
+        return $this->ends_at;
+    }
+
+    /**
      * Whether this booking may carry a meeting link now (LNK-2, owner control 3): confirmed,
-     * remote and not ended. Administrative closure and cancellation end it.
+     * remote and its meeting not over (meetingEndsAt). Administrative closure and cancellation end it.
      */
     public function acceptsMeetingLink(): bool
     {
         return $this->status === 'confirmed' && $this->delivery_method === DeliveryMethod::Remote
-            && $this->ends_at > CarbonImmutable::now('UTC');
+            && $this->meetingEndsAt() > CarbonImmutable::now('UTC');
     }
 
     /**
@@ -216,7 +244,23 @@ class Booking extends Model
     protected function awaitingMeetingLink(Builder $query, CarbonImmutable $now): void
     {
         $query->where('status', 'confirmed')->where('delivery_method', DeliveryMethod::Remote->value)
-            ->where('ends_at', '>', $now)->whereDoesntHave('meetingLink');
+            ->meetingNotOver($now)->whereDoesntHave('meetingLink');
+    }
+
+    /**
+     * Bookings whose meeting has not ended for display: before ends_at, or before the effective
+     * end of a meeting switched to the external link after an accepted extension (F-02). The query
+     * form of meetingEndsAt().
+     *
+     * @param  Builder<Booking>  $query
+     */
+    #[Scope]
+    protected function meetingNotOver(Builder $query, CarbonImmutable $now): void
+    {
+        $query->where(fn ($q) => $q->where('ends_at', '>', $now)->orWhereExists(fn ($generation) => $generation->selectRaw('1')
+            ->from('booking_rtc_sessions')->whereColumn('booking_rtc_sessions.booking_id', 'bookings.id')
+            ->whereColumn('booking_rtc_sessions.scheduled_ends_at', 'bookings.ends_at')
+            ->where('booking_rtc_sessions.end_reason', 'switched_to_link')->where('booking_rtc_sessions.effective_ends_at', '>', $now)));
     }
 
     /** @param Builder<Booking> $query */

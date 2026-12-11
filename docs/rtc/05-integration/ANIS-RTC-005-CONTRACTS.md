@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-CONTRACTS.md` |
-| Version | 0.3.0 |
+| Version | 0.3.1 |
 | Date | 2026-12-11 |
 | Basis | D-12-C03, N-01, N-02, N-04, C-01; [ANIS-RTC-005](ANIS-RTC-005.md); [Database](ANIS-RTC-005-DATABASE.md); RTC-04 PoC routes (PoC-verified shapes) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No route, controller or script exists. Route names are proposals |
@@ -231,6 +231,11 @@
 - **Ignored but logged:** `track_*`.
 - **Responses:** `200` within 1 s. Heavy work (sweep, delete) runs after the response, or through the enforcer.
 - **No effect on bookings or results** (RTC-DEC-15).
+- **As implemented (0.3.1, B9):**
+  - Loopback only and `404` while `RTC_ENABLED=false`, like every RTC route. Malformed body: `422`, nothing stored.
+  - The event is matched to a generation by the full room name `<room_name>-g<n>`, so an event of an earlier generation never touches a later one. Unknown room: stored with no generation.
+  - Kinds other than the four handled ones are stored as `webhook_other`. Neither the identity nor the connection id is stored; only the role.
+  - Follow-up checks the current state, never the event's word: `participant_joined` sweeps that connection; `room_finished` of an `ending` generation runs the enforcer's close, which ends it only after the room is verified absent. An event created before its generation has no follow-up.
 
 ## 5. Flows (sequence summaries)
 
@@ -269,4 +274,5 @@
 | 0.2.0 | 2026-12-10 | R12 meeting settings (N-01); `rtc_unavailable` channel (N-02); permanent fallback semantics and verification rule for R10 (N-04); `effective_ends_at` for display (F-02) |
 | 0.2.1 | 2026-12-10 | C-01: R12 reads and writes `rtc_settings`; history from `audit_logs` for display only; `expected_current`, `409 stale`, `422`, `503 setting_unavailable` and `notice: "unchanged"` |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |
+| 0.3.1 | 2026-12-11 | RTC-06 group 4 (B8, B9): R8 as implemented (§4); R13 preflight named `rtc.exchange.preflight`; R3 after a meeting ended at its deadline, by an administrator or by the switch returns `ended` and never provisions a new generation (only a reschedule or reassignment does, VER-BE-07). No contract shape changed |
 | 0.3.0 | 2026-12-11 | CT-01 (owner-approved limited change, option B; Decision Register §2D): R3 no longer sets a cookie and returns `exchange`; R3 takes `proof`; new R13 exchange (§3.2A) with its binding mechanism and limit; `invalid_request`; configurable host names. The 0.2.2 cookie text is quoted, not deleted. No other contract changed |

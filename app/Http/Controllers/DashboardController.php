@@ -104,8 +104,9 @@ class DashboardController extends Controller
         $now = CarbonImmutable::now('UTC');
         $today = $this->time->today();
         $bookings = fn (): Builder => Booking::query()->assignedTo($user)->where('is_demo', $demo);
-        $rows = fn (Builder $query): Builder => $query->select(['id', 'reference', 'service_id', 'starts_at', 'ends_at', 'status', 'delivery_method', 'is_demo'])->with('service:id,name');
-        $current = fn (Builder $query) => $query->where('status', 'confirmed')->where('ends_at', '>', $now);
+        $rows = fn (Builder $query): Builder => $query->select(['id', 'reference', 'service_id', 'starts_at', 'ends_at', 'status', 'delivery_method', 'is_demo'])->with(['service:id,name', 'latestRtcSession']);
+        // F-02: a meeting switched to the external link after an accepted extension is current until its effective end.
+        $current = fn (Builder $query) => $query->where('status', 'confirmed')->meetingNotOver($now);
 
         return [
             'upcomingCount' => $bookings()->tap($current)->count(),
@@ -114,7 +115,7 @@ class DashboardController extends Controller
             'completedCount' => $bookings()->where('status', 'completed')->count(),
             // The join link of the provider's own upcoming sessions (owner control 1).
             'upcoming' => $this->withJoinLinks($user, $rows($bookings()->tap($current))->addSelect('reserved_provider_id')->orderBy('starts_at')->limit(self::UPCOMING)->get()),
-            'past' => $rows($bookings()->where(fn ($q) => $q->where('status', '<>', 'confirmed')->orWhere('ends_at', '<=', $now)))
+            'past' => $rows($bookings()->where(fn ($q) => $q->where('status', '<>', 'confirmed')->orWhereNot(fn ($q) => $q->meetingNotOver($now))))
                 ->orderByDesc('starts_at')->limit(self::PAST)->get(),
         ];
     }
@@ -150,7 +151,7 @@ class DashboardController extends Controller
     private function beneficiary(User $user): array
     {
         $owned = $this->bookings->ownedBy($user);
-        $upcoming = $owned->filter(fn (Booking $booking) => $booking->status === 'confirmed' && $booking->ends_at->isFuture())->sortBy('starts_at')->values();
+        $upcoming = $owned->filter(fn (Booking $booking) => $booking->status === 'confirmed' && $booking->meetingEndsAt()->isFuture())->sortBy('starts_at')->values();
 
         return ['panel' => 'beneficiary', 'upcoming' => $upcoming, 'ownedCount' => $owned->count()];
     }

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-DATABASE.md` |
-| Version | 0.3.0 |
+| Version | 0.3.1 |
 | Date | 2026-12-11 |
 | Basis | D-06 (C01 to C10), D-09 (C01 to C10), D-08, N-01 to N-04, **C-01 (Option B modified, C01 to C15)**; [ANIS-RTC-005](ANIS-RTC-005.md); ANIS schema at `b90c927` (Code-verified) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No migration exists or runs before RTC-06 is approved (C-01-C15). **Four tables**: the three of D-06 plus `rtc_settings`, the single exception allowed by C-01 (C-01-C01, C-01-C03). `bookings` is unchanged (C-01-C02, N-02-C09, N-04-C12) |
@@ -121,11 +121,11 @@ There is no relation between the RTC tables and `booking_meeting_links` or `sess
 | `id` | bigint unsigned PK | no | |
 | `booking_rtc_session_id` | FK, `restrictOnDelete` | yes | Null for a webhook about an unknown room |
 | `source` | string(12) | no | `webhook`, `app`, `enforcer`, `agent`, `admission` |
-| `event` | string(40) | no | From a fixed list (e.g. `room_created`, `grant_issued`, `grant_activated`, `grant_revoked`, `admission_refused`, `extension_accepted`, `extension_refused`, `extension_reverted`, `end_claimed`, `end_verified`, `end_unverified`, `participant_joined`, `participant_left`, `room_finished`, `switched_to_link`) |
+| `event` | string(40) | no | From a fixed list (e.g. `room_created`, `grant_issued`, `grant_activated`, `grant_revoked`, `admission_refused`, `extension_accepted`, `extension_refused`, `extension_reverted`, `end_claimed`, `end_verified`, `end_unverified`, `participant_joined`, `participant_left`, `room_finished`, `switched_to_link`; added in RTC-06: `admission_issued`, `extension_confirmed`, `room_started`, `webhook_other`, `participant_removed`, `room_absent`, `deadline_reconciled`) |
 | `external_id` | string(64) | yes | LiveKit webhook event id. **Unique** (D-06-C07) |
 | `role` | string(12) | yes | |
 | `actor_user_id` | FK → `users.id`, `nullOnDelete` | yes | App events only |
-| `detail` | json | yes | **Allow-list only** (D-06-C06): `minutes`, `reason`, `seq`, `attempt`, `latency_ms`, `overrun_s`, `status_code`, `refusal`, `request_id` (added 0.3.0: Contracts §3.4 keeps the extension's client UUID in the event detail for idempotency; the 0.2.2 list omitted it — a contract conflict found in RTC-06 group 3 and resolved in favour of the contract). Anything else is dropped before insert. No names, URLs, tokens, IPs or user agents |
+| `detail` | json | yes | **Allow-list only** (D-06-C06): `minutes`, `reason`, `seq`, `attempt`, `latency_ms`, `overrun_s`, `status_code`, `refusal`, `request_id` (added 0.3.0: Contracts §3.4 keeps the extension's client UUID in the event detail for idempotency; the 0.2.2 list omitted it — a contract conflict found in RTC-06 group 3 and resolved in favour of the contract). Anything else is dropped before insert. No names, URLs, tokens, IPs or user agents. Since 0.3.1 (VER-UN-06) each value must also be a number, a boolean or a short code (at most 40 characters of letters, digits, `_`, `-`, `:`, `.`; not a JWT shape); any other value is dropped |
 | `occurred_at` | datetime(3) | no | |
 
 **Indexes:** `index(booking_rtc_session_id, occurred_at)`, `unique(external_id)`, `index(occurred_at)` for purge.
@@ -368,4 +368,5 @@ The interval `[effective_ends_at, effective_ends_at + minutes + buffer)` for the
 | 0.2.0 | 2026-12-10 | N-01 to N-04 revision. Added: channel pin by generation row; `rtc_channel` lock row; new operations (pin at confirmation, default change, switch to link); concurrency rows; buffer exactness and example; F-01 (closed or cancelled bookings with live holds) and F-03 (locking read); release rules for fallback and emergency disable; retention rule for pin rows. End reason `disabled` renamed `rtc_disabled`. Still three tables; `bookings` unchanged |
 | 0.2.1 | 2026-12-10 | C-01 Option B modified: fourth table `rtc_settings` (§3.4) with fields, default, single-row guarantee, change transaction, read rules, failure handling and recovery. The setting row replaces the `rtc_channel` lock row (§5.1, 5.3, 5.4). Four migrations and rollback `--step=4` (§7). Retention rows (§8). The three D-06 tables and `bookings` are unchanged |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |
+| 0.3.1 | 2026-12-11 | RTC-06 group 4: detail value rule (VER-UN-06); event names used by the enforcer and webhooks listed. No column, table or `bookings` change |
 | 0.3.0 | 2026-12-11 | RTC-06 group 3: `admission_hash` also holds the CT-01 exchange hash before the exchange (no new column); `request_id` added to the event detail allow-list to match Contracts §3.4. Four tables and `bookings` unchanged |

@@ -11,6 +11,7 @@ use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
 use App\Services\Availability\AvailabilityService;
+use App\Services\Rtc\LiveKitProvider;
 use App\Services\Rtc\RtcJoin;
 use App\Services\Rtc\RtcProvider;
 use App\Services\Rtc\RtcRollbackGuard;
@@ -406,6 +407,109 @@ class RtcConcurrencyTest extends TestCase
         $this->assertSame(1, RtcJoinGrant::query()->whereNotNull('live_key')->count(), json_encode($results));
     }
 
+    // --- B9: enforcer and webhooks (VER-BE-13, 16 with real row locks) -------------------------
+
+    public function test_several_enforcers_at_once_end_a_meeting_once(): void
+    {
+        $this->liveMeeting();
+        $spec = ['op' => 'rtc-enforce', 'rtc' => true, 'now' => '2026-12-06 07:00:00', 'media' => $this->media()];
+
+        $results = $this->race([$spec, $spec, $spec]);
+
+        $this->assertSame(['ok', 'ok', 'ok'], array_column($results, 'result'), json_encode($results));
+        $this->assertSame('ended', BookingRtcSession::query()->sole()->status);
+        $this->assertSame([1, 1], [DB::table('rtc_session_events')->where('event', 'end_claimed')->count(), DB::table('rtc_session_events')->where('event', 'end_verified')->count()]);
+        $this->assertSame(1, array_sum(array_map(fn ($result) => $result['value']['claimed'], $results)));
+    }
+
+    public function test_the_enforcer_and_closing_the_booking_at_the_deadline_claim_the_end_once(): void
+    {
+        foreach ([1, 2, 3] as $round) {
+            $meeting = $this->liveMeeting();
+            $results = $this->race([
+                ['op' => 'rtc-enforce', 'rtc' => true, 'now' => '2026-12-06 07:00:00', 'media' => $this->media()],
+                ['op' => 'close', 'booking' => $meeting->id, 'actor' => $this->admin->id, 'rtc' => true, 'now' => '2026-12-06 07:00:00'],
+            ]);
+
+            $this->assertSame(['ok', 'ok'], array_column($results, 'result'), json_encode($results));
+            $claims = DB::table('rtc_session_events')->where('event', 'end_claimed')->pluck('detail')->map(fn ($detail) => json_decode($detail, true)['reason'])->all();
+            $this->assertCount(1, $claims, json_encode($results));
+            $this->assertContains($claims[0], ['deadline', 'closed']);
+            $generation = BookingRtcSession::query()->sole();
+            $this->assertContains($generation->status, ['ending', 'ended']);
+            $this->assertSame($generation->status === 'ended', $generation->capacity_released_at !== null);
+            $this->clearMeetings();
+        }
+    }
+
+    public function test_one_webhook_delivered_in_parallel_is_stored_once(): void
+    {
+        $this->liveMeeting();
+        $media = $this->media();
+        $body = json_encode(['id' => 'EV_race01', 'event' => 'participant_left', 'createdAt' => time(), 'room' => ['name' => BookingRtcSession::query()->sole()->mediaRoom()]]);
+        $encode = fn (array $part) => LiveKitProvider::base64Url(json_encode($part));
+        $head = $encode(['alg' => 'HS256', 'typ' => 'JWT']).'.'.$encode(['iss' => 'APItest', 'exp' => time() + 120, 'sha256' => base64_encode(hash('sha256', $body, true))]);
+        $spec = ['op' => 'rtc-webhook', 'rtc' => true, 'media' => $media, 'body' => $body,
+            'authorization' => $head.'.'.LiveKitProvider::base64Url(hash_hmac('sha256', $head, $media['secret'], true))];
+
+        $results = $this->race([$spec, $spec, $spec]);
+
+        $this->assertEqualsCanonicalizing(['stored', 'duplicate', 'duplicate'], array_column($results, 'value'), json_encode($results));
+        $this->assertSame(1, DB::table('rtc_session_events')->where('external_id', 'EV_race01')->count());
+    }
+
+    // --- RTC-G2-OBS-01: a join racing a reschedule or a reassignment across starts_at ----------
+
+    public function test_a_join_and_a_booking_change_across_the_start_never_leave_a_room_on_moved_capacity(): void
+    {
+        $first = $this->service->providers()->sole();
+        $second = ServiceProvider::factory()->create();
+        $this->service->providers()->attach($second);
+        app(AvailabilityService::class)->createRule($this->admin, $second, [
+            'weekday' => 0, 'start_time' => '09:00', 'end_time' => '16:00', 'delivery_method' => 'remote', 'effective_from' => '2026-12-06',
+        ]);
+        $hosts = ['anis_rtc.hosts' => ['anis' => 'anis.example.test', 'rtc' => 'rtc.example.test', 'turn' => 'turn.example.test']];
+        // Each process's clock starts shortly before starts_at and runs, so the start is crossed during
+        // the race; the distance varies by round so that both orders occur.
+        $outcomes = [];
+        foreach (['05:59:59.000', '05:59:59.500', '05:59:59.700', '05:59:59.800', '05:59:59.850', '05:59:59.900', '05:59:59.950', '05:59:59.980'] as $round => $time) {
+            $change = $round % 2 === 0 ? 'reschedule' : 'assign';
+            $clock = '2026-12-06 '.$time;
+            $booking = Booking::factory()->create([
+                'service_id' => $this->service->id, 'reserved_provider_id' => $first->id, 'status' => 'confirmed', 'confirmed_at' => now(), 'assigned_at' => now(),
+                'reference' => 'ANS-OBSRACE'.$round, 'is_demo' => true, 'starts_at' => '2026-12-06 06:00:00', 'ends_at' => '2026-12-06 07:00:00',
+                'duration_minutes' => 60, 'buffer_minutes' => 10,
+            ]);
+            BookingRtcSession::factory()->create(['booking_id' => $booking->id]);
+            $results = $this->race([
+                ['op' => 'rtc-join', 'booking' => $booking->id, 'actor' => $first->user_id, 'rtc' => true, 'clock' => $clock, 'media' => $this->media(), 'config' => $hosts],
+                $change === 'reschedule'
+                    ? ['op' => 'reschedule', 'booking' => $booking->id, 'actor' => $this->admin->id, 'time' => '10:00', 'exception' => true, 'reason' => 'Race test reason', 'rtc' => true, 'clock' => $clock, 'config' => self::SLOTS]
+                    : ['op' => 'assign', 'booking' => $booking->id, 'actor' => $this->admin->id, 'provider' => $second->id, 'rtc' => true, 'clock' => $clock],
+            ]);
+
+            $joined = $results[0]['result'] === 'ok';
+            $changed = $results[1]['result'] === 'ok';
+            $outcomes[] = $change.':'.($joined ? 'joined' : $results[0]['reason']).'/'.($changed ? 'changed' : $results[1]['reason']);
+            $this->assertFalse($joined && $changed, json_encode($results));
+            $generations = BookingRtcSession::query()->where('booking_id', $booking->id)->get();
+            if ($changed) {
+                // The change came first: no grant was ever issued and no generation of it has a room.
+                $this->assertSame(0, DB::table('rtc_join_grants')->count(), json_encode($results));
+                $this->assertSame([], $generations->whereIn('status', ['live', 'ending'])->all());
+                $this->assertContains($results[0]['reason'], ['too_early', 'media_unavailable', 'not_found', 'ended'], json_encode($results));
+            }
+            if ($joined) {
+                // The join came first: the change was refused, so the meeting keeps its time and provider.
+                $this->assertSame('started', $results[1]['reason'], json_encode($results));
+                $this->assertSame(['2026-12-06 06:00:00', $first->id], [$booking->fresh()->starts_at->toDateTimeString(), $booking->fresh()->reserved_provider_id]);
+                $this->assertSame(['live'], $generations->pluck('status')->all());
+            }
+            $this->clearMeetings();
+        }
+        fwrite(STDERR, 'OBS-01 race outcomes: '.implode(', ', $outcomes).PHP_EOL);
+    }
+
     // --- RTC-G2-OBS-03: the rollback's named lock ---------------------------------------------
 
     public function test_the_rollback_lock_is_released_when_its_process_fails_or_dies(): void
@@ -564,7 +668,9 @@ class RtcConcurrencyTest extends TestCase
             }
             usleep(10000);
         }
-        touch($start);
+        // The start signal carries its own moment, for workers that run a clock from it.
+        file_put_contents($start.'-tmp', sprintf('%.6F', microtime(true)));
+        rename($start.'-tmp', $start);
         if ($afterStart !== null) {
             $afterStart();
         }

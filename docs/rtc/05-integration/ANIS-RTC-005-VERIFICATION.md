@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-VERIFICATION.md` |
-| Version | 0.2.4 |
+| Version | 0.2.5 |
 | Date | 2026-12-11 |
 | Basis | D-06-C08, D-09-C09, D-12-C04/C05/C09, D-14-C10, N-01 to N-06, geographic clarification (2026-12-10); LB-01 to LB-10 (RTC-DEC-23); RTC-04 test matrix (140 tests: 126 PASS, 12 PARTIAL, 2 FAIL); ANIS testing policy (targeted tests first; full MariaDB at major closures; no parallel suites) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; 0.2.2 records the acceptance and 0.2.3 adds the open observations of §4B. Nothing in §1 to §4A has changed |
@@ -220,6 +220,23 @@ Recorded by the owner with the conditional acceptance of the second implementati
 
 **Amendment of the group 2 commit (documented at the owner's request):** the commit message of group 2 was corrected once with `git commit --amend` (reflog: `9476b5a` → `85dbc24`). Both commits have the same tree `ec8a445ae7870cf300f78af851a0f7d3251d3b72` and the same parent `a444ff5`, so the content did not change. No further amend was made.
 
+## 4D. Evidence from RTC-06 group 4, B8 and B9 (2026-12-11; not yet accepted by the owner)
+**Scope:** ANIS code with the simulated media server and webhooks signed in the tests with the test key pair. **No real LiveKit, Caddy, deadline agent or TURN was run**; every criterion that needs the media path stays open.
+
+| Item | Status after group 4 | Evidence |
+|---|---|---|
+| VER-BE-25, F-02 (B8) | Implemented; tested at code level | `MeetingDisplayEndTest`: after a switch to the external link with an accepted extension, the provider dashboard and both beneficiary pages show the link until `effective_ends_at` and hide it from that second; without an extension, after a time change, or for other end reasons the end stays `ends_at`; the list scopes follow the same end; cancellation still removes the link. `ends_at` never changes. The switch itself (R10) is B10 |
+| VER-BE-16, enforcer (B9) | Implemented; tested at code level | `RtcEnforcerTest`: claim exactly at the effective end (extended end when extended); end only after the room is verified absent; unverified → stays `ending`, capacity held, `end_unverified` with attempt and overrun, critical log at most every 10 s, ended once the media server answers; booking-change ends closed by the enforcer with early release; a switch to the link needs two absent reads ≥ 2 s apart and keeps capacity until its effective end; `RTC_ENABLED=false` ends live meetings and keeps every pin; deadline record reconciled with a higher sequence; an extension left `pending` by a crash is confirmed after 30 s, one in flight is left alone (VER-FI-05 at code level); the sweep removes unknown identities, copied joins and connections not activated in time |
+| No revival after the end | Implemented; tested | A join after a deadline end returns `ended` and creates no generation; only a reschedule or reassignment provisions a new one (`RtcJoin::REPROVISIONED_AFTER`) |
+| VER-BE-13, webhooks (B9) | Implemented; tested at code level | `RtcWebhookTest`: wrong key, wrong issuer, expired, wrong body hash, no signature → `401` and nothing stored; malformed → `422`; duplicate id stored once; loopback only; off with the switch; an event of an earlier generation or older than its generation has no effect; `room_finished` ends an `ending` meeting only through the verified close |
+| VER-BE-14 | Tested | Enforcer and webhooks change no booking row and record no session result |
+| VER-UN-06 | Implemented; tested | Unknown keys dropped; e-mail, JWT-shaped and secret-length values dropped |
+| Real row locks (MariaDB) | Tested | Three enforcers at once → one claim, one verified end; enforcer vs closing the booking at the deadline, three rounds → one claim, no deadlock; one webhook delivered three times in parallel → stored once |
+| RTC-G2-OBS-01 | Boundary race tested; proposed for closure by the owner | MariaDB, eight rounds of a provider join racing a reschedule or a reassignment with each process's clock crossing `starts_at` during the race. Observed both orders: the change first (join `too_early` or `not_found`, no grant, no room) and the join first (change refused `started`, time and provider unchanged). Never both. The interleaving "join phase 1, then the change, then join phase 2" was not observed; by design phase 2 refuses it (`media_unavailable`) and the room it may have created has no grant and carries the old deadline record |
+| Full SQLite suite | Ran | One failure found and fixed: the CSRF guard test listing the routes allowed to skip CSRF did not include the RTC routes added in group 3 (already committed in `6c4f70f`), and the R13 preflight route had no name. Now named and listed |
+
+**Still open:** CT-01-C04 final verification; media blocked before R4 (needs the real media server); OBS-03 recovery after a real failure during a rollback; V02 and V04 PARTIAL; REPLAY-02, SPK-17, SPK-15; LB-01 to LB-10; the enforcer's timing against a real deadline agent and LiveKit (VER-FI-01 to 05 on Linux).
+
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -228,4 +245,5 @@ Recorded by the owner with the conditional acceptance of the second implementati
 | 0.2.1 | 2026-12-10 | C-01: VER-BE-28 to 30 (`rtc_settings`, read and failure rules, history is not state); VER-DB-07 four migrations; VER-DB-09 on the setting row and two administrators. Nothing run |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change; new §4A records RTC05-V01 to V04 as RTC-06 acceptance requirements (not run); the RTC-06 row in §4 now names VER-BE 01 to 30 (it still said 01 to 27 after C-01 added 28 to 30) and §4A |
 | 0.2.3 | 2026-12-11 | §4B: open observations RTC-G2-OBS-01 to 03 recorded from the owner's group 2 review; no change to §1 to §4A |
+| 0.2.5 | 2026-12-11 | §4C: owner review of group 3 recorded (OBS-02 closed; admission_hash separation evidence). §4D: group 4 evidence (B8, B9, OBS-01 boundary race, CSRF guard fix). Simulated media server only; no criterion closed on simulation |
 | 0.2.4 | 2026-12-11 | §4C: group 3 evidence (CT-01, F-01, F-03, VER-DB-02, 08, V02 extension, OBS-01 to 03, room name, amend record). Simulated media server only; no criterion closed |

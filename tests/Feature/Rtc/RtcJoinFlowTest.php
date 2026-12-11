@@ -258,6 +258,13 @@ class RtcJoinFlowTest extends TestCase
         // C-07: POST only, and the code in a URL is never read.
         $this->get('https://rtc.example.test/rtc/session?code='.$joined['exchange']['code'])->assertMethodNotAllowed();
         $this->postJson('https://rtc.example.test/rtc/session?join_id='.$joined['join_id'].'&code='.$joined['exchange']['code'].'&proof='.self::NONCE, [], ['Origin' => 'https://anis.example.test'])->assertStatus(422);
+        // In place of CSRF: a form post, which a browser sends cross-site without a preflight, is refused
+        // even from the right origin; only a JSON body (preflighted) is read.
+        foreach (['application/x-www-form-urlencoded', 'text/plain', 'multipart/form-data; boundary=x'] as $type) {
+            $this->call('POST', 'https://rtc.example.test/rtc/session', ['join_id' => $joined['join_id'], 'code' => $joined['exchange']['code'], 'proof' => self::NONCE], [], [], [
+                'HTTP_ORIGIN' => 'https://anis.example.test', 'CONTENT_TYPE' => $type,
+            ])->assertForbidden();
+        }
 
         // None of these consumed the code.
         $this->exchange($joined)->assertOk();

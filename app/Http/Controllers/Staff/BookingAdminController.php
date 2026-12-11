@@ -51,7 +51,7 @@ class BookingAdminController extends Controller
 
         $base = fn () => Booking::query()->where('is_demo', $demo);
 
-        $bookings = $base()->with(['service', 'provider.user', 'meetingLink:id,booking_id'])
+        $bookings = $base()->with(['service', 'provider.user', 'meetingLink:id,booking_id', 'latestRtcSession'])
             ->when($needs === 'assign', fn ($q) => $q->awaitingAssignment($now))
             ->when($needs === 'attention', fn ($q) => $q->needsAttention($now))
             ->when($needs === 'link', fn ($q) => $q->awaitingMeetingLink($now))
@@ -89,7 +89,7 @@ class BookingAdminController extends Controller
     {
         // The session result: the operational state only, never its content (SR-4).
         $booking->load(['service', 'provider.user', 'currentResult:id,booking_id,version,outcome,recorded_by,created_at', 'currentResult.author:id,name',
-            'openReview:id,booking_id,kind,status,proposed_outcome,created_at', 'meetingLink']);
+            'openReview:id,booking_id,kind,status,proposed_outcome,created_at', 'meetingLink', 'latestRtcSession']);
         $now = CarbonImmutable::now('UTC');
         $open = $booking->status === 'confirmed' && $booking->starts_at > $now;
         $date = $this->date($request->query('date'));

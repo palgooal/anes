@@ -12,6 +12,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MyBookingsController;
 use App\Http\Controllers\Rtc\AdmissionController;
 use App\Http\Controllers\Rtc\MeetingController;
+use App\Http\Controllers\Rtc\WebhookController;
 use App\Http\Controllers\Staff\Availability\AvailabilityController;
 use App\Http\Controllers\Staff\BookingAdminController;
 use App\Http\Controllers\Staff\Catalog\ServiceController;
@@ -69,9 +70,11 @@ Route::prefix('rtc')->middleware('auth')->group(function () {
     Route::post('/bookings/{booking}/extend', [MeetingController::class, 'extend'])->whereNumber('booking')->middleware('throttle:rtc-extend')->name('rtc.extend');
 });
 Route::withoutMiddleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])->group(function () {
-    Route::options('/rtc/session', [AdmissionController::class, 'preflight'])->middleware('throttle:rtc-exchange');
+    Route::options('/rtc/session', [AdmissionController::class, 'preflight'])->middleware('throttle:rtc-exchange')->name('rtc.exchange.preflight');
     Route::post('/rtc/session', [AdmissionController::class, 'exchange'])->middleware('throttle:rtc-exchange')->name('rtc.exchange');
     Route::get('/internal/rtc/admit', [AdmissionController::class, 'admit'])->name('rtc.admit');
+    // R8: media-server webhooks, loopback only (CONTRACTS 4).
+    Route::post('/webhooks/rtc/livekit', WebhookController::class)->name('rtc.webhook');
 });
 
 /*
