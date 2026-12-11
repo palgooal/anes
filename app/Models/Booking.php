@@ -24,6 +24,19 @@ class Booking extends Model
     /** Explicit response projection is required; never serialize beneficiary data. */
     protected $visible = ['id', 'reference', 'status', 'starts_at', 'ends_at', 'hold_expires_at'];
 
+    /**
+     * In memory only, set by BookingService::occupancy(): the end of the capacity this booking
+     * holds, later than ends_at while its extended meeting is unreleased (ANIS-RTC-005-DATABASE
+     * 6.1). Not an attribute: it is never saved, and ends_at is never changed.
+     */
+    public ?CarbonImmutable $busyUntil = null;
+
+    /** The capacity end without buffer: busyUntil when occupancy() set it, otherwise ends_at. */
+    public function busyUntil(): CarbonImmutable
+    {
+        return $this->busyUntil ?? $this->ends_at;
+    }
+
     protected function casts(): array
     {
         return [

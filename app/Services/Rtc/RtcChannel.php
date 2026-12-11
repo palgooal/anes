@@ -19,10 +19,16 @@ class RtcChannel
 {
     public function __construct(private RtcChannelSetting $setting) {}
 
-    public function resolve(Booking $booking): ResolvedMeetingChannel
+    /**
+     * With $lock the latest generation is read FOR UPDATE: callers that hold the booking lock and
+     * then act on the channel (the LNK guard, ensure()) read it current (DATABASE 5.4, N-04-C04).
+     */
+    public function resolve(Booking $booking, bool $lock = false): ResolvedMeetingChannel
     {
-        $latest = BookingRtcSession::query()->where('booking_id', $booking->id)->orderByDesc('generation')->first();
-        $end = $latest !== null && $latest->effective_ends_at > $booking->ends_at ? $latest->effective_ends_at : $booking->ends_at;
+        $latest = BookingRtcSession::query()->where('booking_id', $booking->id)->orderByDesc('generation')->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        // The effective end: an extension counts while its capacity is not released (DATABASE 6.1).
+        $extended = $latest !== null && $latest->extended_seconds > 0 && $latest->capacity_released_at === null;
+        $end = $extended && $latest->effective_ends_at > $booking->ends_at ? $latest->effective_ends_at : $booking->ends_at;
 
         // 1. In person, not confirmed, or past its effective end.
         if ($booking->delivery_method !== DeliveryMethod::Remote || $booking->status !== 'confirmed' || CarbonImmutable::now('UTC') >= $end) {

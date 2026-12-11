@@ -55,5 +55,7 @@ return new class extends Migration
         RtcRollbackGuard::assertRollbackAllowed();
 
         Schema::dropIfExists('rtc_settings');
+        // The last RTC table is gone: the setting lock of the rollback ends (V04-C04).
+        RtcRollbackGuard::release();
     }
 };

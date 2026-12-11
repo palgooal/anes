@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * The rollback that DatabaseMigrations runs after each test refuses, exactly as it must
  * on a real database, while a booking has no email (MB-D5), a session result or review
- * exists (SR controls), a meeting link exists (LNK-1), or RTC data exist or RTC_ENABLED is true
- * (RTC05-V04). A test that creates such rows removes its own before that
+ * exists (SR controls), a meeting link exists (LNK-1), or RTC data exist, the default meeting
+ * channel is not "link" or RTC_ENABLED is true (RTC05-V04). A test that creates such rows removes its own before that
  * rollback, on an isolated test database only.
  */
 trait RemovesRowsBlockingRollback
@@ -36,6 +36,10 @@ trait RemovesRowsBlockingRollback
             if (DB::getSchemaBuilder()->hasTable($table)) {
                 DB::table($table)->delete();
             }
+        }
+        // A default channel other than "link" refuses it too; tests reset the migration's value.
+        if (DB::getSchemaBuilder()->hasTable('rtc_settings')) {
+            DB::table('rtc_settings')->update(['default_channel' => 'link']);
         }
         // Meeting links (LNK-1) refuse the rollback the same way.
         if (DB::getSchemaBuilder()->hasTable('booking_meeting_links')) {

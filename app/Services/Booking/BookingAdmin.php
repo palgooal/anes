@@ -11,6 +11,7 @@ use App\Models\BookingMeetingLink;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
+use App\ResolvedMeetingChannel;
 use App\Services\Catalog\OperationalFailure;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -30,7 +31,9 @@ use Throwable;
  * operations stay available while the gate is closed: existing bookings must be served.
  * Entering a new booking (createForBeneficiary) does not: it needs the open gate (MB-D7).
  * Cancelling, rescheduling and reassigning to another provider remove the meeting link in
- * the same transaction (LNK-5).
+ * the same transaction (LNK-5). Those changes and closing also end the booking's active meeting
+ * generation in that transaction (ANIS-RTC-005 6.5); a link is refused while the booking's channel
+ * is an integrated meeting (ANIS-RTC-005 11).
  */
 class BookingAdmin extends BookingService
 {
@@ -131,6 +134,7 @@ class BookingAdmin extends BookingService
             $this->record($actor, $action, $booking, $before);
             if ($action === AuditAction::BookingReassigned) {
                 $this->dropMeetingLink($actor, $booking);
+                $this->rtc->invalidate($booking, 'reassigned', $actor);
             }
 
             return $booking;
@@ -181,6 +185,7 @@ class BookingAdmin extends BookingService
                 $this->record($actor, AuditAction::BookingException24h, $booking, null, $this->reason($reason));
             }
             $this->dropMeetingLink($actor, $booking);
+            $this->rtc->invalidate($booking, 'rescheduled', $actor);
 
             return $booking;
         });
@@ -203,6 +208,7 @@ class BookingAdmin extends BookingService
                 $this->record($actor, AuditAction::BookingException24h, $booking, null, $this->reason($reason));
             }
             $this->dropMeetingLink($actor, $booking);
+            $this->rtc->invalidate($booking, 'booking_cancelled', $actor);
 
             return $booking;
         });
@@ -222,6 +228,8 @@ class BookingAdmin extends BookingService
             $before = $this->snapshot($booking);
             $booking->forceFill(['status' => $attended ? 'completed' : 'no_show'])->saveOrFail();
             $this->record($actor, $attended ? AuditAction::BookingCompleted : AuditAction::BookingNoShow, $booking, $before);
+            // The meeting does not change the result, and the result does not depend on it (D-06-C09).
+            $this->rtc->invalidate($booking, 'closed', $actor);
 
             return $booking;
         });
@@ -290,6 +298,11 @@ class BookingAdmin extends BookingService
             $booking = $this->linkable($found);
             if ($booking instanceof BookingRefused) {
                 return $booking;
+            }
+            // LNK guard (ANIS-RTC-005 11, VER-BE-09): never a link beside an integrated meeting. The
+            // generation is read current under the booking lock (N-04-C04).
+            if (in_array($this->rtc->channelOf($booking, lock: true), [ResolvedMeetingChannel::Rtc, ResolvedMeetingChannel::RtcUnavailable], true)) {
+                return new BookingRefused('rtc_channel');
             }
             $link = BookingMeetingLink::query()->where('booking_id', $booking->id)->first();
             $existed = $link !== null;

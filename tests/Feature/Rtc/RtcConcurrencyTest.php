@@ -20,9 +20,9 @@ use Tests\Support\RemovesRowsBlockingRollback;
 use Tests\TestCase;
 
 /**
- * Real row locks on the rtc_settings row (VER-DB-09; RTC05-V02, V03; V04-C04): separate PHP
- * processes on the isolated MariaDB test database, as BookingConcurrencyTest does. Skipped on
- * SQLite, which has no row locks.
+ * Real row locks on the rtc_settings row (VER-DB-09; RTC05-V02, V03; V04-C04) and on the meeting
+ * capacity (VER-DB-03, 04, 10): separate PHP processes on the isolated MariaDB test database, as
+ * BookingConcurrencyTest does. Skipped on SQLite, which has no row locks.
  */
 class RtcConcurrencyTest extends TestCase
 {
@@ -30,6 +30,11 @@ class RtcConcurrencyTest extends TestCase
     use RemovesRowsBlockingRollback;
 
     private const JOURNEY = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    /** Slots every 15 minutes from now, so 07:15 UTC (after a 07:00 end and its buffer) is offered. */
+    private const SLOTS = ['anis_booking.slot_interval' => 15, 'anis_booking.lead_minutes' => 0];
+
+    private const PHONES = ['966551234561', '966551234562', '966551234563', '966551234564', '966551234565'];
 
     private array $workers = [];
 
@@ -181,6 +186,166 @@ class RtcConcurrencyTest extends TestCase
             $this->assertTrue(Schema::hasTable($table), $table);
         }
         $this->assertTrue($this->pinned($booking));
+    }
+
+    // --- Capacity: VER-DB-03, 04, 10 (F-03) -------------------------------------------------
+
+    /** A confirmed booking at 06:00-07:00 UTC whose meeting room is live, generation 1. */
+    private function liveMeeting(): Booking
+    {
+        $booking = Booking::factory()->create([
+            'service_id' => $this->service->id, 'reserved_provider_id' => $this->service->providers()->sole()->id, 'status' => 'confirmed', 'confirmed_at' => now(),
+            'reference' => 'ANS-RTCMEET1', 'assigned_at' => now(), 'is_demo' => true, 'starts_at' => '2026-12-06 06:00:00', 'ends_at' => '2026-12-06 07:00:00',
+            'duration_minutes' => 60, 'buffer_minutes' => 10,
+        ]);
+        BookingRtcSession::factory()->create(['booking_id' => $booking->id, 'status' => 'live', 'room_created_at' => now()]);
+
+        return $booking;
+    }
+
+    private function extended(): bool
+    {
+        return BookingRtcSession::query()->sole()->extended_seconds > 0;
+    }
+
+    public function test_an_extension_and_a_hold_for_the_time_after_it_never_both_succeed(): void
+    {
+        $meeting = $this->liveMeeting();
+
+        $results = $this->race([
+            ['op' => 'extend', 'booking' => $meeting->id, 'minutes' => 15],
+            ['op' => 'hold', 'service' => $this->service->id, 'time' => '07:15', 'config' => self::SLOTS],
+        ]);
+
+        $held = $results[1]['result'] === 'ok';
+        $this->assertTrue($held xor $results[0]['value'] === 'extended', json_encode($results));
+        $this->assertSame($held ? 'conflict' : 'slot', $held ? $results[0]['value'] : $results[1]['reason']);
+        $this->assertSame(! $held, $this->extended());
+        $this->assertSame($held ? 1 : 0, Booking::query()->where('status', 'held')->count());
+    }
+
+    public function test_an_extension_and_an_administrative_booking_never_both_succeed_in_repeated_runs(): void
+    {
+        $meeting = $this->liveMeeting();
+        $winners = [];
+        foreach (['07:15', '07:15', '07:15'] as $round => $time) {
+            $results = $this->race([
+                ['op' => 'staff', 'actor' => $this->admin->id, 'service' => $this->service->id, 'time' => $time, 'phone' => self::PHONES[$round], 'config' => self::SLOTS + ['anis_booking.demo_phones' => self::PHONES]],
+                ['op' => 'extend', 'booking' => $meeting->id, 'minutes' => 15],
+            ]);
+            $created = $results[0]['result'] === 'ok';
+            $this->assertTrue($created xor $results[1]['value'] === 'extended', json_encode($results));
+            $this->assertSame($created ? 'conflict' : 'slot', $created ? $results[1]['value'] : $results[0]['reason']);
+            $this->assertSame(! $created, $this->extended());
+            $winners[] = $created ? 'booking' : 'extension';
+            // The next round starts from the same state: no extension and no booking at 07:15.
+            BookingRtcSession::query()->update(['effective_ends_at' => '2026-12-06 07:00:00', 'extended_seconds' => 0, 'extension_state' => null, 'extended_at' => null]);
+            Booking::query()->where('starts_at', '2026-12-06 07:15:00')->update(['status' => 'cancelled']);
+        }
+        $this->assertCount(3, $winners);
+    }
+
+    public function test_a_confirmation_waiting_on_the_provider_lock_sees_an_extension_committed_meanwhile(): void
+    {
+        $meeting = $this->liveMeeting();
+        $hold = $this->verifiedHold('07:15');
+        // The extension's transaction: provider FOR UPDATE, then the extended end, not yet committed.
+        DB::beginTransaction();
+        DB::table('service_providers')->where('id', $meeting->reserved_provider_id)->lockForUpdate()->first();
+        DB::table('booking_rtc_sessions')->update(['effective_ends_at' => '2026-12-06 07:15:00', 'extended_seconds' => 900, 'extension_state' => 'pending']);
+
+        $results = $this->race([['op' => 'confirm', 'booking' => $hold->id, 'config' => self::SLOTS]], function () {
+            $this->waitForQuery('service_providers');
+            DB::commit();
+        });
+
+        // A plain read inside the confirmation could use a snapshot taken before the commit (F-03).
+        $this->assertSame(['refused', 'slot'], [$results[0]['result'], $results[0]['reason']]);
+        $this->assertSame('held', $hold->fresh()->status);
+        $this->assertSame('2026-12-06 07:00:00', $meeting->fresh()->ends_at->toDateTimeString());
+    }
+
+    // --- V02: confirmations and changes under load -------------------------------------------
+
+    public function test_many_confirmations_and_two_changes_in_parallel_stay_consistent(): void
+    {
+        $other = User::factory()->admin()->create();
+        $holds = [];
+        foreach (['06:00', '07:30', '09:00', '10:30', '12:00'] as $i => $time) {
+            $holds[] = $this->verifiedHold($time, self::PHONES[$i]);
+        }
+
+        $results = $this->race([
+            ...array_map(fn (Booking $hold) => ['op' => 'confirm', 'booking' => $hold->id, 'phone' => $hold->phone, 'rtc' => true, 'config' => ['anis_booking.demo_phones' => self::PHONES]], $holds),
+            ['op' => 'meeting-channel', 'actor' => $this->admin->id, 'to' => 'rtc', 'expected' => 'link'],
+            ['op' => 'meeting-channel', 'actor' => $other->id, 'to' => 'link', 'expected' => 'rtc'],
+        ]);
+
+        $this->assertSame(array_fill(0, 5, 'ok'), array_column(array_slice($results, 0, 5), 'result'), json_encode($results));
+        foreach ($holds as $hold) {
+            $this->assertSame('confirmed', $hold->fresh()->status);
+            $this->assertLessThanOrEqual(1, BookingRtcSession::query()->where('booking_id', $hold->id)->count());
+        }
+        // Each change either committed with its audit entry or was refused as stale; the value
+        // follows the committed changes in order.
+        $changed = array_values(array_filter(array_slice($results, 5), fn ($result) => $result['result'] === 'ok'));
+        foreach (array_slice($results, 5) as $result) {
+            $this->assertTrue($result['result'] === 'ok' || $result['reason'] === 'stale', json_encode($result));
+        }
+        $audits = AuditLog::query()->where('action', AuditAction::MeetingChannelChanged)->orderBy('id')->get();
+        $this->assertCount(count($changed), $audits);
+        $this->assertSame($audits->isEmpty() ? 'link' : $audits->last()->changes['default_channel']['new'], DB::table('rtc_settings')->value('default_channel'));
+        $this->assertSame(1, DB::table('rtc_settings')->count());
+        $this->assertSame(0, BookingRtcSession::query()->where('status', '<>', 'provisioned')->count());
+    }
+
+    // --- V04-C04: the setting during a rollback ------------------------------------------------
+
+    public function test_during_a_rollback_the_setting_cannot_change_and_a_second_rollback_is_refused(): void
+    {
+        $hold = $this->verifiedHold('07:00');
+        // This connection runs the rollback: its first check passed and holds the rollback lock.
+        RtcRollbackGuard::assertRollbackAllowed();
+
+        $results = $this->race([
+            ['op' => 'meeting-channel', 'actor' => $this->admin->id, 'to' => 'rtc', 'expected' => 'link'],
+            ['op' => 'rtc-rollback'],
+            // A process with RTC_ENABLED true from an older configuration.
+            ['op' => 'confirm', 'booking' => $hold->id, 'rtc' => true],
+        ]);
+
+        $this->assertSame(['refused', 'setting_unavailable'], [$results[0]['result'], $results[0]['reason']]);
+        $this->assertSame(['ok', 'rollback_refused'], [$results[1]['result'], $results[1]['value']]);
+        $this->assertSame('ok', $results[2]['result']);
+        $this->assertFalse($this->pinned($hold));
+        $this->assertSame(['link'], DB::table('rtc_settings')->pluck('default_channel')->all());
+        $this->assertSame(0, AuditLog::query()->where('action', AuditAction::MeetingChannelChanged)->count());
+        foreach (RtcRollbackGuard::TABLES as $table) {
+            $this->assertTrue(Schema::hasTable($table), $table);
+        }
+
+        // The rollback ends (or its connection closes): changes are accepted again.
+        RtcRollbackGuard::release();
+        $after = $this->race([['op' => 'meeting-channel', 'actor' => $this->admin->id, 'to' => 'rtc', 'expected' => 'link']]);
+        $this->assertSame(['ok', 'rtc'], [$after[0]['result'], $after[0]['value']]);
+    }
+
+    public function test_a_rollback_waiting_on_a_change_to_rtc_refuses_and_drops_nothing(): void
+    {
+        // A change to "rtc" in progress: the row is held FOR UPDATE and not yet committed.
+        $this->holdSettingRow(exclusive: true, value: 'rtc');
+
+        $results = $this->race([['op' => 'rtc-rollback']], function () {
+            $this->waitForQuery('`rtc_settings` for update');
+            DB::commit();
+        });
+
+        $this->assertSame(['ok', 'rollback_refused'], [$results[0]['result'], $results[0]['value']]);
+        foreach (RtcRollbackGuard::TABLES as $table) {
+            $this->assertTrue(Schema::hasTable($table), $table);
+        }
+        $this->assertSame(['rtc'], DB::table('rtc_settings')->pluck('default_channel')->all());
+        $this->assertFalse(RtcRollbackGuard::inProgress());
     }
 
     /** Wait until another connection is running a statement containing $text (blocked on a lock). */

@@ -212,7 +212,9 @@ class RtcChannelPinningTest extends TestCase
 
         $this->assertSame(ResolvedMeetingChannel::Rtc, $this->channel($onRtc));
         $this->assertSame(ResolvedMeetingChannel::Link, $this->channel($onLink));
-        $this->assertSame($pin, BookingRtcSession::query()->sole()->only(['id', 'booking_id', 'generation', 'status']));
+        // The pin row stays; the reschedule ended its generation (VER-BE-06), and a later one is created lazily (VER-BE-07).
+        $this->assertSame([...$pin, 'status' => 'ended'], BookingRtcSession::query()->sole()->only(['id', 'booking_id', 'generation', 'status']));
+        $this->assertSame('rescheduled', BookingRtcSession::query()->sole()->end_reason);
     }
 
     // --- VER-BE-29: read and failure rules ---------------------------------------------------

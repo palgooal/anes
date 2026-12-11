@@ -1,6 +1,8 @@
 <?php
 
 use App\MeetingChannel;
+use App\Models\Booking;
+use App\Models\BookingRtcSession;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
@@ -42,6 +44,8 @@ try {
     config(['services_catalog.in_person_enabled' => $spec['op'] === 'withdraw']);
     // RTC-06: the technical switch of integrated meetings, off unless the spec turns it on.
     config(['anis_rtc.enabled' => (bool) ($spec['rtc'] ?? false)]);
+    // Further booking settings a race needs, such as a 15-minute slot interval.
+    config($spec['config'] ?? []);
     DB::connection()->getPdo();
     file_put_contents($spec['ready'], 'ready');
     $deadline = microtime(true) + 30;
@@ -84,7 +88,35 @@ try {
         'send' => $engine->sendCode($spec['booking'], $phone, $journey),
         'confirm' => $engine->confirm($spec['booking'], $phone, $journey)->reference,
         'verify' => $engine->verifyCode($spec['booking'], $phone, $journey, 'invalid'),
-        'meeting-channel' => $app->make(RtcChannelSetting::class)->change($actor(), MeetingChannel::from($spec['to']), MeetingChannel::from($spec['expected']), 'Race test reason')['default_channel'],
+        // Test stand-in for transaction T1 of a meeting extension (ANIS-RTC-005 7.2), until the
+        // extension service exists (B2, B6): the engine lock order, the capacity check through
+        // occupancy() and freeProviders(), then the extended end. The booking is first read
+        // without a lock, so this transaction's snapshot may predate a concurrent commit.
+        'extend' => DB::transaction(function () use ($engine, $spec) {
+            $found = Booking::query()->findOrFail($spec['booking']);
+            Service::query()->whereKey($found->service_id)->sharedLock()->firstOrFail();
+            ServiceProvider::query()->whereKey($found->reserved_provider_id)->lockForUpdate()->firstOrFail();
+            DB::table('operation_locks')->where('name', 'closures')->sharedLock()->first();
+            $booking = Booking::query()->whereKey($found->id)->lockForUpdate()->firstOrFail();
+            $generation = BookingRtcSession::query()->where('active_booking_id', $booking->id)->lockForUpdate()->first();
+            if ($generation === null || $generation->status === 'ending' || $generation->extension_state !== null) {
+                return 'refused';
+            }
+            $from = $generation->effective_ends_at;
+            $to = $from->addMinutes($spec['minutes']);
+            $free = Closure::bind(function () use ($booking, $from, $to) {
+                $busy = $this->occupancy([$booking->reserved_provider_id], $from, $to, [$booking->id], true, $booking->is_demo);
+
+                return $this->freeProviders(['starts_at' => $from, 'ends_at' => $to, 'provider_ids' => [$booking->reserved_provider_id]], $busy, $booking->buffer_minutes) !== [];
+            }, $engine, BookingService::class)();
+            if (! $free) {
+                return 'conflict';
+            }
+            $generation->forceFill(['effective_ends_at' => $to, 'extended_seconds' => $spec['minutes'] * 60, 'extension_state' => 'pending',
+                'extended_at' => CarbonImmutable::now('UTC'), 'deadline_seq' => $generation->deadline_seq + 1])->saveOrFail();
+
+            return 'extended';
+        }),        'meeting-channel' => $app->make(RtcChannelSetting::class)->change($actor(), MeetingChannel::from($spec['to']), MeetingChannel::from($spec['expected']), 'Race test reason')['default_channel'],
         'rtc-rollback' => (function () {
             try {
                 Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);

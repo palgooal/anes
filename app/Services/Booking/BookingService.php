@@ -4,6 +4,7 @@ namespace App\Services\Booking;
 
 use App\DeliveryMethod;
 use App\Models\Booking;
+use App\Models\BookingRtcSession;
 use App\Models\Service;
 use App\Models\ServiceProvider;
 use App\Models\User;
@@ -39,6 +40,12 @@ use Throwable;
  */
 class BookingService
 {
+    /** Look-around of occupancy(), in minutes: it must cover the longest extension plus the buffer. */
+    protected const OCCUPANCY_WINDOW_MINUTES = 60;
+
+    /** The longest meeting extension (RTC-EXT policy: one extension of 5, 10 or 15 minutes). */
+    protected const MAX_EXTENSION_MINUTES = 15;
+
     /** The seven beneficiary fields (BKE-BR-06), for every channel. */
     public const BENEFICIARY_RULES = [
         'name' => ['required', 'string', 'max:150'],
@@ -620,21 +627,61 @@ class BookingService
     }
 
     /**
+     * The bookings that keep these providers busy around [$from, $to] (ANIS-RTC-005-DATABASE 6):
+     * the active ones, plus those of another status whose meeting still holds capacity (F-01).
+     * Each carries an in-memory busyUntil, its end or later its extended end, without the
+     * buffer; freeProviders() adds the buffer once. Under $lock every read is a locking read
+     * in the engine's order: bookings first, then their meeting generations (F-03). Nothing
+     * read here is saved.
+     *
      * @param  list<int>  $except  Bookings of the same journey.
      * @return list<Booking>
      */
     protected function occupancy(array $providers, CarbonImmutable $from, CarbonImmutable $to, array $except = [], bool $lock = false, ?bool $demo = null): array
     {
-        $query = Booking::query()->whereIn('reserved_provider_id', $providers)->where('is_demo', $demo ?? $this->isDemo())->active(CarbonImmutable::now('UTC'))
-            ->where('ends_at', '>=', $from->subMinutes(60))->where('starts_at', '<=', $to->addMinutes(60));
-        if ($except !== []) {
-            $query->whereKeyNot($except);
+        if (self::MAX_EXTENSION_MINUTES + (int) config('anis_booking.buffer_minutes') > self::OCCUPANCY_WINDOW_MINUTES) {
+            throw new LogicException('The occupancy window no longer covers an extended meeting and its buffer.');
         }
-        if ($lock) {
-            $query->lockForUpdate();
+        $columns = ['id', 'reserved_provider_id', 'status', 'starts_at', 'ends_at', 'buffer_minutes'];
+        $around = fn () => Booking::query()->whereIn('reserved_provider_id', $providers)->where('is_demo', $demo ?? $this->isDemo())
+            ->where('ends_at', '>=', $from->subMinutes(self::OCCUPANCY_WINDOW_MINUTES))->where('starts_at', '<=', $to->addMinutes(self::OCCUPANCY_WINDOW_MINUTES))
+            ->when($except !== [], fn ($query) => $query->whereKeyNot($except))->when($lock, fn ($query) => $query->lockForUpdate());
+
+        $active = $around()->active(CarbonImmutable::now('UTC'))->get($columns);
+        // F-01: a booking closed or cancelled while its meeting holds capacity. Read without a
+        // join, so the RTC rows below are always locked after the bookings.
+        $ended = $around()->whereIn('status', ['completed', 'no_show', 'cancelled'])->get($columns);
+        $holds = $this->rtcHolds([...$active->modelKeys(), ...$ended->modelKeys()], $lock);
+
+        return $active->merge($ended->filter(fn (Booking $booking) => $holds->has($booking->id)))
+            ->each(function (Booking $booking) use ($holds) {
+                $extendedEnd = $holds->get($booking->id);
+                $booking->busyUntil = $extendedEnd !== null && $extendedEnd > $booking->ends_at ? $extendedEnd : $booking->ends_at;
+            })->values()->all();
+    }
+
+    /**
+     * Unreleased meeting holds by booking id (DATABASE 6.1, 6.2): the latest extended end of a
+     * generation with an extension and no release, or null for a generation whose end is claimed
+     * but not verified. Generations without a hold are absent.
+     *
+     * @param  list<int>  $bookingIds
+     * @return Collection<int, ?CarbonImmutable>
+     */
+    private function rtcHolds(array $bookingIds, bool $lock): Collection
+    {
+        if ($bookingIds === []) {
+            return collect();
         }
 
-        return $query->get(['id', 'reserved_provider_id', 'starts_at', 'ends_at', 'buffer_minutes'])->all();
+        return BookingRtcSession::query()->whereIn('booking_id', $bookingIds)
+            ->where(fn ($query) => $query->where(fn ($extended) => $extended->where('extended_seconds', '>', 0)->whereNull('capacity_released_at'))
+                ->orWhere(fn ($ending) => $ending->where('status', 'ending')->whereNull('end_verified_at')))
+            ->when($lock, fn ($query) => $query->lockForUpdate())->orderBy('id')
+            ->get(['id', 'booking_id', 'effective_ends_at', 'extended_seconds', 'capacity_released_at'])
+            ->groupBy('booking_id')
+            ->map(fn ($generations) => $generations->filter(fn (BookingRtcSession $generation) => $generation->extended_seconds > 0 && $generation->capacity_released_at === null)
+                ->max('effective_ends_at'));
     }
 
     /**
@@ -646,19 +693,24 @@ class BookingService
     {
         $counts = [];
         foreach ($free as $id) {
-            $counts[$id] = count(array_filter($busy, fn ($b) => $b->reserved_provider_id === $id && $this->time->localDate($b->starts_at) === $date));
+            $counts[$id] = count(array_filter($busy, fn ($b) => $b->reserved_provider_id === $id && in_array($b->status, ['confirmed', 'held'], true) && $this->time->localDate($b->starts_at) === $date));
         }
         usort($free, fn ($a, $b) => ($counts[$a] <=> $counts[$b]) ?: ($a <=> $b));
 
         return $free[0];
     }
 
-    /** @return list<int> */
+    /**
+     * A provider is free when no busy booking, until its end or extended end plus its own buffer,
+     * overlaps the slot plus the new buffer. The buffer is added here only (N-03).
+     *
+     * @return list<int>
+     */
     protected function freeProviders(array $slot, array $busy, int $buffer): array
     {
         return array_values(array_filter($slot['provider_ids'], function ($provider) use ($slot, $busy, $buffer) {
             foreach ($busy as $booking) {
-                if ($booking->reserved_provider_id === $provider && $slot['starts_at'] < $booking->ends_at->addMinutes($booking->buffer_minutes)
+                if ($booking->reserved_provider_id === $provider && $slot['starts_at'] < $booking->busyUntil()->addMinutes($booking->buffer_minutes)
                     && $booking->starts_at < $slot['ends_at']->addMinutes($buffer)) {
                     return false;
                 }

@@ -96,7 +96,8 @@ class RtcChannelSetting
 
             $rows = DB::table('rtc_settings')->lockForUpdate()->get();
             $current = $this->valueOf($rows);
-            if ($current === null) {
+            // No change, in either direction, while the RTC tables are being rolled back (V04-C04).
+            if ($current === null || RtcRollbackGuard::inProgress()) {
                 return new RtcSettingRefused('setting_unavailable');
             }
             if ($current !== $expectedCurrent) {

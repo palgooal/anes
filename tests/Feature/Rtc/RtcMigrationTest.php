@@ -7,7 +7,6 @@ use App\Models\BookingRtcSession;
 use App\Models\RtcJoinGrant;
 use App\Models\RtcSessionEvent;
 use App\Models\RtcSetting;
-use App\Services\Rtc\RtcProvisioner;
 use App\Services\Rtc\RtcRollbackGuard;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
@@ -53,16 +52,19 @@ class RtcMigrationTest extends TestCase
         }
     }
 
-    public function test_a_passing_rollback_check_closes_the_default_so_a_stale_process_pins_nothing(): void
+    public function test_rollback_is_refused_while_the_default_is_rtc_and_the_check_never_changes_the_setting(): void
     {
-        DB::table('rtc_settings')->update(['default_channel' => 'rtc']);
+        DB::table('rtc_settings')->update(['default_channel' => 'rtc', 'updated_at' => '2026-11-30 10:00:00']);
 
+        $this->assertRollbackRefused('the default channel is not "link"');
+        $this->assertSame([['rtc', '2026-11-30 10:00:00']], DB::table('rtc_settings')->get()->map(fn ($row) => [$row->default_channel, $row->updated_at])->all());
+
+        // A passing check writes nothing either: the setting changes only through R12, with its audit.
+        DB::table('rtc_settings')->update(['default_channel' => 'link']);
         RtcRollbackGuard::assertRollbackAllowed();
-
-        $this->assertSame(['link'], DB::table('rtc_settings')->pluck('default_channel')->all());
-        // A process that still runs with RTC_ENABLED true reads "link" from now on.
-        config(['anis_rtc.enabled' => true]);
-        $this->assertSame(MeetingChannel::Link, DB::transaction(fn () => app(RtcProvisioner::class)->channelForConfirmation()));
+        RtcRollbackGuard::release();
+        $this->assertSame([['link', '2026-11-30 10:00:00']], DB::table('rtc_settings')->get()->map(fn ($row) => [$row->default_channel, $row->updated_at])->all());
+        $this->assertSame(0, DB::table('audit_logs')->count());
     }
 
     public function test_a_refused_rollback_check_changes_nothing(): void
@@ -81,8 +83,6 @@ class RtcMigrationTest extends TestCase
 
     public function test_migrate_rollback_and_migrate_again_recreates_the_tables_and_the_link_row(): void
     {
-        DB::table('rtc_settings')->update(['default_channel' => 'rtc']);
-
         Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
         foreach (RtcRollbackGuard::TABLES as $table) {
             $this->assertFalse(Schema::hasTable($table), $table);
