@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { ServerClock } from '../../resources/js/rtc/clock.js';
-import { endMessage, errorMessage, remoteAbsentText } from '../../resources/js/rtc/messages.js';
-import { activationRefusal, afterDisconnect, lobbyView, publishPlan, refusalOutcome } from '../../resources/js/rtc/state.js';
+import { LOST_TEXT, STATUS_TEXT, endMessage, errorMessage, remoteAbsentText } from '../../resources/js/rtc/messages.js';
+import { SECOND_TAB_REASON, activationRefusal, afterDisconnect, lobbyView, lostView, publishPlan, refusalOutcome, singleFlight } from '../../resources/js/rtc/state.js';
 
 const at = (iso) => Date.parse(iso);
 
@@ -92,15 +92,80 @@ describe('refusalOutcome', () => {
 });
 
 describe('activationRefusal', () => {
-    it('treats not_found after the connection was lost as a lost connection (CT-01-C04-A1 b)', () => {
-        assert.equal(activationRefusal('not_found', true), 'lost');
+    it('treats not_found as a lost connection (CT-01-C04-A1 b)', () => {
+        assert.equal(activationRefusal('not_found'), 'lost');
     });
 
-    it('keeps not_found on a live connection, and every other refusal, a refusal', () => {
-        assert.equal(activationRefusal('not_found', false), 'refused');
-        for (const code of ['expired', 'identity_mismatch', 'ended', 'network', 'throttled']) {
-            assert.equal(activationRefusal(code, true), 'refused');
+    // RTC07-F1-OPEN-03 (F5 Q1-A): the sweep revokes the grant before it removes the connection, so
+    // R4's not_found can arrive while the connection still looks connected. F1 expected 'refused'
+    // here, which showed the end state; the answer no longer depends on the local connection state.
+    it('treats not_found that arrives before the removal as lost, not as the end (OPEN-03)', () => {
+        assert.equal(activationRefusal('not_found'), 'lost');
+        assert.equal(refusalOutcome('not_found').final, true, 'R3 not_found stays final: only R4 goes through activationRefusal');
+    });
+
+    it('keeps every other refusal a refusal', () => {
+        for (const code of ['expired', 'identity_mismatch', 'ended', 'network', 'throttled', 'not_connected', 'media_unavailable']) {
+            assert.equal(activationRefusal(code), 'refused', code);
         }
+    });
+
+    it('lets R2 decide after the OPEN-03 race: joining again while live, the end state when over', () => {
+        assert.equal(activationRefusal('not_found'), 'lost');
+        assert.deepEqual(afterDisconnect(rtcState({ status: 'live' }), at('2026-12-06T06:10:00Z')), { view: 'lost' });
+        assert.equal(afterDisconnect(rtcState({ status: 'ended', end_reason: 'admin' }), at('2026-12-06T06:10:00Z')).view, 'ended');
+        assert.deepEqual(afterDisconnect(null, at('2026-12-06T06:10:00Z')), { view: 'lost' });
+    });
+});
+
+describe('lostView', () => {
+    it('names another tab or device when the media server replaced this connection (DUPLICATE_IDENTITY)', () => {
+        assert.deepEqual(lostView(SECOND_TAB_REASON, true), { message: LOST_TEXT.second_tab, action: LOST_TEXT.second_tab_action });
+        assert.equal(SECOND_TAB_REASON, 'DUPLICATE_IDENTITY');
+    });
+
+    it('keeps the general text and "rejoin" for every other reason', () => {
+        for (const reason of ['NOT_ACTIVATED', 'SIGNAL_CLOSE', 'PARTICIPANT_REMOVED', 'UNKNOWN_REASON', undefined]) {
+            assert.deepEqual(lostView(reason, true), { message: STATUS_TEXT.lost, action: LOST_TEXT.rejoin_action }, String(reason));
+        }
+    });
+
+    it('concludes nothing when R2 could not be read, and offers trying again', () => {
+        assert.deepEqual(lostView('NOT_ACTIVATED', false), { message: LOST_TEXT.unknown, action: LOST_TEXT.retry_action });
+    });
+});
+
+describe('singleFlight', () => {
+    it('ignores a call made while one runs, and releases after success', async () => {
+        let calls = 0;
+        let finish;
+        const run = singleFlight(() => new Promise((resolve) => {
+            calls += 1;
+            finish = resolve;
+        }));
+        const first = run();
+        assert.equal(run.running(), true);
+        assert.equal(await run(), false);
+        finish('ok');
+        assert.equal(await first, 'ok');
+        assert.equal(run.running(), false);
+        const again = run();
+        finish('ok');
+        await again;
+        assert.equal(calls, 2);
+    });
+
+    it('releases after a failure', async () => {
+        const run = singleFlight(async () => {
+            throw new Error('refused');
+        });
+        await assert.rejects(run());
+        assert.equal(run.running(), false);
+    });
+
+    it('passes the arguments through', async () => {
+        const run = singleFlight(async (devices) => devices);
+        assert.deepEqual(await run({ audioinput: 'mic-2' }), { audioinput: 'mic-2' });
     });
 });
 

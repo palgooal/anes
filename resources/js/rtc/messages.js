@@ -57,6 +57,15 @@ export const STATUS_TEXT = {
     permission_denied: 'لم يُسمح باستخدام الكاميرا أو الميكروفون. اسمح بهما من إعدادات المتصفح (رمز القفل بجانب العنوان) ثم أعد المحاولة.',
 };
 
+/** The "connection lost" view (FRONTEND 3; RTC-07 F5). */
+export const LOST_TEXT = {
+    second_tab: 'فُتحت الجلسة في نافذة أو جهاز آخر.',
+    second_tab_action: 'العودة إلى الجلسة هنا',
+    unknown: 'تعذّر التحقق من حالة الجلسة الآن. يمكنك إعادة المحاولة.',
+    retry_action: 'إعادة المحاولة',
+    rejoin_action: 'إعادة الدخول',
+};
+
 /** The device check and the in-call device switch (FRONTEND 2.3, 2.4 and 3; RTC-07 F2). */
 export const DEVICE_TEXT = {
     ready: 'الكاميرا والميكروفون جاهزان.',

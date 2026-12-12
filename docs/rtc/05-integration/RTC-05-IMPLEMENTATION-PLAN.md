@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-IMPLEMENTATION-PLAN.md` |
-| Version | 0.2.6 |
+| Version | 0.2.7 |
 | Date | 2026-12-10 |
 | Basis | D-07, D-09 to D-14, N-01 to N-06, C-01, geographic clarification; [ANIS-RTC-005](ANIS-RTC-005.md) set; Readiness Review §9 (first estimate 18–29 days); v0.1.0 of this plan (31–45 days) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. These are estimates, not commitments. **The estimate is not approved** (owner, 2026-12-10); with the final acceptance (2026-12-10), the owner accepted 33–48 person-days as a non-binding planning reference only. No delivery date is given, because server and approval dates are unknown |
@@ -70,7 +70,11 @@
   - Covers the dashboard cards, the "جلسة أنيس" card and the "وسيلة الاجتماع" card on the readiness page.
   - Includes the batch channel resolution (`RtcChannel::resolveLoaded`, RTC07-F4-OBS-01).
   - **Goes to F6:** rendering for every role; R10 with real LiveKit; the integrated check of VER-FE-06; the A8 visual check; the "دون رابط" display note.
-- **F5 and F6:** not started; each needs the owner's authorization.
+- **F5:** Completed — Accepted with Deferred Verification Items (owner, 2026-12-12; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4M).
+  - Frontend only: the OPEN-03 fix, the second tab, the device choice on rejoining, and one rejoin at a time.
+  - RTC07-F1-OPEN-03 closed by tests and review, not in a browser.
+  - **Goes to F6:** real network loss and recovery, page reload, a second tab against real LiveKit, and devices and mute after a real Full Reconnect.
+- **F6:** not started; needs the owner's authorization.
 
 ### 2.4 Linux operational verification (association server)
 | ID | Task | Reused | New work | Effort | Depends on | Parallel | CP | Accepted when |
@@ -210,3 +214,4 @@ PalGoals during gates:  L1 hardening ─ L2 components ─ L3 LB checks ─ L6 d
 | 0.2.4 | 2026-12-12 | §2.3: RTC-07 F2 accepted with deferred verification items; items carried to F5 and F6; ANIS-DEV-DEC-011 noted. Estimates and accepted content unchanged |
 | 0.2.5 | 2026-12-12 | §2.3: RTC-07 F3 accepted with deferred verification items; R2 amendment noted; A3 and A6 integration to F6. Restored the F2 lines lost in 0.2.4 (carried items, verification method). Estimates and accepted content unchanged |
 | 0.2.6 | 2026-12-12 | §2.3: RTC-07 F4 accepted with deferred verification items; batch channel resolution noted; items carried to F6. Estimates and accepted content unchanged |
+| 0.2.7 | 2026-12-12 | §2.3: RTC-07 F5 accepted with deferred verification items; RTC07-F1-OPEN-03 closed; practical reconnection checks carried to F6. Estimates and accepted content unchanged |

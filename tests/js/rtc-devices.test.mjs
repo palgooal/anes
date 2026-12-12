@@ -1,8 +1,41 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    STORAGE_KEY, browserFamily, constraintFor, isPresent, levelOf, mediaErrorKind, pickDevice, pickerOptions, readChoices, saveChoice, speakerSelectable,
+    STORAGE_KEY, browserFamily, constraintFor, isPresent, levelOf, mediaErrorKind, pickDevice, pickerOptions, readChoices, rejoinDevices, saveChoice, speakerSelectable,
 } from '../../resources/js/rtc/devices.js';
+
+// RTC-07 F5: joining again starts with the last device choice, if that device is still present.
+describe('rejoinDevices', () => {
+    const present = [
+        { kind: 'audioinput', deviceId: 'default' },
+        { kind: 'audioinput', deviceId: 'mic-2' },
+        { kind: 'videoinput', deviceId: 'cam-1' },
+        { kind: 'audiooutput', deviceId: 'spk-1' },
+    ];
+
+    it('keeps the chosen devices that are still present', () => {
+        assert.deepEqual(rejoinDevices({ audioinput: 'mic-2', videoinput: 'cam-1', audiooutput: 'spk-1' }, present), { audioinput: 'mic-2', videoinput: 'cam-1', audiooutput: 'spk-1' });
+    });
+
+    it('lets the call choice win over the device check choice', () => {
+        const choices = { ...{ audioinput: 'mic-1', videoinput: 'cam-1' }, ...{ audioinput: 'mic-2' } };
+        assert.deepEqual(rejoinDevices(choices, present), { audioinput: 'mic-2', videoinput: 'cam-1' });
+    });
+
+    it('leaves out a device that is gone, so the default is used', () => {
+        assert.deepEqual(rejoinDevices({ audioinput: 'mic-gone', videoinput: 'cam-1' }, present), { videoinput: 'cam-1' });
+    });
+
+    it('leaves out the default, empty or unknown kinds, and needs a device list', () => {
+        assert.deepEqual(rejoinDevices({ audioinput: 'default', videoinput: '', other: 'x' }, present), {});
+        assert.deepEqual(rejoinDevices({ audioinput: 'mic-2' }, []), {});
+        assert.deepEqual(rejoinDevices(undefined, present), {});
+    });
+
+    it('never matches an id of another kind', () => {
+        assert.deepEqual(rejoinDevices({ videoinput: 'mic-2' }, present), {});
+    });
+});
 
 /** An in-memory Storage. */
 function memoryStorage(initial = {}) {

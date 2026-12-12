@@ -6,7 +6,7 @@
  * or data). Secrets (the token, the exchange code, the nonce, the join id) live in private fields
  * or locals only: never in the DOM, the URL, storage or the console.
  */
-import { ConnectionState, DisconnectReason, LogLevel, Room, RoomEvent, Track, setLogLevel } from 'livekit-client';
+import { DisconnectReason, LogLevel, Room, RoomEvent, Track, setLogLevel } from 'livekit-client';
 import { isPresent, mediaErrorKind, speakerSelectable } from './devices.js';
 import { newNonce, proofOf } from './proof.js';
 import { activationRefusal, publishPlan } from './state.js';
@@ -231,8 +231,10 @@ export class MeetingSession {
         if (!activated.ok) {
             const code = activated.data.error ?? 'network';
             const replaced = this.#room !== room;
-            if (activationRefusal(code, replaced || room.state !== ConnectionState.Connected) === 'lost') {
-                // The Disconnected handler has reported it already when this connection is gone.
+            if (activationRefusal(code) === 'lost') {
+                // The grant is gone (RTC07-F1-OPEN-03): this connection is closed here even when it
+                // still looks connected, and R2 decides what follows. The Disconnected handler has
+                // reported it already when this connection was replaced or lost meanwhile.
                 if (!replaced) {
                     await this.close();
                     this.events.disconnected('NOT_ACTIVATED');

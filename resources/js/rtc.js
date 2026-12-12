@@ -6,12 +6,12 @@
  * shown with textContent only.
  */
 import { MeetingApi } from './rtc/api.js';
-import { DeviceCheck, browserFamily, mediaErrorKind, pickDevice, pickerOptions, playTestTone, readChoices, saveChoice, speakerSelectable } from './rtc/devices.js';
+import { DeviceCheck, browserFamily, mediaErrorKind, pickDevice, pickerOptions, playTestTone, readChoices, rejoinDevices, saveChoice, speakerSelectable } from './rtc/devices.js';
 import { ServerClock } from './rtc/clock.js';
 import { LatestOnly, PendingFollower, announcementFor, clockTime, confirmedEndOf, extensionInForce, extensionNotice, extensionOffered, extensionOutcome, extensionStateOf, formatRemaining, minutesText, remainingMs, stageOf } from './rtc/countdown.js';
-import { COUNTDOWN_TEXT, DEVICE_TEXT, EXTENSION_TEXT, STATUS_TEXT, errorMessage, extendedText, extensionMessage, extensionNoticeText, permissionHelp, remoteAbsentText } from './rtc/messages.js';
+import { COUNTDOWN_TEXT, DEVICE_TEXT, EXTENSION_TEXT, LOST_TEXT, STATUS_TEXT, errorMessage, extendedText, extensionMessage, extensionNoticeText, permissionHelp, remoteAbsentText } from './rtc/messages.js';
 import { MeetingSession } from './rtc/room.js';
-import { afterDisconnect, lobbyView, refusalOutcome } from './rtc/state.js';
+import { afterDisconnect, lobbyView, lostView, refusalOutcome, singleFlight } from './rtc/state.js';
 
 /** R2 is read again this often while waiting in the lobby. */
 const LOBBY_POLL_MS = 15000;
@@ -115,6 +115,8 @@ function startMeetingPage(root) {
     });
     /** The camera was refused or missing in the device check: join without publishing it. */
     let cameraRefused = false;
+    /** The devices switched to during the call (F5): joining again starts with them. */
+    const callChoices = {};
     let remoteMuted = false;
     let remoteVideoAttached = false;
     /** @type {Map<object, HTMLMediaElement>} the audio element made for each remote track */
@@ -203,13 +205,16 @@ function startMeetingPage(root) {
             inCall = true;
             await refreshCall();
         },
-        disconnected: async () => {
+        // R2 decides: the end state, or "connection lost" with joining again as the user's own click.
+        // When R2 cannot be read, nothing is concluded and trying again is offered (F5).
+        disconnected: async (reason) => {
             const state = await readState();
             const outcome = afterDisconnect(state, clock.now());
             if (outcome.view === 'ended') {
                 showEnded(outcome.message, false);
             } else {
-                showReconnecting(true);
+                const view = lostView(reason, state !== null);
+                showReconnecting(true, view.message, view.action);
             }
         },
         refused: (code) => {
@@ -260,14 +265,17 @@ function startMeetingPage(root) {
     /**
      * @param {boolean} lost  true when the client gave up: joining again is offered
      * @param {string} [message]
+     * @param {string} [action]  the text of the joining-again button
      */
-    function showReconnecting(lost, message) {
+    function showReconnecting(lost, message, action) {
         show('stage');
         panels.reconnecting.hidden = false;
         panels.reconnecting.querySelector('[data-reconnecting-spinner]').hidden = lost;
-        panels.reconnecting.querySelector('[data-rejoin]').hidden = !lost;
+        const rejoinButton = panels.reconnecting.querySelector('[data-rejoin]');
+        rejoinButton.hidden = !lost;
+        rejoinButton.textContent = action ?? LOST_TEXT.rejoin_action;
         panels.reconnecting.querySelector('[data-reconnecting-text]').textContent = message ?? (lost ? STATUS_TEXT.lost : STATUS_TEXT.reconnecting);
-        setStatus(lost ? STATUS_TEXT.lost : STATUS_TEXT.reconnecting);
+        setStatus(lost ? (message ?? STATUS_TEXT.lost) : STATUS_TEXT.reconnecting);
         for (const toggle of Object.values(toggles)) {
             toggle.disabled = true;
         }
@@ -601,12 +609,45 @@ function startMeetingPage(root) {
         return root.querySelector('input[name="mode"]:checked')?.value === 'audio' ? 'audio' : 'video';
     }
 
-    async function join() {
+    /**
+     * One join at a time (F5): a click while a join or a rejoin runs does nothing, so no second R3
+     * and no second grant. The guard is released when the attempt ends, success or failure.
+     *
+     * @param {Record<string, string>} [devices]  the devices to start with; the device check's by default
+     */
+    const join = singleFlight(async (devices) => {
         joinButton.disabled = true;
         stopLobbyPolling();
-        const devices = chosenDevices();
+        const startWith = devices ?? chosenDevices();
         stopPreview();
-        await session.join(chosenMode(), { devices, camera: !cameraRefused });
+        await session.join(chosenMode(), { devices: startWith, camera: !cameraRefused });
+    });
+
+    /** The devices joining again starts with: the call's last choice, else the device check's, if still present. */
+    async function devicesForRejoin() {
+        const present = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+
+        return rejoinDevices({ ...chosenDevices(), ...callChoices }, present);
+    }
+
+    /** Joining again from the lost or ended view, by the user's click only: the old connection is closed, then R3. */
+    async function rejoin() {
+        if (join.running()) {
+            return;
+        }
+        const buttons = root.querySelectorAll('[data-rejoin]');
+        buttons.forEach((button) => {
+            button.disabled = true;
+        });
+        try {
+            panels.reconnecting.hidden = true;
+            await session.close();
+            await join(await devicesForRejoin());
+        } finally {
+            buttons.forEach((button) => {
+                button.disabled = false;
+            });
+        }
     }
 
     $('[data-preview-start]').addEventListener('click', startDeviceCheck);
@@ -647,6 +688,7 @@ function startMeetingPage(root) {
             const result = await session.switchDevice(kind, select.value);
             if (result.ok) {
                 saveChoice(storage, kind, select.value);
+                callChoices[kind] = select.value;
                 devicesStatus.textContent = DEVICE_TEXT.switched;
             } else {
                 devicesStatus.textContent = result.reason === 'unsupported' ? DEVICE_TEXT.unsupported : DEVICE_TEXT.switch_failed;
@@ -667,12 +709,8 @@ function startMeetingPage(root) {
             await startDeviceCheck();
         }
     });
-    joinButton.addEventListener('click', join);
-    root.querySelectorAll('[data-rejoin]').forEach((button) => button.addEventListener('click', async () => {
-        panels.reconnecting.hidden = true;
-        await session.close();
-        await join();
-    }));
+    joinButton.addEventListener('click', () => join());
+    root.querySelectorAll('[data-rejoin]').forEach((button) => button.addEventListener('click', rejoin));
     extendButton?.addEventListener('click', () => {
         extendStatus.textContent = '';
         extendDialog.showModal();

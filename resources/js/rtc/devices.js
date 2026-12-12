@@ -66,6 +66,27 @@ export function saveChoice(storage, kind, deviceId) {
 }
 
 /**
+ * The devices joining again starts with (RTC-07 F5): the last choice made in the call, else the
+ * choice of the device check, kept only while that device is still present. A device that is gone
+ * is left out, so the browser's default is used instead of a join that fails on it.
+ *
+ * @param {Partial<Record<string, string>>} choices  ids by kind, the call's choices taking precedence
+ * @param {Array<{kind: string, deviceId: string}>} devices  the devices present now
+ * @returns {Partial<Record<'audioinput'|'videoinput'|'audiooutput', string>>}
+ */
+export function rejoinDevices(choices, devices) {
+    const kept = {};
+    for (const kind of KINDS) {
+        const id = choices?.[kind];
+        if (typeof id === 'string' && id !== '' && id !== 'default' && devices.some((device) => device.kind === kind && device.deviceId === id)) {
+            kept[kind] = id;
+        }
+    }
+
+    return kept;
+}
+
+/**
  * The device to use: the saved one while it is still present, otherwise the browser's default
  * (an empty string).
  *
