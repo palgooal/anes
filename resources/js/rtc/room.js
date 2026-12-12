@@ -7,6 +7,7 @@
  * or locals only: never in the DOM, the URL, storage or the console.
  */
 import { ConnectionState, DisconnectReason, LogLevel, Room, RoomEvent, Track, setLogLevel } from 'livekit-client';
+import { isPresent, mediaErrorKind, speakerSelectable } from './devices.js';
 import { newNonce, proofOf } from './proof.js';
 import { activationRefusal, publishPlan } from './state.js';
 
@@ -34,6 +35,8 @@ const ACTIVATE_RETRY_MS = 800;
  * @property {(code: string) => void} refused
  * @property {() => void} mediaDenied
  * @property {() => void} metadataChanged
+ * @property {() => void} devicesChanged
+ * @property {(kind: string|undefined) => void} deviceError
  */
 
 export class MeetingSession {
@@ -61,10 +64,15 @@ export class MeetingSession {
      * R3, R13, connect, R4 and publish. Resolves false when a step was refused (already reported).
      *
      * @param {'video'|'audio'|null} mode  the beneficiary's choice; null for the provider
+     * @param {{devices?: Partial<Record<'audioinput'|'videoinput'|'audiooutput', string>>, camera?: boolean}} [options]
+     *   the devices chosen in the device check (F2), and camera false when the camera was refused
      * @returns {Promise<boolean>}
      */
-    async join(mode) {
+    async join(mode, options = {}) {
         this.#leaving = false;
+        if (options.camera === false) {
+            this.#wanted.camera = false;
+        }
         this.events.status('connecting');
         const nonce = newNonce();
         const joined = await this.api.join(mode, await proofOf(nonce));
@@ -86,7 +94,7 @@ export class MeetingSession {
             return false;
         }
 
-        const room = new Room({ adaptiveStream: true, dynacast: true, disconnectOnPageLeave: true });
+        const room = new Room(roomOptions(options.devices ?? {}));
         this.#room = room;
         this.#listen(room);
         try {
@@ -118,6 +126,72 @@ export class MeetingSession {
     /** @returns {Promise<void>} */
     async toggleCamera() {
         await this.#setSource('camera', !this.#wanted.camera);
+    }
+
+    /**
+     * Switches a device during the call (FRONTEND 2.4). Muted stays muted and a camera turned off
+     * stays off (the library keeps the track's state); a failure leaves the meeting running on the
+     * previous device. Before R4 only the choice for later tracks changes: nothing is published.
+     *
+     * @param {'audioinput'|'videoinput'|'audiooutput'} kind
+     * @param {string} deviceId
+     * @returns {Promise<{ok: boolean, reason?: string}>}
+     */
+    async switchDevice(kind, deviceId) {
+        const room = this.#room;
+        if (room === null) {
+            return { ok: false, reason: 'not_connected' };
+        }
+        if (kind === 'audiooutput' && !speakerSelectable()) {
+            return { ok: false, reason: 'unsupported' };
+        }
+        try {
+            const ok = await room.switchActiveDevice(kind, deviceId);
+
+            return ok ? { ok: true } : { ok: false, reason: 'failed' };
+        } catch (error) {
+            return { ok: false, reason: mediaErrorKind(error) };
+        } finally {
+            this.#reportControls();
+        }
+    }
+
+    /**
+     * The devices in use now, by kind (undefined before a track or a choice exists).
+     *
+     * @returns {Partial<Record<'audioinput'|'videoinput'|'audiooutput', string>>}
+     */
+    activeDevices() {
+        const room = this.#room;
+
+        return room === null ? {} : Object.fromEntries(['audioinput', 'videoinput', 'audiooutput'].map((kind) => [kind, room.getActiveDevice(kind)]));
+    }
+
+    /**
+     * After a device change: a device in use that is gone is replaced by the default (or the
+     * first one left), so an unplugged microphone or camera does not end the call.
+     *
+     * @returns {Promise<string[]>} the kinds that were switched
+     */
+    async recoverMissingDevices() {
+        const room = this.#room;
+        if (room === null || !navigator.mediaDevices?.enumerateDevices) {
+            return [];
+        }
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const switched = [];
+        for (const kind of ['audioinput', 'videoinput', 'audiooutput']) {
+            const active = room.getActiveDevice(kind);
+            if (isPresent(devices, kind, active) || (kind === 'audiooutput' && !speakerSelectable())) {
+                continue;
+            }
+            const replacement = devices.find((device) => device.kind === kind && device.deviceId === 'default') ?? devices.find((device) => device.kind === kind);
+            if (replacement !== undefined && (await this.switchDevice(kind, replacement.deviceId)).ok) {
+                switched.push(kind);
+            }
+        }
+
+        return switched;
     }
 
     /** Close without R6 (the page is ending or the server refused). */
@@ -275,6 +349,8 @@ export class MeetingSession {
                 this.#reportControls();
             })
             .on(RoomEvent.RoomMetadataChanged, () => this.events.metadataChanged())
+            .on(RoomEvent.MediaDevicesChanged, () => this.events.devicesChanged())
+            .on(RoomEvent.MediaDevicesError, (_error, kind) => this.events.deviceError(kind))
             .on(RoomEvent.Reconnecting, () => this.events.reconnecting())
             .on(RoomEvent.Reconnected, () => this.#reconnected(room))
             .on(RoomEvent.Disconnected, (reason) => {
@@ -338,4 +414,26 @@ export class MeetingSession {
             this.#requestWakeLock();
         }
     }
+}
+
+/**
+ * The room's options with the devices chosen in the device check. The ids are preferences, not
+ * exact constraints, so a device unplugged since then falls back to the default.
+ *
+ * @param {Partial<Record<'audioinput'|'videoinput'|'audiooutput', string>>} devices
+ * @returns {import('livekit-client').RoomOptions}
+ */
+export function roomOptions(devices) {
+    const options = { adaptiveStream: true, dynacast: true, disconnectOnPageLeave: true };
+    if (devices.audioinput) {
+        options.audioCaptureDefaults = { deviceId: devices.audioinput };
+    }
+    if (devices.videoinput) {
+        options.videoCaptureDefaults = { deviceId: devices.videoinput };
+    }
+    if (devices.audiooutput && speakerSelectable()) {
+        options.audioOutput = { deviceId: devices.audiooutput };
+    }
+
+    return options;
 }

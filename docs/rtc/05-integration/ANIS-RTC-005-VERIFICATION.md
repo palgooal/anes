@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-VERIFICATION.md` |
-| Version | 0.3.2 |
+| Version | 0.3.4 |
 | Date | 2026-12-11 |
 | Basis | D-06-C08, D-09-C09, D-12-C04/C05/C09, D-14-C10, N-01 to N-06, geographic clarification (2026-12-10); LB-01 to LB-10 (RTC-DEC-23); RTC-04 test matrix (140 tests: 126 PASS, 12 PARTIAL, 2 FAIL); ANIS testing policy (targeted tests first; full MariaDB at major closures; no parallel suites) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; 0.2.2 records the acceptance and 0.2.3 adds the open observations of §4B. Nothing in §1 to §4A has changed |
@@ -485,6 +485,14 @@ Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not ac
 - Production readiness (§4): load test, security acceptance (RTC-10), LB-08 to LB-10, legal and association approvals.
 - RTC-04 items REPLAY-02 and SPK-17 (**FAIL**) and SPK-15 (**PARTIAL**) need Linux and real devices; they are unchanged and not closed.
 
+## 4G. RTC-07 F2 evidence (2026-12-12; accepted by the owner: Completed — Accepted with Deferred Verification Items)
+- **Verification method:** risk-based (owner decision ANIS-DEV-DEC-011, DECISION-LOG §10.18).
+- **VER-FE-01:** met on Chrome and Edge. Firefox deferred to F6 (F2-D3), open.
+- **VER-FE-02:** the in-call device switch (the Q8 remainder) is met on Chrome and Edge, with a server read and the other side receiving. Real cameras and real device removal deferred to F6 (F2-D4), open.
+- **RTC07-F1-OBS-02:** Closed — Expected Library Behavior (owner). The library behaviour is proven; the match with the original incident is likely, not conclusive. Reopen if video disappears while the window is visible, or does not return when it is shown.
+- **RTC07-F1-OPEN-02:** moved to F6, open, with its evidence and closure criterion.
+- **New:** RTC07-F2-OBS-01 (F6, open).
+- **How each criterion is proven:** in the browser, by code review and automated tests only, or deferred. No deferred criterion is recorded as PASS.
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -496,6 +504,8 @@ Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not ac
 | 0.2.6 | 2026-12-11 | §4E: group 5 evidence (B10, B11): simulated (S) kept apart from real local LiveKit (L); VER-BE-08, F-02 final, VER-DB-11 with the lost-update fix, VER-IT-01 to 04 locally, OBS-03 recovery after a real failed rollback, V02 and V04 still PARTIAL, CT-01-C04 open. No criterion closed by the simulated server |
 | 0.2.7 | 2026-12-11 | §4F: final acceptance preparation. VER-DB-11 deterministic evidence and negative control (PASS); V02 checked against its criterion, with a real deadlock test (proposed PASS); V04-C01 to C12 one by one (V04 open); defect RTC06-FA-01 found by VER-DB-01 and fixed; regression runs; blocking and later-assigned requirements. After the owner's review: the V02 evidence matrix, V04 kept OPEN with a proposal for C03, C07 to C09 and C11 (nothing implemented), CT-01-C04 and media withheld before R4 moved to RTC-07 F1 as open requirements |
 | 0.2.9 | 2026-12-11 | §4F: owner's final acceptance recorded. RTC-06 — Completed — Accepted with Documented Limitations; V02 PASS; V04 closed under V04-A1 (C03 PARTIAL — Accepted Limitation, C07 to C09 N/A for this release); C11 PASS on both engines; C12 met; IT-01 to IT-05 accepted. CT-01-C04 and media withheld before R4 stay open for RTC-07 F1; all other launch requirements unchanged |
+| 0.3.4 | 2026-12-12 | §4G: F2 accepted by the owner; OBS-02 closed (expected library behaviour, with its reopen condition); OPEN-02 moved to F6; how each criterion is proven. No criterion text changed |
+| 0.3.3 | 2026-12-12 | §4G: RTC-07 F2 evidence summary (VER-FE-01 and the VER-FE-02 remainder on Chrome and Edge; Firefox and real devices deferred to F6; OBS-02 proposed for closure; OPEN-02 open; RTC07-F2-OBS-01). No criterion text changed |
 | 0.3.2 | 2026-12-11 | §4F: RTC-07 F1 closure by the owner (Completed — Accepted with Documented Open Items): PASS items, evidence paths, S4 3 of 4, open items and phases. No criterion changed |
 | 0.3.1 | 2026-12-11 | §4F: F1 acceptance criteria for RTC07-F1-OBS-01 (amendment R7-A1): no media before R4 on a full reconnection, resume, fail closed; read from the media server. No earlier criterion changed |
 | 0.3.0 | 2026-12-11 | §4F: amendment CT-01-C04-A1 (owner, Q2-A) with the original closure text kept; pre-R4 method (Q3); RTC07-DEF-01 real-client reconnection requirement; VER-FE-02 partial in F1 (Q8). No earlier criterion text changed |

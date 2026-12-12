@@ -57,6 +57,43 @@ export const STATUS_TEXT = {
     permission_denied: 'لم يُسمح باستخدام الكاميرا أو الميكروفون. اسمح بهما من إعدادات المتصفح (رمز القفل بجانب العنوان) ثم أعد المحاولة.',
 };
 
+/** The device check and the in-call device switch (FRONTEND 2.3, 2.4 and 3; RTC-07 F2). */
+export const DEVICE_TEXT = {
+    ready: 'الكاميرا والميكروفون جاهزان.',
+    ready_audio: 'الميكروفون جاهز.',
+    camera_refused: 'تعذّر استخدام الكاميرا، والميكروفون جاهز. يمكنك المتابعة بالصوت فقط، أو السماح بالكاميرا ثم إعادة التجربة.',
+    not_found: 'لم يُعثر على الجهاز المختار أو على ميكروفون متصل. صِل الجهاز أو اختر جهازًا آخر.',
+    busy: 'الجهاز مستخدم في برنامج آخر. أغلق البرنامج ثم أعد المحاولة.',
+    failed: 'تعذّر تشغيل الجهاز. أعد المحاولة.',
+    switched: 'تم تغيير الجهاز.',
+    switch_failed: 'تعذّر الانتقال إلى هذا الجهاز، وتستمر الجلسة بالجهاز السابق.',
+    unsupported: 'لا يتيح متصفحك اختيار السماعة من الصفحة.',
+    recovered: 'انقطع أحد الأجهزة المستخدمة، فانتقلت الجلسة إلى الجهاز الافتراضي.',
+    device_error: 'حدث خطأ في أحد الأجهزة، والجلسة مستمرة. افتح «الأجهزة» لاختيار جهاز آخر.',
+    tone_failed: 'تعذّر تشغيل الصوت التجريبي على هذا الجهاز.',
+};
+
+/** Where each browser keeps the camera and microphone permission (FRONTEND 3). */
+export const PERMISSION_HELP = {
+    chrome: 'اضغط رمز إعدادات الموقع بجانب عنوان الصفحة، واسمح بالكاميرا والميكروفون، ثم أعد التجربة.',
+    edge: 'اضغط رمز القفل بجانب عنوان الصفحة، واختر «أذونات هذا الموقع»، واسمح بالكاميرا والميكروفون، ثم أعد التجربة.',
+    firefox: 'اضغط رمز الكاميرا أو الميكروفون في شريط العنوان، وأزل الحظر، ثم أعد التجربة.',
+    safari: 'من قائمة Safari افتح «إعدادات هذا الموقع»، واسمح بالكاميرا والميكروفون، ثم أعد تحميل الصفحة.',
+    other: 'اسمح للصفحة باستخدام الكاميرا والميكروفون من إعدادات المتصفح، ثم أعد التجربة.',
+};
+
+/**
+ * The help shown when the camera or the microphone was refused.
+ *
+ * @param {'edge'|'chrome'|'firefox'|'safari'|'other'} family
+ * @param {boolean} cameraOnly  the microphone works; only the camera was refused
+ */
+export function permissionHelp(family, cameraOnly) {
+    const steps = PERMISSION_HELP[family] ?? PERMISSION_HELP.other;
+
+    return cameraOnly ? `${DEVICE_TEXT.camera_refused} ${steps}` : `لم يُسمح باستخدام الميكروفون أو الكاميرا. ${steps}`;
+}
+
 /** @param {string|undefined|null} code */
 export function errorMessage(code) {
     return ERROR_MESSAGES[code] ?? ERROR_MESSAGES.not_found;

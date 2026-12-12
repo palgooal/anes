@@ -124,3 +124,20 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+
+# ANIS Project Rules
+
+## Verification Strategy (ANIS-DEV-DEC-011, owner decision 2026-12-12)
+
+Risk-based verification is the project's official engineering method. Full text: `docs/00-governance/DECISION-LOG.md` section 10.18.
+
+1. Code, contract and requirement review is the basis of verification.
+2. Write and run targeted tests for new and affected behaviour only.
+3. Do not repeat tests already accepted unless there is a material change, a new defect, or an integration checkpoint.
+4. Use practical and browser tests only for what code review and automated tests cannot sufficiently prove.
+5. Defer full compatibility testing and real-device testing to the verification phases assigned to them.
+6. Run the full test suite only at merge and release points, or for a clear engineering reason.
+7. Do not re-run a passing scenario without a specific hypothesis or an acceptance criterion that needs it.
+8. Never record PASS for a criterion that has not been proven.
+9. Never lower a security requirement or bypass a launch condition.
+10. Do not reopen a closed task without a new engineering reason.

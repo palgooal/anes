@@ -5,13 +5,17 @@
  * shown with textContent only.
  */
 import { MeetingApi } from './rtc/api.js';
+import { DeviceCheck, browserFamily, mediaErrorKind, pickDevice, pickerOptions, playTestTone, readChoices, saveChoice, speakerSelectable } from './rtc/devices.js';
 import { ServerClock } from './rtc/clock.js';
-import { STATUS_TEXT, errorMessage, remoteAbsentText } from './rtc/messages.js';
+import { DEVICE_TEXT, STATUS_TEXT, errorMessage, permissionHelp, remoteAbsentText } from './rtc/messages.js';
 import { MeetingSession } from './rtc/room.js';
 import { afterDisconnect, lobbyView, refusalOutcome } from './rtc/state.js';
 
 /** R2 is read again this often while waiting in the lobby. */
 const LOBBY_POLL_MS = 15000;
+
+/** The picker name shown for a device whose label the browser withholds (before permission). */
+const DEVICE_NAMES = { audioinput: 'الميكروفون', videoinput: 'الكاميرا', audiooutput: 'السماعة' };
 
 const root = document.querySelector('[data-rtc-meeting]');
 if (root !== null) {
@@ -38,6 +42,22 @@ function startMeetingPage(root) {
     const audioSink = $('[data-audio]');
     const toggles = { microphone: $('[data-toggle="microphone"]'), camera: $('[data-toggle="camera"]') };
     const leaveDialog = $('[data-leave-dialog]');
+    const permissionHelpBox = $('[data-permission-help]');
+    const deviceArea = $('[data-device-check]');
+    const levelMeter = $('[data-level]');
+    const devicesButton = $('[data-devices]');
+    const devicesDialog = $('[data-devices-dialog]');
+    const devicesStatus = $('[data-devices-status]');
+    const lobbyPickers = Object.fromEntries([...root.querySelectorAll('[data-picker]')].map((select) => [select.dataset.picker, select]));
+    const callPickers = Object.fromEntries([...root.querySelectorAll('[data-call-picker]')].map((select) => [select.dataset.callPicker, select]));
+    const canPickSpeaker = speakerSelectable();
+    const storage = (() => {
+        try {
+            return window.localStorage;
+        } catch {
+            return null;
+        }
+    })();
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
     const clock = new ServerClock();
@@ -50,7 +70,11 @@ function startMeetingPage(root) {
     }, csrf);
 
     let lobbyTimer = null;
-    let previewStream = null;
+    const deviceCheck = new DeviceCheck((level) => {
+        levelMeter.value = level;
+    });
+    /** The camera was refused or missing in the device check: join without publishing it. */
+    let cameraRefused = false;
     let remoteMuted = false;
     let remoteVideoAttached = false;
     /** @type {Map<object, HTMLMediaElement>} the audio element made for each remote track */
@@ -122,6 +146,7 @@ function startMeetingPage(root) {
                 toggles[source].setAttribute('aria-pressed', String(state[source]));
             }
             toggles.camera.hidden = !state.cameraAllowed;
+            devicesButton.disabled = false;
         },
         live: () => {
             show('stage');
@@ -157,6 +182,16 @@ function startMeetingPage(root) {
         },
         mediaDenied: () => setStatus(STATUS_TEXT.permission_denied),
         metadataChanged: () => readState(),
+        devicesChanged: async () => {
+            const switched = await session.recoverMissingDevices();
+            if (switched.length > 0) {
+                setStatus(DEVICE_TEXT.recovered);
+            }
+            if (devicesDialog.open) {
+                await fillCallPickers();
+            }
+        },
+        deviceError: () => setStatus(DEVICE_TEXT.device_error),
     });
 
     function setStatus(text) {
@@ -191,6 +226,8 @@ function startMeetingPage(root) {
         for (const toggle of Object.values(toggles)) {
             toggle.disabled = true;
         }
+        devicesButton.disabled = true;
+        closeDevicesDialog();
     }
 
     /**
@@ -200,6 +237,8 @@ function startMeetingPage(root) {
     function showEnded(message, canReturn) {
         stopLobbyPolling();
         stopPreview();
+        closeDevicesDialog();
+        devicesButton.disabled = true;
         show('ended');
         panels.reconnecting.hidden = true;
         panels.ended.querySelector('[data-ended-message]').textContent = message;
@@ -250,11 +289,127 @@ function startMeetingPage(root) {
         }
     }
 
+    /** Releases the preview camera and microphone and the meter's audio context. */
     function stopPreview() {
-        previewStream?.getTracks().forEach((track) => track.stop());
-        previewStream = null;
+        deviceCheck.stop();
         preview.srcObject = null;
         preview.classList.add('hidden');
+    }
+
+    /** The device list, or none when the browser refuses to list them. */
+    async function listDevices() {
+        try {
+            return await navigator.mediaDevices.enumerateDevices();
+        } catch {
+            return [];
+        }
+    }
+
+    /**
+     * Fills one picker. Labels are shown with textContent; an empty list leaves the browser's
+     * default as the only choice.
+     *
+     * @param {HTMLSelectElement} select
+     * @param {MediaDeviceInfo[]} devices
+     * @param {string} selected
+     */
+    function fillPicker(select, devices, selected) {
+        const kind = select.dataset.picker ?? select.dataset.callPicker;
+        const options = pickerOptions(devices, kind, DEVICE_NAMES[kind]);
+        select.replaceChildren(...(options.length > 0 ? options : [{ id: '', label: 'الجهاز الافتراضي' }]).map(({ id, label }) => {
+            const option = document.createElement('option');
+            option.value = id;
+            option.textContent = label;
+
+            return option;
+        }));
+        if (options.some((option) => option.id === selected)) {
+            select.value = selected;
+        }
+    }
+
+    /**
+     * Shows the speaker picker only where the browser can use it (F2-D2), with a note otherwise.
+     *
+     * @param {Record<string, HTMLSelectElement>} pickers
+     * @param {HTMLElement} note
+     */
+    function showSpeakerChoice(pickers, note) {
+        pickers.audiooutput?.closest('label')?.toggleAttribute('hidden', !canPickSpeaker);
+        note.hidden = canPickSpeaker;
+    }
+
+    /** The lobby pickers, on the devices the preview really opened or the saved choice. */
+    async function fillLobbyPickers() {
+        const devices = await listDevices();
+        const saved = readChoices(storage);
+        const opened = deviceCheck.openedIds();
+        for (const [kind, select] of Object.entries(lobbyPickers)) {
+            fillPicker(select, devices, opened[kind] || pickDevice(devices, kind, saved[kind]));
+        }
+        showSpeakerChoice(lobbyPickers, $('[data-speaker-note]'));
+    }
+
+    /** The in-call pickers, on the devices in use. */
+    async function fillCallPickers() {
+        const devices = await listDevices();
+        const saved = readChoices(storage);
+        const active = session.activeDevices();
+        for (const [kind, select] of Object.entries(callPickers)) {
+            fillPicker(select, devices, active[kind] ?? pickDevice(devices, kind, saved[kind]));
+        }
+        showSpeakerChoice(callPickers, $('[data-call-speaker-note]'));
+    }
+
+    function closeDevicesDialog() {
+        if (devicesDialog.open) {
+            devicesDialog.close();
+        }
+    }
+
+    /** The devices the call starts with: ids only. */
+    function chosenDevices() {
+        if (deviceArea.hidden) {
+            return readChoices(storage);
+        }
+
+        return Object.fromEntries(Object.entries(lobbyPickers)
+            .filter(([kind]) => kind !== 'audiooutput' || canPickSpeaker)
+            .map(([kind, select]) => [kind, select.value]));
+    }
+
+    /** @param {string} text  empty to hide the help */
+    function showPermissionHelp(text) {
+        permissionHelpBox.textContent = text;
+        permissionHelpBox.hidden = text === '';
+    }
+
+    /** The device check: started by the user only, never on page load, with the chosen devices. */
+    async function startDeviceCheck() {
+        showPermissionHelp('');
+        const video = chosenMode() !== 'audio';
+        preview.srcObject = null;
+        if (deviceArea.hidden) {
+            // The saved choice, when its device is still present (ids are listed once permission was given before).
+            await fillLobbyPickers();
+        }
+        try {
+            const result = await deviceCheck.start({ audioinput: lobbyPickers.audioinput.value, videoinput: lobbyPickers.videoinput.value, video });
+            cameraRefused = video && !result.video;
+            preview.srcObject = deviceCheck.stream;
+            preview.classList.toggle('hidden', !result.video);
+            deviceArea.hidden = false;
+            await fillLobbyPickers();
+            if (result.cameraError !== null) {
+                showPermissionHelp(result.cameraError === 'denied' ? permissionHelp(browserFamily(navigator.userAgent), true) : DEVICE_TEXT.camera_refused);
+            }
+            setStatus(result.video ? DEVICE_TEXT.ready : DEVICE_TEXT.ready_audio);
+        } catch (error) {
+            stopPreview();
+            const kind = mediaErrorKind(error);
+            showPermissionHelp(kind === 'denied' ? permissionHelp(browserFamily(navigator.userAgent), false) : DEVICE_TEXT[kind]);
+            setStatus(kind === 'denied' ? STATUS_TEXT.permission_denied : DEVICE_TEXT[kind]);
+        }
     }
 
     function chosenMode() {
@@ -268,19 +423,67 @@ function startMeetingPage(root) {
     async function join() {
         joinButton.disabled = true;
         stopLobbyPolling();
+        const devices = chosenDevices();
         stopPreview();
-        await session.join(chosenMode());
+        await session.join(chosenMode(), { devices, camera: !cameraRefused });
     }
 
-    $('[data-preview-start]').addEventListener('click', async () => {
-        stopPreview();
+    $('[data-preview-start]').addEventListener('click', startDeviceCheck);
+    for (const [kind, select] of Object.entries(lobbyPickers)) {
+        select.addEventListener('change', async () => {
+            saveChoice(storage, kind, select.value);
+            if (kind !== 'audiooutput' && deviceCheck.stream !== null) {
+                await startDeviceCheck();
+            }
+        });
+    }
+    root.querySelectorAll('input[name="mode"]').forEach((radio) => radio.addEventListener('change', () => {
+        if (deviceCheck.stream !== null) {
+            startDeviceCheck();
+        }
+    }));
+    $('[data-test-tone]').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
         try {
-            previewStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: chosenMode() !== 'audio' });
-            preview.srcObject = previewStream;
-            preview.classList.toggle('hidden', chosenMode() === 'audio');
-            setStatus('الكاميرا والميكروفون جاهزان.');
+            await playTestTone(canPickSpeaker ? lobbyPickers.audiooutput.value : '');
         } catch {
-            setStatus(STATUS_TEXT.permission_denied);
+            setStatus(DEVICE_TEXT.tone_failed);
+        } finally {
+            button.disabled = false;
+        }
+    });
+    devicesButton.addEventListener('click', async () => {
+        devicesStatus.textContent = '';
+        await fillCallPickers();
+        devicesDialog.showModal();
+    });
+    $('[data-devices-close]').addEventListener('click', closeDevicesDialog);
+    for (const [kind, select] of Object.entries(callPickers)) {
+        select.addEventListener('change', async () => {
+            select.disabled = true;
+            devicesStatus.textContent = '';
+            const result = await session.switchDevice(kind, select.value);
+            if (result.ok) {
+                saveChoice(storage, kind, select.value);
+                devicesStatus.textContent = DEVICE_TEXT.switched;
+            } else {
+                devicesStatus.textContent = result.reason === 'unsupported' ? DEVICE_TEXT.unsupported : DEVICE_TEXT.switch_failed;
+                await fillCallPickers();
+            }
+            select.disabled = false;
+        });
+    }
+    // In the lobby only (in the call the room reports device changes): an unplugged preview
+    // device restarts the check on what is left; otherwise the lists are refreshed.
+    navigator.mediaDevices?.addEventListener?.('devicechange', async () => {
+        if (panels.lobby.hidden || deviceArea.hidden) {
+            return;
+        }
+        const ended = deviceCheck.stream?.getTracks().some((track) => track.readyState === 'ended') ?? false;
+        await fillLobbyPickers();
+        if (ended) {
+            await startDeviceCheck();
         }
     });
     joinButton.addEventListener('click', join);

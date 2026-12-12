@@ -8,6 +8,7 @@
 @php
     $localTime = fn (?string $at) => $at === null ? '' : \Carbon\CarbonImmutable::parse($at)->setTimezone($businessTime->zone())->format('Y-m-d H:i');
     $joinPlaceholder = str_repeat('0', 43);
+    $deviceKinds = ['videoinput' => 'الكاميرا', 'audioinput' => 'الميكروفون', 'audiooutput' => 'السماعة'];
 @endphp
 <x-rtc-layout title="جلسة الاجتماع" :role="$state['role']">
   @if ($state['channel'] === 'rtc')
@@ -46,9 +47,27 @@
             </fieldset>
           @endif
 
+          {{-- Device check (F2): local only; nothing here is sent before the session starts. --}}
           <div class="grid gap-3" data-preview-area>
-            <video data-preview class="hidden aspect-video w-full rounded-xl bg-[#06171a] object-cover" muted playsinline autoplay></video>
+            <video data-preview class="preview hidden aspect-video w-full rounded-xl bg-[#06171a] object-cover" muted playsinline autoplay></video>
             <button type="button" class="btn btn-ghost" data-preview-start>تجربة الكاميرا والميكروفون</button>
+            <p data-permission-help hidden class="alert alert-warn" role="alert"></p>
+            <div data-device-check hidden class="grid gap-3">
+              @foreach ($deviceKinds as $kind => $label)
+                <label class="grid gap-1 text-[.92rem]" data-picker-row="{{ $kind }}">
+                  <span class="font-display font-semibold">{{ $label }}</span>
+                  <select class="field" data-picker="{{ $kind }}"></select>
+                </label>
+                @if ($kind === 'audioinput')
+                  <div class="grid gap-1 text-[.92rem]">
+                    <span id="level-label" class="text-muted">مستوى صوت الميكروفون</span>
+                    <meter data-level class="level" min="0" max="1" low="0.05" high="0.85" optimum="0.4" value="0" aria-labelledby="level-label"></meter>
+                  </div>
+                @endif
+              @endforeach
+              <p data-speaker-note hidden class="text-[.82rem] text-muted">لا يتيح متصفحك اختيار السماعة من الصفحة، فيُستخدم جهاز الإخراج الافتراضي. يمكنك تغييره من إعدادات الصوت في جهازك.</p>
+              <button type="button" class="btn btn-ghost" data-test-tone>تشغيل صوت تجريبي</button>
+            </div>
           </div>
 
           <p data-lobby-note class="text-[.9rem] text-muted"></p>
@@ -80,6 +99,9 @@
           <button type="button" class="tool" data-toggle="camera" aria-pressed="true" aria-label="الكاميرا" disabled>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>
           </button>
+          <button type="button" class="tool" data-devices aria-haspopup="dialog" aria-label="الأجهزة" disabled>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+          </button>
           <button type="button" class="tool tool-leave" data-leave aria-label="مغادرة الجلسة">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 15c5-5 13-5 18 0l-3 3-3-2v-3a9 9 0 0 0-6 0v3l-3 2z"/></svg>
           </button>
@@ -101,6 +123,24 @@
         <div class="flex justify-end gap-3">
           <button type="button" class="btn btn-ghost" data-leave-cancel>البقاء</button>
           <button type="button" class="btn btn-danger" data-leave-confirm>مغادرة</button>
+        </div>
+      </dialog>
+
+      {{-- In-call device switch (FRONTEND 2.4; F2): the same pickers as the device check. --}}
+      <dialog data-devices-dialog class="m-auto w-[min(26rem,calc(100%-2rem))] rounded-card bg-bg p-6 text-ink backdrop:bg-black/50" aria-labelledby="devices-title">
+        <h2 id="devices-title" class="mb-4 text-[1.1rem] font-bold">الأجهزة</h2>
+        <div class="grid gap-3">
+          @foreach ($deviceKinds as $kind => $label)
+            <label class="grid gap-1 text-[.92rem]" data-call-picker-row="{{ $kind }}">
+              <span class="font-display font-semibold">{{ $label }}</span>
+              <select class="field" data-call-picker="{{ $kind }}"></select>
+            </label>
+          @endforeach
+          <p data-call-speaker-note hidden class="text-[.82rem] text-muted">لا يتيح متصفحك اختيار السماعة من الصفحة، فيُستخدم جهاز الإخراج الافتراضي.</p>
+          <p data-devices-status role="status" aria-live="polite" class="min-h-[1.5em] text-[.9rem] text-muted"></p>
+        </div>
+        <div class="mt-4 flex justify-end">
+          <button type="button" class="btn btn-ghost" data-devices-close>إغلاق</button>
         </div>
       </dialog>
 

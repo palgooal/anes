@@ -91,6 +91,38 @@ class RtcMeetingPageTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/<script(?![^>]*\bsrc=)/i', $html, 'An inline script would need unsafe-inline.');
     }
 
+    /**
+     * RTC-07 F2: the device check and the in-call device switch are on the page, the headers that
+     * govern the camera and microphone are unchanged, and nothing starts a device by itself.
+     */
+    public function test_the_page_offers_the_device_check_and_the_in_call_switch(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('05:55:00');
+
+        foreach ([$this->patient, $this->guide] as $participant) {
+            $page = $this->actingAs($participant)->get(route('rtc.meeting', $meeting->id))->assertOk()
+                ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(), geolocation=()')
+                ->assertSee('data-preview-start', false)
+                ->assertSee('data-permission-help', false)
+                ->assertSee('data-device-check hidden', false)
+                ->assertSee('data-picker="videoinput"', false)
+                ->assertSee('data-picker="audioinput"', false)
+                ->assertSee('data-picker="audiooutput"', false)
+                ->assertSee('data-level', false)
+                ->assertSee('data-speaker-note hidden', false)
+                ->assertSee('data-test-tone', false)
+                ->assertSee('data-devices aria-haspopup="dialog"', false)
+                ->assertSee('data-devices-dialog', false)
+                ->assertSee('data-call-picker="audiooutput"', false);
+
+            $html = (string) $page->getContent();
+            $this->assertStringContainsString("media-src 'self' blob: mediastream:", (string) $page->headers->get('Content-Security-Policy'));
+            $this->assertStringNotContainsString('style="', $html, 'An inline style attribute would need unsafe-inline.');
+            $this->assertDoesNotMatchRegularExpression('/<video[^>]*data-preview[^>]*\ssrc=/i', $html, 'The preview has no source until the user starts the check.');
+        }
+    }
+
     public function test_the_provider_gets_no_mode_choice(): void
     {
         $meeting = $this->meeting();

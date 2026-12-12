@@ -51,6 +51,10 @@
   }
   .tool[aria-pressed="false"] { @apply bg-ink text-bg; }
   .tool-leave { @apply bg-danger text-white hover:bg-danger dark:text-bg; }
+  /* Device check (F2): the preview is mirrored locally only; the published video is not. */
+  .preview { transform: scaleX(-1); }
+  .field { @apply min-h-11 w-full rounded-xl border border-line bg-bg px-3 py-2 text-ink; }
+  .level { @apply block h-3 w-full; }
   .overlay { @apply absolute inset-0 z-30 grid place-items-center bg-[#06171a]/80 p-6 text-center text-white; }
   .spinner { @apply size-10 animate-spin rounded-full border-4 border-white/25 border-t-white; }
 }

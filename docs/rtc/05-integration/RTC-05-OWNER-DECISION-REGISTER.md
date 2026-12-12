@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-OWNER-DECISION-REGISTER.md` |
-| Version | 0.7.0 |
+| Version | 0.10.0 |
 | Date | 2026-12-11 |
 | Source | Owner messages «ANIS — RTC-05 Architecture & Design Authorization» (D-01 to D-14) and «ANIS — RTC-05 Final Architecture Revision Authorization» (N-01 to N-07 and the geographic scope clarification) and «ANIS — RTC-05 Targeted Final Revision — C-01 Authorization» (C-01), all 2026-12-10, after [RTC-INTEGRATION-READINESS-REVIEW.md](RTC-INTEGRATION-READINESS-REVIEW.md) |
-| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). Association and legal approvals pending |
+| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). **RTC-07 F1 — Completed — Accepted with Documented Open Items** (2026-12-11, §4E); **F2 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4H). Association and legal approvals pending |
 | Central register | Pointer entries in [DECISION-LOG §10.17](../../00-governance/DECISION-LOG.md); RTC-DEC-01 revision in [RTC Decision Matrix §9](../01-requirements/RTC-DECISION-MATRIX.md) |
 
 ## 1. Approval levels (DOC-POL-10)
@@ -683,6 +683,131 @@ Targeted PHP tests passed on SQLite and MariaDB (join flow 22, enforcer 19, fall
 
 **Procedural incident, unintended full MariaDB suite (2026-12-11):** `run-tests.ps1` takes `-Variant` as its first positional parameter, so a test path given without `-Variant` was bound to it and phpunit ran with no path: the full suite started on the isolated MariaDB. The agent stopped it within minutes; only the isolated test database was involved. **Prevention:** always call `run-tests.ps1 -Variant ok <path>`, and check the running phpunit command line before waiting for results.
 
+## 4F. RTC-07 F2 authorization (owner, 2026-12-12)
+
+The owner approved the [F2 plan](RTC-07-F2-PLAN.md) (0.2.0, §5A) and authorized implementation. Base: `d9a6bfb`; F1 is closed and is not reopened without a new engineering reason.
+
+| # | Decision |
+|---|---|
+| F2-D1 | Local test environment again: a temporary Caddy root in `CurrentUser\Root` only, new test keys, all earlier controls |
+| F2-D2 | Speaker picker by feature detection of `setSinkId`, not by browser name; an explanation for the user when it is not supported |
+| F2-D3 | Option B: Firefox deferred to F6; no browser installed or downloaded now; its verification stays open |
+| F2-D4 | Manual check with the two real cameras; no picture, video or audio is captured or kept; the owner is asked to take part only when actually needed |
+| F2-D5 | OBS-02 and OPEN-02 are fixed in F2 only if their cause is proven |
+| F2-D6 | Desktop in F2; mobile in F6; disconnection and OPEN-03 in F5 |
+
+**Diagnostics for OBS-02 and OPEN-02:** start with 3 call-setup runs, 2 reconnection runs with the window visible, and 2 with it hidden. Each run's evidence is kept separately, and a failed run's evidence is never overwritten. Not reproducing the defect is not a PASS.
+
+**Not changed without a separate approval:** PHP backend, contracts, CSP, Permissions-Policy, R7-A1. No commit or push before the final F2 report is approved.
+
+## 4G. RTC-07 F2 results and the risk-based verification decision (owner, 2026-12-12)
+
+**Owner decision ANIS-DEV-DEC-011 (risk-based verification)** is now the project's verification method ([DECISION-LOG](../../00-governance/DECISION-LOG.md) §10.18). Applied to F2, the owner:
+- accepted the automated test results and the Chrome and Edge results;
+- moved the manual check with real cameras (F2-D4) to F6, with the real-device criterion kept open;
+- kept Firefox in F6 and OPEN-02 open;
+- ordered no further tests, then cleanup, archiving and the F2 acceptance report.
+
+**Tests run (F2 only; nothing from F1 or RTC-06 re-run, no full suite):**
+
+| Level | Result |
+|---|---|
+| JS: `rtc-devices`, `rtc-room-options` (new), and the existing JS files | 43/43 |
+| `RtcMeetingPageTest` on SQLite, then MariaDB (`-Variant ok`, command line checked) | 6/6 and 6/6 |
+| Production build, Pint | pass |
+| Browser checks F2-B1..B5, Chrome 158 (run 5) and Edge 156 (run 2), synthetic devices | 21/21 each |
+
+**Acceptance criteria (F2 plan §6):**
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| VER-FE-01: preview on the chosen device, level meter, device change restarts the preview, permission help by browser, camera refused → audio only | Met on Chrome and Edge | B1.2 to B1.5, B2.1, B2.2 |
+| VER-FE-01: "audio only" mode neither requests nor publishes the camera | Met by code review (the check asks for no video in audio mode; the camera source is outside the R4 grant, server-enforced since RTC-06/F1); no F2 browser run | review |
+| VER-FE-01 on Firefox | **Deferred to F6 (F2-D3), open** | — |
+| VER-FE-02 remainder: input switch in the call, local `deviceId` follows, track stays published on the server, the other side keeps receiving; speaker `sinkId` | Met on Chrome and Edge | B3.1 (106–107 new frames at the guide), B3.2, B4.1 |
+| Mute and camera-off kept across a switch; failed switch keeps the meeting | Met | B4.2 (server: muted), B4.3, B3.3 |
+| Saved choice: ids only | Met | B1.6, unit tests |
+| Saved choice survives a reload; a missing saved device falls back to the default | Met by unit tests and code review; no dedicated browser reload step | `rtc-devices` tests |
+| A device unplugged in the call falls back to the default | Code review only; **real-device check deferred to F6, open** | — |
+| Speaker picker by feature detection, explained when unsupported (F2-D2) | Met (support simulated by removing `setSinkId`) | B1.2, B4.4 |
+| Security: no media before R4; preview never sent; CSP, Permissions-Policy and R7-A1 unchanged; no data messages | Met | B5.1 (0 tracks before R4's answer, 0 preview tracks sent), page test, no PHP or Caddy change, review |
+| Real cameras (Integrated Camera, Camo), F2-D4 | **Deferred to F6, open** | — |
+
+**RTC07-F1-OBS-02: cause established, not a defect in ANIS code.**
+- The client library's adaptive stream pauses incoming video while the viewer's window is hidden (minimized or covered).
+- A hidden page received about 2 frames, then nothing.
+- A picture "shown" while hidden was the last frozen frame. If the track arrived while hidden with at most one decoded frame, the element stayed black.
+- Showing the window resumed the stream: 3 → 71 → 106 frames and the picture back at 640 px (`f2-reconnect-hiddenpatient-t50`; also `hidden-1`, 3 → 223 frames).
+- **H1 is refuted for the tested reconnections:** in every run the server removed the old track (about 24 s after the cut) before the new one arrived.
+- **H3 is refuted:** attaching always happened.
+- **Match to the original incident:**
+  - Same condition (the viewer's window hidden after the other side reconnected) and same symptom.
+  - The original run kept no diagnostics, so it cannot be proven to be the same event. The match rests on condition and symptom only.
+- **Closure criterion (§4E: cause established and fixed or shown not to be a defect, in repeated runs with visible and hidden windows) is met. Proposed for closure, for the owner's decision.**
+
+**RTC07-F1-OPEN-02: open (owner).**
+- 14 call setups in the diagnostic runs succeeded, including 3 with the beneficiary joining first.
+- Three setup failures in the device-check tool (Chrome runs 1 and 3, Edge run 1) are **a test artifact, not OPEN-02.**
+  - Chrome's second synthetic camera (`device-count`) produces frames that WebRTC does not encode: 0 frames in 4 loopback runs, against 66 to 158 for the others.
+  - The media server logged `publish time out` for exactly those three video tracks.
+  - The tool was then fixed (3 cameras, only encodable ones chosen, fresh profile per run). The failed runs' evidence is kept.
+- The F1 occurrence used a single synthetic camera, so this does not explain it. Its cause is unknown.
+- Both tools now record full state on a setup failure.
+- **Target phase to be confirmed by the owner (proposed F6).**
+
+**New observation RTC07-F2-OBS-01 (open, F6):**
+- A camera whose frames cannot be encoded (seen with a synthetic camera; a real IR or depth camera may behave the same) publishes no video.
+- The client shows the camera as on, and the user is not told.
+- No change made. It is to be verified with real devices in F6.
+
+**Other test-environment notes:** windows covered by other desktop windows were reported hidden by the browser. The device checks used `--disable-features=CalculateNativeWinOcclusion` in the test profiles, because their subject is devices, not visibility. The visibility state is recorded per check.
+
+**Cleanup (2026-12-12):**
+- Stopped this session's processes: ANIS 8098, the enforcer, LiveKit 7980, Caddy 9443, test browsers and MariaDB. Data was kept.
+- Test root SHA1 `90E5B9FF…3855` removed from `CurrentUser\Root` and verified absent. It was never in LocalMachine.
+- Deleted: test keys, LiveKit configuration with keys, Caddy CA and data, session cookies, browser profiles and run logs.
+- Evidence: `F:\ANIS-TEST-EVIDENCE\RTC-07\F2`, 60 files with `MANIFEST.sha256`; 9 secret values checked, 0 hits.
+
+**Proposed status: Completed — Accepted with Deferred Verification Items**, pending the owner's approval of the report. No commit or push before that.
+
+| Deferred or open item | Phase |
+|---|---|
+| Firefox, VER-FE-01 and VER-FE-02 | F6 |
+| Real cameras, real device removal (F2-D4) | F6 |
+| RTC07-F2-OBS-01 (non-encodable camera) | F6 |
+| RTC07-F1-OPEN-02 | to be confirmed (proposed F6) |
+| RTC07-F1-OBS-02 | proposed for closure (owner) |
+| Mobile | F6 (F2-D6) |
+| Disconnection, OPEN-03 | F5 (F2-D6) |
+## 4H. RTC-07 F2 owner acceptance (2026-12-12)
+
+**F2: Completed — Accepted with Deferred Verification Items** (owner, 2026-12-12). The owner also accepted the recording of ANIS-DEV-DEC-011 in DECISION-LOG §10.18, `CLAUDE.md` and the project memory. The §4G results, evidence and criteria stand as recorded, unchanged.
+
+**How each criterion is proven** (from §4G):
+- **In the browser (Chrome and Edge):**
+  - device check; permission help and camera-refused audio-only;
+  - in-call input switch with the server read and the other side receiving; speaker `sinkId`;
+  - mute and camera-off kept; failed switch; ids-only storage;
+  - speaker picker by feature detection; no media before R4.
+- **By code review and automated tests only:**
+  - "audio only" mode does not request the camera (its publication is also outside the R4 grant, server-enforced);
+  - the saved choice after a reload, and the fallback when a saved device is missing;
+  - the in-call fallback when a device is unplugged (code review only).
+- **Deferred, not PASS:**
+  - Firefox; real cameras (F2-D4); real device removal; mobile;
+  - RTC07-F2-OBS-01.
+
+**Final decisions:**
+
+| Item | Decision |
+|---|---|
+| RTC07-F1-OBS-02 | **Closed — Expected Library Behavior.** The client library's adaptive stream pausing incoming video while the viewer's window is hidden is proven in practice (§4G). The match with the original F1 incident is likely, not conclusively proven (that run kept no diagnostics). **Reopen** if video disappears while the window is visible, or does not return when the window is shown |
+| RTC07-F1-OPEN-02 | **Moved to F6, open,** with its evidence (§4G) and its closure criterion (§4E: repeated call-setup runs with diagnostics recorded; any cause found is fixed and verified) |
+| RTC07-F2-OBS-01 | F6, open |
+| Real cameras (F2-D4), real device removal, Firefox, mobile | F6, open; no PASS recorded for them |
+| RTC07-F1-OPEN-03 | F5 |
+
+This supersedes the "phase" and "proposed" entries for these items in §4E and §4G; their original text is kept as history. Commit and push of the F2 changes and ANIS-DEV-DEC-011 to `feature/rtc-integration` only are authorized. No merge into main, no pull request, no further tests, and no start of F3 or F4 without a separate authorization. `RTC_ENABLED` stays off by default.
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -693,5 +818,8 @@ Targeted PHP tests passed on SQLite and MariaDB (join flow 22, enforcer 19, fall
 | 0.3.0 | 2026-12-11 | CT-01 recorded as an owner-approved limited change, option B, with CT-01-C01 to C14 (§2D). No earlier decision text changed |
 | 0.4.0 | 2026-12-11 | §4B: RTC-06 final acceptance (Completed — Accepted with Documented Limitations), amendment V04-A1 and the C03 accepted limitation; approvals rows for RTC-06, V04-A1 and RTC-07. No earlier decision text changed |
 | 0.5.0 | 2026-12-11 | §4C: RTC-07 F1 authorized; Q1 to Q8; amendment CT-01-C04-A1 with the owner's conditions; defect RTC07-DEF-01 (fix approved inside F1); deferred hardening item SH-01 (open). No earlier decision text changed |
+| 0.10.0 | 2026-12-12 | §4H: owner acceptance of F2 (Completed — Accepted with Deferred Verification Items); OBS-02 Closed — Expected Library Behavior with its reopen condition; OPEN-02 moved to F6; deferred items kept open; commit and push authorized on feature/rtc-integration only |
+| 0.9.0 | 2026-12-12 | §4G: ANIS-DEV-DEC-011 applied to F2; F2 results, criteria, OBS-02 analysis (proposed for closure), OPEN-02 kept open, new RTC07-F2-OBS-01, deferred items with phases, cleanup and evidence; proposed status pending owner approval |
+| 0.8.0 | 2026-12-12 | §4F: RTC-07 F2 plan approved and implementation authorized; decisions F2-D1 to D6; diagnostic run limits |
 | 0.7.0 | 2026-12-11 | §4D: R7-A1 and option B authorized, rerun evidence. §4E: F1 closed by the owner (Completed — Accepted with Documented Open Items); five open items with phases and closure criteria; S4 3 of 4 kept; unintended full-suite incident and its prevention |
 | 0.6.0 | 2026-12-11 | §4D: owner review of the F1 report: RTC07-F1-OBS-01 open (media window before R4 not accepted; solution study), CT-01-C04-A1 (b) option B approved in principle, incident SEC-INC-F1-01 (contained), RTC07-F1-OBS-02 open. No earlier decision text changed |
