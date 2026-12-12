@@ -123,6 +123,40 @@ class RtcMeetingPageTest extends TestCase
         }
     }
 
+    /**
+     * RTC-07 F3: the countdown for both parties, the extension (R5 address, button and dialog) for
+     * the provider only, and the notice for the beneficiary only. Headers are unchanged.
+     */
+    public function test_the_page_offers_the_countdown_and_the_extension_by_role(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('05:55:00');
+        $extendUrl = 'data-extend-url="/rtc/bookings/'.$meeting->id.'/extend"';
+
+        $guide = $this->actingAs($this->guide)->get(route('rtc.meeting', $meeting->id))->assertOk()
+            ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(), geolocation=()')
+            ->assertSee($extendUrl, false)
+            ->assertSee('data-extend aria-haspopup="dialog" hidden', false)
+            ->assertSee('data-extend-dialog', false)
+            ->assertSee('name="extend-minutes" value="5"', false)
+            ->assertSee('name="extend-minutes" value="10"', false)
+            ->assertSee('name="extend-minutes" value="15"', false)
+            ->assertDontSee('data-extension-banner', false);
+        $patient = $this->actingAs($this->patient)->get(route('rtc.meeting', $meeting->id))->assertOk()
+            ->assertDontSee('data-extend', false)
+            ->assertSee('data-extension-banner hidden', false);
+
+        foreach ([$guide, $patient] as $page) {
+            $page->assertSee('data-countdown data-stage="normal"', false)
+                ->assertSee('data-announce', false)
+                ->assertSee('data-time-zone="'.config('anis_booking.business_timezone').'"', false);
+            $policy = (string) $page->headers->get('Content-Security-Policy');
+            $this->assertStringContainsString("connect-src 'self' https://rtc.example.test wss://rtc.example.test", $policy);
+            $this->assertStringNotContainsString('unsafe-inline', $policy);
+            $this->assertStringNotContainsString('style="', (string) $page->getContent(), 'An inline style attribute would need unsafe-inline.');
+        }
+    }
+
     public function test_the_provider_gets_no_mode_choice(): void
     {
         $meeting = $this->meeting();

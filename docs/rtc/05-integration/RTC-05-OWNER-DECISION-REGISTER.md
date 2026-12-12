@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-OWNER-DECISION-REGISTER.md` |
-| Version | 0.10.0 |
+| Version | 0.12.0 |
 | Date | 2026-12-11 |
 | Source | Owner messages «ANIS — RTC-05 Architecture & Design Authorization» (D-01 to D-14) and «ANIS — RTC-05 Final Architecture Revision Authorization» (N-01 to N-07 and the geographic scope clarification) and «ANIS — RTC-05 Targeted Final Revision — C-01 Authorization» (C-01), all 2026-12-10, after [RTC-INTEGRATION-READINESS-REVIEW.md](RTC-INTEGRATION-READINESS-REVIEW.md) |
-| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). **RTC-07 F1 — Completed — Accepted with Documented Open Items** (2026-12-11, §4E); **F2 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4H). Association and legal approvals pending |
+| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). **RTC-07 F1 — Completed — Accepted with Documented Open Items** (2026-12-11, §4E); **F2 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4H); **F3 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4J). Association and legal approvals pending |
 | Central register | Pointer entries in [DECISION-LOG §10.17](../../00-governance/DECISION-LOG.md); RTC-DEC-01 revision in [RTC Decision Matrix §9](../01-requirements/RTC-DECISION-MATRIX.md) |
 
 ## 1. Approval levels (DOC-POL-10)
@@ -808,6 +808,43 @@ The owner approved the [F2 plan](RTC-07-F2-PLAN.md) (0.2.0, §5A) and authorized
 | RTC07-F1-OPEN-03 | F5 |
 
 This supersedes the "phase" and "proposed" entries for these items in §4E and §4G; their original text is kept as history. Commit and push of the F2 changes and ANIS-DEV-DEC-011 to `feature/rtc-integration` only are authorized. No merge into main, no pull request, no further tests, and no start of F3 or F4 without a separate authorization. `RTC_ENABLED` stays off by default.
+## 4I. RTC-07 F3: limited contract amendment for RTC07-F3-OBS-01 (owner, 2026-12-12)
+
+**Finding (code review):**
+- R5 commits the claimed extension (`pending`: new `effective_ends_at`, `extended_seconds`) before the deadline record is written and confirmed. The media server's metadata event therefore reaches the pages before the confirmation.
+- R2 did not report `extension_state`, so a pending extension looked the same as a confirmed one.
+- The effect is on display only: the meeting end is decided by the server (enforcer on the database's effective end, signed deadline record).
+
+**Owner decision:** a limited fix inside F3, approved with these controls:
+- Only a confirmed extension moves the countdown or shows the beneficiary's notice.
+- While pending, the last confirmed end stays; a first join during pending uses the original end.
+- Reverted shows the earlier end, with no notice.
+- R2 is read once a second while pending, at most 15 s per cycle, one read and one cycle at a time.
+- A timeout decides nothing; a late answer never replaces a newer state; timers are released on leave and on end.
+
+**Amendment:** [CONTRACTS](ANIS-RTC-005-CONTRACTS.md) 0.4.1, R2 `meeting.extension_state` (`null`, `pending`, `confirmed`, `reverted`).
+- Additive; no other contract change.
+- R5, its transactions, locks and capacity hold are unchanged.
+- Backend change: one field in `RtcMeetingState`.
+
+The integrated check of the extension stays in F6, not PASS.
+## 4J. RTC-07 F3 owner acceptance (2026-12-12)
+
+**F3: Completed — Accepted with Deferred Verification Items** (owner, 2026-12-12). The results stand as recorded in the [F3 plan](RTC-07-F3-PLAN.md) §11, unchanged.
+
+**Accepted:**
+- RTC07-F3-OBS-01 closed by the fix (§4I).
+- The limited R2 amendment, [CONTRACTS](ANIS-RTC-005-CONTRACTS.md) 0.4.1 (`meeting.extension_state`).
+- Criteria A1, A2, A4, A5 and A7, proven by code review and automated tests.
+
+**Deferred, not PASS:** the integrated check of A3 (countdown after an extension and after reconnection) and A6 (the beneficiary's notice), from two real parties. It goes to F6 (F3-D1).
+
+**Kept open from earlier phases:**
+- F6: RTC07-F1-OPEN-02, RTC07-F2-OBS-01, real cameras and real device removal (F2-D4), Firefox, mobile.
+- F5: RTC07-F1-OPEN-03.
+- Outside RTC-07: SH-01 (RTC-10); OPEN-05, the R7-A1 Caddy configuration and LB-01 on Linux (launch conditions).
+
+**Authorized:** commit and push of F3 and the R2 amendment to `feature/rtc-integration` only. No merge into main, no pull request, no start of F4 without a separate authorization. `RTC_ENABLED` stays off by default.
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -818,6 +855,8 @@ This supersedes the "phase" and "proposed" entries for these items in §4E and �
 | 0.3.0 | 2026-12-11 | CT-01 recorded as an owner-approved limited change, option B, with CT-01-C01 to C14 (§2D). No earlier decision text changed |
 | 0.4.0 | 2026-12-11 | §4B: RTC-06 final acceptance (Completed — Accepted with Documented Limitations), amendment V04-A1 and the C03 accepted limitation; approvals rows for RTC-06, V04-A1 and RTC-07. No earlier decision text changed |
 | 0.5.0 | 2026-12-11 | §4C: RTC-07 F1 authorized; Q1 to Q8; amendment CT-01-C04-A1 with the owner's conditions; defect RTC07-DEF-01 (fix approved inside F1); deferred hardening item SH-01 (open). No earlier decision text changed |
+| 0.12.0 | 2026-12-12 | §4J: owner acceptance of F3 (Completed — Accepted with Deferred Verification Items); A3 and A6 integration deferred to F6; commit and push authorized on feature/rtc-integration only |
+| 0.11.0 | 2026-12-12 | §4I: owner-approved limited amendment for RTC07-F3-OBS-01 (R2 `meeting.extension_state`, CONTRACTS 0.4.1) and its controls |
 | 0.10.0 | 2026-12-12 | §4H: owner acceptance of F2 (Completed — Accepted with Deferred Verification Items); OBS-02 Closed — Expected Library Behavior with its reopen condition; OPEN-02 moved to F6; deferred items kept open; commit and push authorized on feature/rtc-integration only |
 | 0.9.0 | 2026-12-12 | §4G: ANIS-DEV-DEC-011 applied to F2; F2 results, criteria, OBS-02 analysis (proposed for closure), OPEN-02 kept open, new RTC07-F2-OBS-01, deferred items with phases, cleanup and evidence; proposed status pending owner approval |
 | 0.8.0 | 2026-12-12 | §4F: RTC-07 F2 plan approved and implementation authorized; decisions F2-D1 to D6; diagnostic run limits |

@@ -55,6 +55,15 @@
   .preview { transform: scaleX(-1); }
   .field { @apply min-h-11 w-full rounded-xl border border-line bg-bg px-3 py-2 text-ink; }
   .level { @apply block h-3 w-full; }
+  /* Countdown and extension (F3): the text changes with the colour (FRONTEND 5). */
+  .callbar { @apply flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-line bg-bg px-4 py-2; }
+  .countdown { @apply flex items-center gap-2 rounded-full bg-surface px-4 py-1 font-display text-[.95rem] font-semibold text-ink; }
+  .countdown time { font-variant-numeric: tabular-nums; }
+  .countdown[data-stage="warn"] { @apply bg-sun/25 text-ink; }
+  .countdown[data-stage="danger"], .countdown[data-stage="over"] { @apply bg-danger/15 text-danger; }
+  .banner { @apply flex items-center gap-3 rounded-2xl bg-role/10 px-4 py-2 text-[.92rem] text-ink; }
+  .banner-close { @apply grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-[1.3rem] leading-none text-muted hover:text-ink; }
+  .tool-extend { @apply flex w-auto gap-2 px-4 font-display text-[.92rem] font-semibold sm:w-auto sm:px-5; }
   .overlay { @apply absolute inset-0 z-30 grid place-items-center bg-[#06171a]/80 p-6 text-center text-white; }
   .spinner { @apply size-10 animate-spin rounded-full border-4 border-white/25 border-t-white; }
 }

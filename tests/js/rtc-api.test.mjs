@@ -31,7 +31,7 @@ function recorder(status = 200, body = {}) {
     return { calls, fetchImpl };
 }
 
-const urls = { state: '/rtc/bookings/7/state', join: '/rtc/bookings/7/join', leave: '/rtc/bookings/7/leave', activate: '/rtc/grants/__JOIN__/activate' };
+const urls = { state: '/rtc/bookings/7/state', join: '/rtc/bookings/7/join', leave: '/rtc/bookings/7/leave', activate: '/rtc/grants/__JOIN__/activate', extend: '/rtc/bookings/7/extend' };
 
 describe('MeetingApi', () => {
     it('sends R3 with the CSRF token, same-origin credentials and no caching', async () => {
@@ -77,6 +77,20 @@ describe('MeetingApi', () => {
         assert.equal((await new MeetingApi(urls, 'c', recorder(429).fetchImpl).state()).data.error, 'throttled');
         const offline = await new MeetingApi(urls, 'c', async () => { throw new TypeError('Failed to fetch'); }).state();
         assert.deepEqual(offline, { ok: false, status: 0, data: { error: 'network' } });
+    });
+
+    it('sends R5 with the minutes and the request id, and the same id again on a retry (F3)', async () => {
+        const { calls, fetchImpl } = recorder(200, { state: 'confirmed' });
+        const api = new MeetingApi(urls, 'csrf-value', fetchImpl);
+        await api.extend(10, 'req-1');
+        await api.extend(10, 'req-1');
+        assert.equal(calls[0].url, '/rtc/bookings/7/extend');
+        assert.equal(calls[0].init.method, 'POST');
+        assert.equal(calls[0].init.headers['X-CSRF-TOKEN'], 'csrf-value');
+        assert.deepEqual(JSON.parse(calls[0].init.body), { minutes: 10, request_id: 'req-1' });
+        assert.deepEqual(JSON.parse(calls[1].init.body), JSON.parse(calls[0].init.body));
+        const refused = await new MeetingApi(urls, 'c', recorder(409, { error: 'already_extended' }).fetchImpl).extend(5, 'req-2');
+        assert.equal(refused.data.error, 'already_extended');
     });
 
     it('keeps the server error code of a refusal', async () => {

@@ -57,6 +57,8 @@ class RtcMeetingState
                 'mode' => $current?->mode ?? 'video',
                 'effective_ends_at' => $format($current?->effective_ends_at ?? $booking->ends_at),
                 'extended_seconds' => $current?->extended_seconds ?? 0,
+                // RTC07-F3-OBS-01: an extension counts on the page only once confirmed (CONTRACTS 3.1).
+                'extension_state' => $current?->extension_state,
                 'end_reason' => $current?->status === 'ended' || $current?->status === 'ending' ? $current->end_reason : null,
                 'joinable_from' => $format($booking->starts_at),
                 'device_check_from' => $format($booking->starts_at->subSeconds(self::DEVICE_CHECK_SECONDS)),

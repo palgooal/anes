@@ -1,5 +1,5 @@
 /**
- * The meeting endpoints over Fetch (CONTRACTS R2, R3, R4, R6 and R13). Same-origin calls carry the
+ * The meeting endpoints over Fetch (CONTRACTS R2, R3, R4, R5, R6 and R13). Same-origin calls carry the
  * session cookie and the CSRF token; the exchange (R13) goes to the signalling host with credentials
  * so its host-only admission cookie is stored. Responses are never cached (no-store on the server).
  * Nothing secret is logged: an error is reduced to its code.
@@ -11,7 +11,7 @@
 
 export class MeetingApi {
     /**
-     * @param {{state: string, join: string, leave: string, activate: string}} urls  activate holds "__JOIN__"
+     * @param {{state: string, join: string, leave: string, activate: string, extend?: string}} urls  activate holds "__JOIN__"; extend is the provider's only
      * @param {string} csrfToken
      * @param {typeof fetch} [fetchImpl]
      */
@@ -46,6 +46,18 @@ export class MeetingApi {
      */
     activate(joinId, participantSid) {
         return this.call('POST', this.urls.activate.replace('__JOIN__', encodeURIComponent(joinId)), { participant_sid: participantSid });
+    }
+
+    /**
+     * R5, the provider only. The same request_id is sent again when the same request is retried:
+     * the server answers a repeated id with the first outcome (CONTRACTS 3.4).
+     *
+     * @param {number} minutes  5, 10 or 15
+     * @param {string} requestId  a UUID made by the page for this request
+     * @returns {Promise<ApiResult>}
+     */
+    extend(minutes, requestId) {
+        return this.call('POST', this.urls.extend, { minutes, request_id: requestId });
     }
 
     /** R6. @returns {Promise<ApiResult>} */

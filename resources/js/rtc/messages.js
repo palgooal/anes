@@ -73,6 +73,56 @@ export const DEVICE_TEXT = {
     tone_failed: 'تعذّر تشغيل الصوت التجريبي على هذا الجهاز.',
 };
 
+/** The countdown (FRONTEND 2.5 and 5; RTC-07 F3): the text changes with the colour. */
+export const COUNTDOWN_TEXT = {
+    normal: 'الوقت المتبقي',
+    warn: 'أقل من 5 دقائق',
+    danger: 'أقل من دقيقة',
+    over: 'جارٍ إنهاء الجلسة…',
+    announce_warn: 'بقيت 5 دقائق على انتهاء الجلسة.',
+    announce_danger: 'بقيت دقيقة واحدة على انتهاء الجلسة.',
+};
+
+/**
+ * The extension (FRONTEND 2.5; CONTRACTS 3.4; F3-D3): the page's own wording for each R5 code, so
+ * the guide reads "المرشد" as everywhere on the page. The server's messages are unchanged.
+ */
+export const EXTENSION_TEXT = {
+    pending: 'جارٍ التمديد…',
+    choose: 'اختر مدة التمديد.',
+    retry: 'تعذّر إرسال طلب التمديد. أعد المحاولة، ولن يُحتسب الطلب مرتين.',
+    not_provider: 'تمديد الجلسة متاح للمرشد فقط.',
+    window_not_open: 'يُتاح التمديد في الدقائق الخمس الأخيرة من الجلسة.',
+    final_seconds: 'لا يمكن تمديد الجلسة في ثوانيها الأخيرة.',
+    already_extended: 'استُخدم التمديد المسموح لهذه الجلسة.',
+    ended: 'انتهت الجلسة، ولا يمكن تمديدها.',
+    conflict: 'لا يمكن تمديد الجلسة لتعارضها مع موعد آخر للمرشد.',
+    unavailable: 'لا يمكن تمديد الجلسة خارج أوقات توفر المرشد.',
+    invalid_minutes: 'مدة التمديد غير مسموحة.',
+    not_confirmed: 'تعذّر تأكيد التمديد، وتنتهي الجلسة في موعدها.',
+    failed: 'تعذّر تمديد الجلسة.',
+};
+
+/** @param {string} time  hh:mm of the new end */
+export function extendedText(time) {
+    return `مُدّدت الجلسة. الوقت الجديد للانتهاء: ${time}.`;
+}
+
+/**
+ * The beneficiary's notice (FRONTEND 2.5; RTC-EXT-06).
+ *
+ * @param {string} duration  e.g. "10 دقائق"
+ * @param {string} time  hh:mm of the new end
+ */
+export function extensionNoticeText(duration, time) {
+    return `مدّد المرشد الجلسة ${duration}. الوقت الجديد للانتهاء: ${time}.`;
+}
+
+/** @param {string|undefined|null} code */
+export function extensionMessage(code) {
+    return EXTENSION_TEXT[code] ?? (ERROR_MESSAGES[code] ?? EXTENSION_TEXT.failed);
+}
+
 /** Where each browser keeps the camera and microphone permission (FRONTEND 3). */
 export const PERMISSION_HELP = {
     chrome: 'اضغط رمز إعدادات الموقع بجانب عنوان الصفحة، واسمح بالكاميرا والميكروفون، ثم أعد التجربة.',

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-IMPLEMENTATION-PLAN.md` |
-| Version | 0.2.4 |
+| Version | 0.2.5 |
 | Date | 2026-12-10 |
 | Basis | D-07, D-09 to D-14, N-01 to N-06, C-01, geographic clarification; [ANIS-RTC-005](ANIS-RTC-005.md) set; Readiness Review §9 (first estimate 18–29 days); v0.1.0 of this plan (31–45 days) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. These are estimates, not commitments. **The estimate is not approved** (owner, 2026-12-10); with the final acceptance (2026-12-10), the owner accepted 33–48 person-days as a non-binding planning reference only. No delivery date is given, because server and approval dates are unknown |
@@ -63,6 +63,10 @@
 - **Carried forward:** to F2, RTC07-F1-OBS-02, RTC07-F1-OPEN-02 and the device switch of VER-FE-02; to F5, RTC07-F1-OPEN-03.
 - **Outside RTC-07:** SH-01 to RTC-10. OPEN-05, the R7-A1 Caddy configuration and LB-01 on Linux, goes to the Linux track and is a launch condition.
 - **F2:** Completed — Accepted with Deferred Verification Items (owner, 2026-12-12; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4H). RTC07-F1-OBS-02 closed (expected library behaviour).
+- **Carried to F6:** RTC07-F1-OPEN-02, RTC07-F2-OBS-01, real cameras and real device removal (F2-D4), Firefox, mobile. **To F5:** RTC07-F1-OPEN-03.
+- **Verification method:** risk-based, ANIS-DEV-DEC-011 (DECISION-LOG §10.18).
+- **F3:** Completed — Accepted with Deferred Verification Items (owner, 2026-12-12; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4J). R2 contract amendment 0.4.1 (`meeting.extension_state`, RTC07-F3-OBS-01). The integrated extension check (A3, A6) goes to F6.
+- **F4 to F6:** not started; each needs the owner's authorization.
 
 ### 2.4 Linux operational verification (association server)
 | ID | Task | Reused | New work | Effort | Depends on | Parallel | CP | Accepted when |
@@ -200,3 +204,4 @@ PalGoals during gates:  L1 hardening ─ L2 components ─ L3 LB checks ─ L6 d
 | 0.2.3 | 2026-12-11 | §2.3: RTC-07 progress recorded (F1 closed with documented open items; items carried to F2, F5, RTC-10 and the Linux track). Estimates and accepted content unchanged |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change; T05-2 applied; the 33–48 estimate accepted as a non-binding planning reference |
 | 0.2.4 | 2026-12-12 | §2.3: RTC-07 F2 accepted with deferred verification items; items carried to F5 and F6; ANIS-DEV-DEC-011 noted. Estimates and accepted content unchanged |
+| 0.2.5 | 2026-12-12 | §2.3: RTC-07 F3 accepted with deferred verification items; R2 amendment noted; A3 and A6 integration to F6. Restored the F2 lines lost in 0.2.4 (carried items, verification method). Estimates and accepted content unchanged |

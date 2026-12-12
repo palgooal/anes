@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-CONTRACTS.md` |
-| Version | 0.4.0 |
+| Version | 0.4.1 |
 | Date | 2026-12-11 |
 | Basis | D-12-C03, N-01, N-02, N-04, C-01; [ANIS-RTC-005](ANIS-RTC-005.md); [Database](ANIS-RTC-005-DATABASE.md); RTC-04 PoC routes (PoC-verified shapes) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; this version only records the acceptance. No route, controller or script exists. Route names are proposals |
@@ -63,6 +63,7 @@
     "mode": "video",
     "effective_ends_at": "2026-12-20T10:45:00Z",
     "extended_seconds": 0,
+    "extension_state": null,
     "joinable_from": "2026-12-20T10:00:00Z",
     "device_check_from": "2026-12-20T09:50:00Z"
   },
@@ -74,6 +75,11 @@
   - When it is `rtc_unavailable` (technical switch off for a pinned booking), `meeting` carries only `status` and no join or extension option is offered.
 - `booking.effective_ends_at` is the end that the page uses for display, including after a fallback with an accepted extension (F-02).
 - `extension` is present for the provider only, and is advisory. R5 decides.
+- **`meeting.extension_state`** (amendment 0.4.1, owner, RTC07-F3-OBS-01, 2026-12-12; additive): `null` (no extension), `pending`, `confirmed` or `reverted`, as R5 leaves the generation.
+  - The page counts an extension, its new end and the beneficiary's notice only when it is `confirmed`.
+  - While `pending`, `effective_ends_at` and `extended_seconds` already carry the claimed extension: the page keeps the last confirmed end, or `booking.ends_at` when it has none, which is the original end of the meeting.
+  - When `reverted`, `effective_ends_at` is the earlier end again, while `extended_seconds` stays non-zero (the capacity stays held).
+  - No other field, rule or endpoint changes. R5, its transactions, locks and capacity hold are unchanged.
 - `status` is one of `none` (not yet provisioned), `provisioned`, `live`, `ending` or `ended`.
 - **As implemented (0.3.2, B11):**
   - R2 only reads, under shared locks. It never creates a room, a grant or a generation.
@@ -326,6 +332,7 @@
 | 0.2.0 | 2026-12-10 | R12 meeting settings (N-01); `rtc_unavailable` channel (N-02); permanent fallback semantics and verification rule for R10 (N-04); `effective_ends_at` for display (F-02) |
 | 0.2.1 | 2026-12-10 | C-01: R12 reads and writes `rtc_settings`; history from `audit_logs` for display only; `expected_current`, `409 stale`, `422`, `503 setting_unavailable` and `notice: "unchanged"` |
 | 0.2.2 | 2026-12-10 | Registration (N-07) after the owner's final acceptance: status set to «Completed — Owner Accepted (Architecture & Design)»; no design change |
+| 0.4.1 | 2026-12-12 | R2: `meeting.extension_state` added (owner-approved limited amendment, RTC07-F3-OBS-01). Additive; no other contract change |
 | 0.4.0 | 2026-12-11 | Amendment R7-A1 (owner, RTC07-F1-OBS-01): on admit, R7 returns a connect-only substitute token in `X-Anis-Rtc-Token`; Caddy replaces the client's token with it (query and Authorization), fail closed. §3.5 original text kept |
 | 0.3.2 | 2026-12-11 | RTC-06 group 5 (B10, B11): R1, R2, R6, R9, R10, R11 as implemented (§2, §3.1, §3.6); staff routes bound by reference; the conflict between §3.6 `channel_link` and the §3.2 table `switched_to_link` resolved in favour of the table, and §3.6 unified on `switched_to_link` after the owner's adoption. No contract shape changed |
 | 0.3.1 | 2026-12-11 | RTC-06 group 4 (B8, B9): R8 as implemented (§4); R13 preflight named `rtc.exchange.preflight`; R3 after a meeting ended at its deadline, by an administrator or by the switch returns `ended` and never provisions a new generation (only a reschedule or reassignment does, VER-BE-07). No contract shape changed |

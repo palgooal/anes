@@ -1,18 +1,23 @@
 /**
  * The meeting page (R1; ANIS-RTC-005-FRONTEND 2.3 and 3; RTC-07 F1): states A (lobby), B (call),
- * C (reconnecting) and D (ended, unavailable or left). It reads R2 for every decision and shows
+ * C (reconnecting) and D (ended, unavailable or left), with the countdown and the extension in B
+ * (F3). It reads R2 for every decision and shows
  * what the server says; the connection itself is MeetingSession (./rtc/room.js). Server text is
  * shown with textContent only.
  */
 import { MeetingApi } from './rtc/api.js';
 import { DeviceCheck, browserFamily, mediaErrorKind, pickDevice, pickerOptions, playTestTone, readChoices, saveChoice, speakerSelectable } from './rtc/devices.js';
 import { ServerClock } from './rtc/clock.js';
-import { DEVICE_TEXT, STATUS_TEXT, errorMessage, permissionHelp, remoteAbsentText } from './rtc/messages.js';
+import { LatestOnly, PendingFollower, announcementFor, clockTime, confirmedEndOf, extensionInForce, extensionNotice, extensionOffered, extensionOutcome, extensionStateOf, formatRemaining, minutesText, remainingMs, stageOf } from './rtc/countdown.js';
+import { COUNTDOWN_TEXT, DEVICE_TEXT, EXTENSION_TEXT, STATUS_TEXT, errorMessage, extendedText, extensionMessage, extensionNoticeText, permissionHelp, remoteAbsentText } from './rtc/messages.js';
 import { MeetingSession } from './rtc/room.js';
 import { afterDisconnect, lobbyView, refusalOutcome } from './rtc/state.js';
 
 /** R2 is read again this often while waiting in the lobby. */
 const LOBBY_POLL_MS = 15000;
+
+/** The countdown is redrawn this often; each tick reads the server clock afresh, so nothing drifts. */
+const TICK_MS = 1000;
 
 /** The picker name shown for a device whose label the browser withholds (before permission). */
 const DEVICE_NAMES = { audioinput: 'الميكروفون', videoinput: 'الكاميرا', audiooutput: 'السماعة' };
@@ -48,6 +53,16 @@ function startMeetingPage(root) {
     const devicesButton = $('[data-devices]');
     const devicesDialog = $('[data-devices-dialog]');
     const devicesStatus = $('[data-devices-status]');
+    const countdown = $('[data-countdown]');
+    const countdownLabel = $('[data-countdown-label]');
+    const countdownTime = $('[data-countdown-time] bdi');
+    const announcer = $('[data-announce]');
+    const extendButton = $('[data-extend]');
+    const extendDialog = $('[data-extend-dialog]');
+    const extendStatus = $('[data-extend-status]');
+    const extendConfirm = $('[data-extend-confirm]');
+    const banner = $('[data-extension-banner]');
+    const timeZone = root.dataset.timeZone ?? '';
     const lobbyPickers = Object.fromEntries([...root.querySelectorAll('[data-picker]')].map((select) => [select.dataset.picker, select]));
     const callPickers = Object.fromEntries([...root.querySelectorAll('[data-call-picker]')].map((select) => [select.dataset.callPicker, select]));
     const canPickSpeaker = speakerSelectable();
@@ -67,9 +82,34 @@ function startMeetingPage(root) {
         join: root.dataset.joinUrl,
         leave: root.dataset.leaveUrl,
         activate: root.dataset.activateUrl,
+        extend: root.dataset.extendUrl,
     }, csrf);
 
     let lobbyTimer = null;
+    /** The countdown's interval while in the call (F3); released on the end and on leaving. */
+    let countdownTimer = null;
+    /** The last R2 read in the call: the only source of the end, the extension and the notice. */
+    let callState = null;
+    /** The end the countdown shows: confirmed server state only (RTC07-F3-OBS-01). */
+    let confirmedEnd = null;
+    /** R2 answers in the call are applied newest first only: a late one never replaces a newer state. */
+    const callReads = new LatestOnly();
+    /** Follows a pending extension until R2 says confirmed or reverted (at most 15 s a cycle). */
+    const pendingFollower = new PendingFollower(async () => {
+        await refreshCall();
+
+        return callState;
+    });
+    /** The countdown stage of the previous tick, so each warning is announced once. */
+    let lastStage = null;
+    /** extended_seconds of the notice already shown to the beneficiary. */
+    let noticedSeconds = null;
+    /** Connected and activated: the extension is offered only then. */
+    let inCall = false;
+    /** An R5 request is on its way: no second one is sent. */
+    let extending = false;
+    /** The request being made, kept for a retry with the same request_id (CONTRACTS 3.4). */
+    let extensionRequest = null;
     const deviceCheck = new DeviceCheck((level) => {
         levelMeter.value = level;
     });
@@ -152,12 +192,16 @@ function startMeetingPage(root) {
             show('stage');
             panels.reconnecting.hidden = true;
             setStatus(STATUS_TEXT.live);
+            inCall = true;
+            startCountdown();
+            refreshCall();
         },
         reconnecting: () => showReconnecting(false),
         reconnected: async () => {
             panels.reconnecting.hidden = true;
             setStatus(STATUS_TEXT.live);
-            await readState();
+            inCall = true;
+            await refreshCall();
         },
         disconnected: async () => {
             const state = await readState();
@@ -181,7 +225,8 @@ function startMeetingPage(root) {
             }
         },
         mediaDenied: () => setStatus(STATUS_TEXT.permission_denied),
-        metadataChanged: () => readState(),
+        // R5 rewrote the deadline record: both pages read R2, so the new end and the notice come from server state (CONTRACTS 3.4).
+        metadataChanged: () => refreshCall(),
         devicesChanged: async () => {
             const switched = await session.recoverMissingDevices();
             if (switched.length > 0) {
@@ -228,6 +273,8 @@ function startMeetingPage(root) {
         }
         devicesButton.disabled = true;
         closeDevicesDialog();
+        inCall = false;
+        showExtendOption();
     }
 
     /**
@@ -236,6 +283,17 @@ function startMeetingPage(root) {
      */
     function showEnded(message, canReturn) {
         stopLobbyPolling();
+        stopCountdown();
+        pendingFollower.stop();
+        inCall = false;
+        extensionRequest = null;
+        showExtendOption();
+        if (extendDialog?.open) {
+            extendDialog.close();
+        }
+        if (banner !== null) {
+            banner.hidden = true;
+        }
         stopPreview();
         closeDevicesDialog();
         devicesButton.disabled = true;
@@ -255,6 +313,129 @@ function startMeetingPage(root) {
         clock.sync(result.data.server_time);
 
         return result.data;
+    }
+
+    /** R2 in the call: the end, the extension offer and the notice follow it. */
+    async function refreshCall() {
+        const ticket = callReads.begin();
+        const state = await readState();
+        if (state !== null && callReads.accept(ticket)) {
+            applyCallState(state);
+        }
+    }
+
+    /** @param {object} state  an R2 body */
+    function applyCallState(state) {
+        callState = state;
+        confirmedEnd = confirmedEndOf(state, confirmedEnd);
+        tick();
+        const pending = extensionStateOf(state) === 'pending';
+        const notice = extensionNotice(noticedSeconds, state);
+        if (notice !== null && banner !== null) {
+            noticedSeconds = state.meeting.extended_seconds;
+            banner.querySelector('[data-extension-banner-text]').textContent = extensionNoticeText(minutesText(notice.minutes), clockTime(notice.endsAt, timeZone));
+            banner.hidden = false;
+        } else if (banner !== null && !pending && !extensionInForce(state)) {
+            banner.hidden = true;
+        }
+        if (pending && inCall) {
+            pendingFollower.follow();
+        }
+    }
+
+    function startCountdown() {
+        stopCountdown();
+        lastStage = null;
+        tick();
+        countdownTimer = setInterval(tick, TICK_MS);
+    }
+
+    function stopCountdown() {
+        if (countdownTimer !== null) {
+            clearInterval(countdownTimer);
+            countdownTimer = null;
+        }
+    }
+
+    /** One redraw: the time left by the server clock, the stage with its text, and the extension option. */
+    function tick() {
+        const left = remainingMs(confirmedEnd, clock.now());
+        const stage = stageOf(left);
+        countdownTime.textContent = formatRemaining(left);
+        countdownLabel.textContent = COUNTDOWN_TEXT[stage];
+        countdown.dataset.stage = stage;
+        const announcement = left === null ? null : announcementFor(lastStage, stage);
+        if (announcement !== null) {
+            announcer.textContent = COUNTDOWN_TEXT[`announce_${announcement}`];
+        }
+        if (left !== null) {
+            lastStage = stage;
+        }
+        showExtendOption();
+    }
+
+    /** The provider's option: offered by the server clock and R2, closed at the final two seconds. */
+    function showExtendOption() {
+        if (extendButton === null) {
+            return;
+        }
+        const offered = inCall && extensionOffered(callState, clock.now());
+        extendButton.hidden = !offered;
+        if (!offered && !extending && extendDialog.open) {
+            extendDialog.close();
+        }
+    }
+
+    function chosenMinutes() {
+        const checked = extendDialog.querySelector('[data-extend-minutes]:checked');
+
+        return checked === null ? null : Number(checked.value);
+    }
+
+    /** R5: one request at a time; a retry of the same choice keeps its request_id. */
+    async function requestExtension() {
+        if (extending) {
+            return;
+        }
+        const minutes = chosenMinutes();
+        if (minutes === null) {
+            extendStatus.textContent = EXTENSION_TEXT.choose;
+
+            return;
+        }
+        if (extensionRequest === null || extensionRequest.minutes !== minutes) {
+            extensionRequest = { minutes, requestId: crypto.randomUUID() };
+        }
+        extending = true;
+        extendConfirm.disabled = true;
+        extendStatus.textContent = EXTENSION_TEXT.pending;
+        const result = await api.extend(extensionRequest.minutes, extensionRequest.requestId);
+        extending = false;
+        extendConfirm.disabled = false;
+        if (typeof result.data?.server_time === 'string') {
+            clock.sync(result.data.server_time);
+        }
+        const { outcome, code } = extensionOutcome(result);
+        if (outcome === 'retry') {
+            extendStatus.textContent = code === 'throttled' ? errorMessage('throttled') : EXTENSION_TEXT.retry;
+
+            return;
+        }
+        extensionRequest = null;
+        if (outcome === 'confirmed') {
+            const text = extendedText(clockTime(result.data.effective_ends_at, timeZone));
+            // R5 confirmed it: the countdown moves now, any R2 read started before is stale, and R2 then refreshes everything else.
+            callReads.supersede();
+            pendingFollower.stop();
+            confirmedEnd = result.data.effective_ends_at;
+            callState = callState === null ? null : { ...callState, meeting: { ...callState.meeting, effective_ends_at: result.data.effective_ends_at, extended_seconds: result.data.extended_seconds, extension_state: 'confirmed' } };
+            extendDialog.close();
+            setStatus(text);
+            announcer.textContent = text;
+        } else {
+            extendStatus.textContent = extensionMessage(code);
+        }
+        await refreshCall();
     }
 
     async function refreshLobby() {
@@ -492,6 +673,25 @@ function startMeetingPage(root) {
         await session.close();
         await join();
     }));
+    extendButton?.addEventListener('click', () => {
+        extendStatus.textContent = '';
+        extendDialog.showModal();
+    });
+    $('[data-extend-cancel]')?.addEventListener('click', () => {
+        if (!extending) {
+            extendDialog.close();
+        }
+    });
+    // Escape does not close the dialog while R5 is on its way: its answer is shown there.
+    extendDialog?.addEventListener('cancel', (event) => {
+        if (extending) {
+            event.preventDefault();
+        }
+    });
+    extendConfirm?.addEventListener('click', requestExtension);
+    $('[data-extension-banner-close]')?.addEventListener('click', () => {
+        banner.hidden = true;
+    });
     toggles.microphone.addEventListener('click', () => session.toggleMicrophone());
     toggles.camera.addEventListener('click', () => session.toggleCamera());
     $('[data-leave]').addEventListener('click', () => leaveDialog.showModal());

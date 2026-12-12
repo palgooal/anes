@@ -67,6 +67,37 @@ class RtcMeetingStateTest extends TestCase
         $this->actingAs($this->guide)->getJson(route('rtc.state', $meeting->id))->assertJson(['extension' => ['available' => false, 'options' => []]]);
     }
 
+    /**
+     * RTC07-F3-OBS-01: R2 tells the page whether an extension is pending, confirmed or reverted, so
+     * an unconfirmed one is never shown as in force. The values are those R5 writes (RtcExtension).
+     */
+    public function test_the_state_reports_the_extension_state(): void
+    {
+        $meeting = $this->meeting();
+        $this->at('06:00:05');
+        app(RtcJoin::class)->join($meeting->id, $this->guide, 'p', null, hash('sha256', 'nonce'));
+        $generation = $this->generationOf($meeting);
+        $this->at('06:56:00');
+
+        $this->actingAs($this->patient)->getJson(route('rtc.state', $meeting->id))->assertOk()
+            ->assertJsonPath('meeting.extension_state', null)
+            ->assertJsonPath('meeting.extended_seconds', 0)
+            ->assertJsonPath('meeting.effective_ends_at', '2026-12-06T07:00:00Z');
+
+        $extended = $generation->scheduled_ends_at->addMinutes(10);
+        foreach (['pending' => $extended, 'confirmed' => $extended, 'reverted' => $generation->scheduled_ends_at] as $state => $end) {
+            $generation->forceFill(['effective_ends_at' => $end, 'extended_seconds' => 600, 'extension_state' => $state])->save();
+
+            foreach ([$this->patient, $this->guide] as $participant) {
+                $this->actingAs($participant)->getJson(route('rtc.state', $meeting->id))->assertOk()
+                    ->assertJsonPath('booking.ends_at', '2026-12-06T07:00:00Z')
+                    ->assertJsonPath('meeting.extension_state', $state)
+                    ->assertJsonPath('meeting.extended_seconds', 600)
+                    ->assertJsonPath('meeting.effective_ends_at', $end->format('Y-m-d\TH:i:s\Z'));
+            }
+        }
+    }
+
     public function test_the_state_and_the_page_reveal_nothing_to_others_or_while_rtc_is_off(): void
     {
         $meeting = $this->meeting();
