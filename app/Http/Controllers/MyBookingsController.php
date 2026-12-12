@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Booking\BookingService;
+use App\Services\Rtc\RtcChannel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -13,12 +14,17 @@ use Illuminate\Http\Response;
  */
 class MyBookingsController extends Controller
 {
-    public function __construct(private readonly BookingService $bookings) {}
+    public function __construct(private readonly BookingService $bookings, private readonly RtcChannel $channels) {}
 
-    /** The page carries meeting links, so it is never cached (owner control 5). */
+    /**
+     * The page carries meeting links, so it is never cached (owner control 5). Each booking's
+     * meeting channel is resolved from the loaded rows, with no query per booking (RTC-07 F4).
+     */
     public function index(Request $request): Response
     {
-        return response(view('staff.bookings.mine', ['bookings' => $this->bookings->ownedBy($request->user())]))
+        $bookings = $this->bookings->ownedBy($request->user());
+
+        return response(view('staff.bookings.mine', ['bookings' => $bookings, 'meetingChannels' => $this->channels->forList($bookings)]))
             ->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache');
     }
 

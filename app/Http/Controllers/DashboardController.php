@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\AccountStatus;
 use App\Models\Booking;
 use App\Models\User;
+use App\ResolvedMeetingChannel;
 use App\Services\Availability\BusinessTime;
 use App\Services\Booking\BookingService;
+use App\Services\Rtc\RtcChannel;
 use App\UserRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,7 +30,7 @@ class DashboardController extends Controller
 
     private const PAST = 20;
 
-    public function __construct(private readonly BookingService $bookings, private readonly BusinessTime $time) {}
+    public function __construct(private readonly BookingService $bookings, private readonly BusinessTime $time, private readonly RtcChannel $channels) {}
 
     /**
      * /dashboard: send the user to their own page.
@@ -97,7 +99,10 @@ class DashboardController extends Controller
      * Only the columns the page shows are read: no beneficiary field leaves the database
      * (BKE-FR-25, SEC-02-D1).
      *
-     * @return array{upcomingCount: int, todayCount: int, completedCount: int, upcoming: Collection<int, Booking>, past: Collection<int, Booking>}
+     * The meeting channel of each upcoming booking is resolved from the loaded rows: one
+     * withExists for the external link, no query per booking (RTC-07 F4).
+     *
+     * @return array{upcomingCount: int, todayCount: int, completedCount: int, upcoming: Collection<int, Booking>, past: Collection<int, Booking>, meetingChannels: array<int, ResolvedMeetingChannel>}
      */
     private function assigned(User $user, bool $demo): array
     {
@@ -108,13 +113,16 @@ class DashboardController extends Controller
         // F-02: a meeting switched to the external link after an accepted extension is current until its effective end.
         $current = fn (Builder $query) => $query->where('status', 'confirmed')->meetingNotOver($now);
 
+        $upcoming = $this->withJoinLinks($user, $rows($bookings()->tap($current))->addSelect('reserved_provider_id')->withExists('meetingLink')->orderBy('starts_at')->limit(self::UPCOMING)->get());
+
         return [
             'upcomingCount' => $bookings()->tap($current)->count(),
             'todayCount' => $bookings()->where('status', 'confirmed')
                 ->where('starts_at', '>=', $this->time->startOfLocalDay($today))->where('starts_at', '<', $this->time->endOfLocalDay($today))->count(),
             'completedCount' => $bookings()->where('status', 'completed')->count(),
             // The join link of the provider's own upcoming sessions (owner control 1).
-            'upcoming' => $this->withJoinLinks($user, $rows($bookings()->tap($current))->addSelect('reserved_provider_id')->orderBy('starts_at')->limit(self::UPCOMING)->get()),
+            'upcoming' => $upcoming,
+            'meetingChannels' => $this->channels->forList($upcoming),
             'past' => $rows($bookings()->where(fn ($q) => $q->where('status', '<>', 'confirmed')->orWhereNot(fn ($q) => $q->meetingNotOver($now))))
                 ->orderByDesc('starts_at')->limit(self::PAST)->get(),
         ];
@@ -153,6 +161,6 @@ class DashboardController extends Controller
         $owned = $this->bookings->ownedBy($user);
         $upcoming = $owned->filter(fn (Booking $booking) => $booking->status === 'confirmed' && $booking->meetingEndsAt()->isFuture())->sortBy('starts_at')->values();
 
-        return ['panel' => 'beneficiary', 'upcoming' => $upcoming, 'ownedCount' => $owned->count()];
+        return ['panel' => 'beneficiary', 'upcoming' => $upcoming, 'ownedCount' => $owned->count(), 'meetingChannels' => $this->channels->forList($upcoming)];
     }
 }

@@ -9,7 +9,7 @@
     "isEntry": true
   },
   "resources/css/dashboard.css": {
-    "file": "assets/dashboard-B1Zyr6Fv.css",
+    "file": "assets/dashboard-vzgl9JRu.css",
     "name": "dashboard",
     "names": [
       "dashboard.css"
@@ -54,9 +54,31 @@
     "isEntry": true
   },
   "resources/js/staff.js": {
-    "file": "assets/staff-DEDw0PY7.js",
+    "file": "assets/staff-BkvWE2Kw.js",
     "name": "staff",
     "src": "resources/js/staff.js",
-    "isEntry": true
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/staff/meeting-card.js",
+      "resources/js/staff/meeting-settings.js"
+    ]
+  },
+  "resources/js/staff/meeting-card.js": {
+    "file": "assets/meeting-card-B6YS4Ge6.js",
+    "name": "meeting-card",
+    "src": "resources/js/staff/meeting-card.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/staff.js"
+    ]
+  },
+  "resources/js/staff/meeting-settings.js": {
+    "file": "assets/meeting-settings-Crwl1WEg.js",
+    "name": "meeting-settings",
+    "src": "resources/js/staff/meeting-settings.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/staff.js"
+    ]
   }
 }

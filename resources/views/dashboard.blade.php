@@ -81,7 +81,7 @@
             <h2 id="{{ $kind }}-{{ $key }}" class="text-[1.15rem]">{{ $heading }}{{ $kind === 'demo' ? ' (تجريبي)' : '' }}</h2>
             <div class="list">
               @forelse ($data[$key] as $booking)
-                @include('staff.bookings._row')
+                @include('staff.bookings._row', ['meetingChannels' => $data['meetingChannels']])
               @empty
                 <p class="empty">{{ $empty }}</p>
               @endforelse

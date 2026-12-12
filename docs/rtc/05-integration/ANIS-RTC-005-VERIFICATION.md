@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-VERIFICATION.md` |
-| Version | 0.3.5 |
+| Version | 0.3.6 |
 | Date | 2026-12-11 |
 | Basis | D-06-C08, D-09-C09, D-12-C04/C05/C09, D-14-C10, N-01 to N-06, geographic clarification (2026-12-10); LB-01 to LB-10 (RTC-DEC-23); RTC-04 test matrix (140 tests: 126 PASS, 12 PARTIAL, 2 FAIL); ANIS testing policy (targeted tests first; full MariaDB at major closures; no parallel suites) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; 0.2.2 records the acceptance and 0.2.3 adds the open observations of §4B. Nothing in §1 to §4A has changed |
@@ -508,6 +508,31 @@ Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not ac
   - `RtcMeetingPageTest` 7/7 and `RtcMeetingStateTest` 5/5 on SQLite;
   - build and Pint.
 - No acceptance criterion text changed. Details: [F3 plan](RTC-07-F3-PLAN.md) §11; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4I and §4J.
+
+## 4I. RTC-07 F4 evidence (2026-12-12; accepted by the owner: Completed — Accepted with Deferred Verification Items)
+- **Verification method:** risk-based (ANIS-DEV-DEC-011). No browser test in F4.
+- **VER-BE-27 (interface part):**
+  - **Met by the page tests:**
+    - the setting card is only on the administrator's readiness page; a provider gets 403;
+    - the technical switch is shown read-only;
+    - no key, secret or server address appears in the HTML of the card pages.
+  - **Met by the JS unit tests:**
+    - the reason is required;
+    - `expected_current` is sent;
+    - `409`, `503`, `422` and the notices are handled.
+  - The R12 backend rules were already accepted in RTC-06 and are not re-run.
+- **VER-FE-06 (card level):** no join button after the effective end, after a switch or after a cancellation, met by the page tests. The integrated check of end states is deferred to F6, not PASS.
+- **RTC07-F4-OBS-01:** closed. `RtcChannel::resolveLoaded()` and `forList()` make the lists resolve their channel with no query per booking; this is proven by a query-count test. The resolver rules are unchanged; `RtcChannelPinningTest` passes.
+- **A8 (identity, RTL, responsive):**
+  - The programmatic part is met by code review and build.
+  - The visual check in a real browser is deferred to F6, not PASS.
+- **Display note for F6, not blocking:** the "دون رابط" pill on the link card of RTC bookings.
+- **Tests, 173 in total:**
+  - `RtcDashboardCardsTest` 9/9 and `staff-meeting.test.mjs` 17/17 (new);
+  - `RtcChannelPinningTest` 9/9, `MeetingLinkHttpTest` 93/93, `DashboardControllerTest` 23/23, `BookingAdminHttpTest` 18/18 and `MeetingDisplayEndTest` 4/4, all on SQLite (directly affected);
+  - build and Pint.
+- **Deferred to F6, not PASS:** rendering for every role; R10 with real LiveKit; the integrated check of VER-FE-06.
+- No acceptance criterion text changed. Details: [F4 plan](RTC-07-F4-PLAN.md) §10; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4K and §4L.
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -519,6 +544,7 @@ Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not ac
 | 0.2.6 | 2026-12-11 | §4E: group 5 evidence (B10, B11): simulated (S) kept apart from real local LiveKit (L); VER-BE-08, F-02 final, VER-DB-11 with the lost-update fix, VER-IT-01 to 04 locally, OBS-03 recovery after a real failed rollback, V02 and V04 still PARTIAL, CT-01-C04 open. No criterion closed by the simulated server |
 | 0.2.7 | 2026-12-11 | §4F: final acceptance preparation. VER-DB-11 deterministic evidence and negative control (PASS); V02 checked against its criterion, with a real deadlock test (proposed PASS); V04-C01 to C12 one by one (V04 open); defect RTC06-FA-01 found by VER-DB-01 and fixed; regression runs; blocking and later-assigned requirements. After the owner's review: the V02 evidence matrix, V04 kept OPEN with a proposal for C03, C07 to C09 and C11 (nothing implemented), CT-01-C04 and media withheld before R4 moved to RTC-07 F1 as open requirements |
 | 0.2.9 | 2026-12-11 | §4F: owner's final acceptance recorded. RTC-06 — Completed — Accepted with Documented Limitations; V02 PASS; V04 closed under V04-A1 (C03 PARTIAL — Accepted Limitation, C07 to C09 N/A for this release); C11 PASS on both engines; C12 met; IT-01 to IT-05 accepted. CT-01-C04 and media withheld before R4 stay open for RTC-07 F1; all other launch requirements unchanged |
+| 0.3.6 | 2026-12-12 | §4I: RTC-07 F4 evidence and owner acceptance (VER-BE-27 interface part; VER-FE-06 at card level, integrated check to F6; OBS-01 closed by the batch resolution; A8 visual check to F6). No criterion text changed |
 | 0.3.5 | 2026-12-12 | §4H: RTC-07 F3 evidence and owner acceptance (VER-FE-03 and 04; A3 and A6 integration deferred to F6; OBS-01 closed by the R2 amendment). No criterion text changed. §4G: restored its lost reference line |
 | 0.3.4 | 2026-12-12 | §4G: F2 accepted by the owner; OBS-02 closed (expected library behaviour, with its reopen condition); OPEN-02 moved to F6; how each criterion is proven. No criterion text changed |
 | 0.3.3 | 2026-12-12 | §4G: RTC-07 F2 evidence summary (VER-FE-01 and the VER-FE-02 remainder on Chrome and Edge; Firefox and real devices deferred to F6; OBS-02 proposed for closure; OPEN-02 open; RTC07-F2-OBS-01). No criterion text changed |

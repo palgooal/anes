@@ -2,6 +2,21 @@
  * Blade pages of the staff area (e.g. /staff/team).
  */
 
+import { csrfToken } from './staff/json.js';
+
+/**
+ * Meeting cards (RTC-07 F4): loaded only on the pages that carry them. They read once on load and
+ * after an action; nothing refreshes them on a timer.
+ */
+const meetingCard = document.querySelector('[data-rtc-admin]');
+if (meetingCard) {
+    import('./staff/meeting-card.js').then(({ mountMeetingCard }) => mountMeetingCard(meetingCard, { csrfToken: csrfToken() }));
+}
+const meetingSettings = document.querySelector('[data-meeting-settings]');
+if (meetingSettings) {
+    import('./staff/meeting-settings.js').then(({ mountMeetingSettings }) => mountMeetingSettings(meetingSettings, { csrfToken: csrfToken() }));
+}
+
 /** Ask before destructive actions: <form data-confirm="Are you sure?"> */
 document.querySelectorAll('form[data-confirm]').forEach((form) => {
     form.addEventListener('submit', (event) => {

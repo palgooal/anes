@@ -16,6 +16,7 @@ use App\Services\Availability\AvailabilityService;
 use App\Services\Availability\BusinessTime;
 use App\Services\Booking\BookingAdmin;
 use App\Services\Booking\BookingRefused;
+use App\Services\Rtc\RtcChannel;
 use App\Services\Rtc\RtcChannelSetting;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -84,8 +85,12 @@ class BookingAdminController extends Controller
         ]));
     }
 
-    /** The page shows the meeting link, so it is never cached (owner control 5). */
-    public function show(Request $request, Booking $booking): Response
+    /**
+     * The page shows the meeting link, so it is never cached (owner control 5). The meeting
+     * channel only chooses between the link card and the integrated-meeting card (RTC-07 F4);
+     * BookingAdmin's LNK guard and R9 to R11 decide again on every write.
+     */
+    public function show(Request $request, Booking $booking, RtcChannel $channels): Response
     {
         // The session result: the operational state only, never its content (SR-4).
         $booking->load(['service', 'provider.user', 'currentResult:id,booking_id,version,outcome,recorded_by,created_at', 'currentResult.author:id,name',
@@ -113,6 +118,7 @@ class BookingAdminController extends Controller
             'names' => ServiceProvider::query()->with('user')->get()->mapWithKeys(fn (ServiceProvider $provider) => [$provider->id => $provider->user->name]),
             'time' => $this->time,
             'linkable' => $booking->acceptsMeetingLink() && $booking->is_demo === (config('anis_booking.mode') === 'demo'),
+            'meetingChannel' => $channels->resolveLoaded($booking),
         ]))->header('Cache-Control', 'no-store, private')->header('Pragma', 'no-cache');
     }
 
@@ -226,6 +232,8 @@ class BookingAdminController extends Controller
 
         return view('staff.bookings.readiness', [
             'gate' => $this->bookings->gate(),
+            // The meeting-settings card shows its history in the business time zone (RTC-07 F4).
+            'timeZone' => $this->time->zone()->getName(),
             'checks' => [
                 'إعدادات المواعيد والمهل ضمن المدى المسموح' => $settings,
                 'صفوف الأقفال موجودة في قاعدة البيانات' => DB::table('operation_locks')->where('name', 'closures')->exists()

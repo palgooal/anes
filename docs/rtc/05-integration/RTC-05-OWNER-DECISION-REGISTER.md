@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/RTC-05-OWNER-DECISION-REGISTER.md` |
-| Version | 0.12.0 |
+| Version | 0.14.0 |
 | Date | 2026-12-11 |
 | Source | Owner messages «ANIS — RTC-05 Architecture & Design Authorization» (D-01 to D-14) and «ANIS — RTC-05 Final Architecture Revision Authorization» (N-01 to N-07 and the geographic scope clarification) and «ANIS — RTC-05 Targeted Final Revision — C-01 Authorization» (C-01), all 2026-12-10, after [RTC-INTEGRATION-READINESS-REVIEW.md](RTC-INTEGRATION-READINESS-REVIEW.md) |
-| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). **RTC-07 F1 — Completed — Accepted with Documented Open Items** (2026-12-11, §4E); **F2 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4H); **F3 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4J). Association and legal approvals pending |
+| Status | **22 owner decisions approved (D-01 to D-14, N-01 to N-07, C-01; 2026-12-10). RTC-05 — Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered as DR-29, §4A). Accepted content: 0.2.1. **RTC-06 — Completed — Accepted with Documented Limitations** (2026-12-11, §4B). **RTC-07 F1 — Completed — Accepted with Documented Open Items** (2026-12-11, §4E); **F2 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4H); **F3 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4J); **F4 — Completed — Accepted with Deferred Verification Items** (2026-12-12, §4L). Association and legal approvals pending |
 | Central register | Pointer entries in [DECISION-LOG §10.17](../../00-governance/DECISION-LOG.md); RTC-DEC-01 revision in [RTC Decision Matrix §9](../01-requirements/RTC-DECISION-MATRIX.md) |
 
 ## 1. Approval levels (DOC-POL-10)
@@ -845,6 +845,61 @@ The integrated check of the extension stays in F6, not PASS.
 - Outside RTC-07: SH-01 (RTC-10); OPEN-05, the R7-A1 Caddy configuration and LB-01 on Linux (launch conditions).
 
 **Authorized:** commit and push of F3 and the R2 amendment to `feature/rtc-integration` only. No merge into main, no pull request, no start of F4 without a separate authorization. `RTC_ENABLED` stays off by default.
+
+## 4K. RTC-07 F4 authorization and the batch channel resolution (owner, 2026-12-12)
+
+**Plan approved:** the [F4 plan](RTC-07-F4-PLAN.md) 0.1.0 with its three decisions, and implementation authorized from `ad29a89`:
+- **Q1-A:** the controllers pass the channel resolved by `RtcChannel` to the views; it is read only.
+- **Q2-A:** the meeting-setting card goes on the existing readiness page.
+- **Q3-A:** the card state is computed when the page renders, with no timer.
+
+**Controls set by the owner:**
+- Use the existing resolver; no channel logic in Blade.
+- No N+1 queries in the lists.
+- The LNK behaviour is unchanged.
+- Permissions and privacy are kept; hiding an element is not a security control.
+- No secret or token reaches HTML or JavaScript.
+- Sensitive actions keep their confirmation, and a request is never sent twice.
+- Visual identity, RTL and responsive layout are kept.
+- No periodic refresh of the cards and no new dependencies.
+
+**Not allowed:**
+- No change to R9 to R12, the LNK guard, contracts, routes, transactions, CSP, Permissions-Policy or R7-A1.
+
+**Obstacle and decision (RTC07-F4-OBS-01):**
+- **Obstacle:** `RtcChannel::resolve()` ran two queries per booking, even with the relations loaded. The two controls "do not modify the resolver" and "no N+1" could not both hold in the dashboard lists (up to 50 and 100 rows).
+- **Owner decision, 2026-12-12:** a batch method in the resolver. `resolveLoaded()` applies the same rules to the loaded relations (`latestRtcSession`, plus `meetingLink` or `withExists('meetingLink')`). `resolve()` now loads the data, then calls the same private rule function. The rules stay in one place and behave as before.
+- **Regression check:** `RtcChannelPinningTest` must pass. Callers that act on the channel keep using `resolve()`.
+
+## 4L. RTC-07 F4 owner acceptance (2026-12-12)
+
+**F4: Completed — Accepted with Deferred Verification Items** (owner, 2026-12-12). The results stand as recorded in the [F4 plan](RTC-07-F4-PLAN.md) §10, unchanged.
+
+**Accepted:**
+- RTC07-F4-OBS-01 closed by the fix.
+- `RtcChannel::resolveLoaded()` and `forList()`. The channel rules stay as they were.
+- `withExists('meetingLink')` in the provider's list, to prevent N+1 queries.
+- `timeZone` passed to the readiness page, for display only.
+- The bounded follow-up of R11 after a `202` from R10.
+- The 173 test results (9 + 17 + 9 + 93 + 23 + 18 + 4), the production build and Pint.
+
+**Display note, not blocking:** the "دون رابط" pill on the link card of RTC bookings stays as it is, with no code change now. Whether it fits is reviewed in F6.
+
+**A8:**
+- **Proven:** the programmatic part, by code review and build (existing identity classes and tokens, RTL from the layout, responsive `dl.kv`).
+- **Deferred to F6, not PASS:** the visual check in a real browser.
+
+**Deferred to F6, not PASS:**
+- Actual rendering for every role.
+- The permanent switch to the link with real LiveKit.
+- The integrated check of end states (VER-FE-06).
+
+**Kept open from earlier phases:**
+- F6: RTC07-F1-OPEN-02; RTC07-F2-OBS-01; real cameras and real device removal (F2-D4); Firefox; mobile; the integrated A3 and A6 of F3.
+- F5: RTC07-F1-OPEN-03.
+- Outside RTC-07: SH-01 (RTC-10); OPEN-05, the R7-A1 Caddy configuration and LB-01 on Linux (launch conditions).
+
+**Authorized:** commit and push of F4 to `feature/rtc-integration` only. No merge into main, no pull request, no start of F5 or F6 without a separate authorization. `RTC_ENABLED` stays off by default.
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -855,6 +910,8 @@ The integrated check of the extension stays in F6, not PASS.
 | 0.3.0 | 2026-12-11 | CT-01 recorded as an owner-approved limited change, option B, with CT-01-C01 to C14 (§2D). No earlier decision text changed |
 | 0.4.0 | 2026-12-11 | §4B: RTC-06 final acceptance (Completed — Accepted with Documented Limitations), amendment V04-A1 and the C03 accepted limitation; approvals rows for RTC-06, V04-A1 and RTC-07. No earlier decision text changed |
 | 0.5.0 | 2026-12-11 | §4C: RTC-07 F1 authorized; Q1 to Q8; amendment CT-01-C04-A1 with the owner's conditions; defect RTC07-DEF-01 (fix approved inside F1); deferred hardening item SH-01 (open). No earlier decision text changed |
+| 0.14.0 | 2026-12-12 | §4L: owner acceptance of F4 (Completed — Accepted with Deferred Verification Items); OBS-01 closed by the fix; the "دون رابط" pill recorded as a non-blocking display note for F6; A8 split into proven and deferred parts; commit and push authorized on feature/rtc-integration only |
+| 0.13.0 | 2026-12-12 | §4K: F4 plan 0.1.0 approved (Q1-A, Q2-A, Q3-A) with the owner's controls; RTC07-F4-OBS-01 and the owner-approved batch channel resolution (`RtcChannel::resolveLoaded`) |
 | 0.12.0 | 2026-12-12 | §4J: owner acceptance of F3 (Completed — Accepted with Deferred Verification Items); A3 and A6 integration deferred to F6; commit and push authorized on feature/rtc-integration only |
 | 0.11.0 | 2026-12-12 | §4I: owner-approved limited amendment for RTC07-F3-OBS-01 (R2 `meeting.extension_state`, CONTRACTS 0.4.1) and its controls |
 | 0.10.0 | 2026-12-12 | §4H: owner acceptance of F2 (Completed — Accepted with Deferred Verification Items); OBS-02 Closed — Expected Library Behavior with its reopen condition; OPEN-02 moved to F6; deferred items kept open; commit and push authorized on feature/rtc-integration only |

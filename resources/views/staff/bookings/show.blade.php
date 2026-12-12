@@ -86,7 +86,12 @@
           <dt>آخر تحديث</dt><dd><span class="num">{{ $time->localDate($link->updated_at) }} {{ $time->localTime($link->updated_at) }}</span></dd>
         </dl>
       @endif
-      @if ($linkable)
+      @if ($meetingChannel === \App\ResolvedMeetingChannel::Rtc)
+        {{-- FRONTEND 2.6: no link beside an integrated meeting; BookingAdmin's LNK guard refuses one anyway. --}}
+        <p class="small muted" data-lnk-rtc>الجلسة عبر أنيس — لا حاجة إلى رابط.</p>
+      @elseif ($meetingChannel === \App\ResolvedMeetingChannel::RtcUnavailable)
+        <p class="small muted" data-lnk-rtc>الحجز مثبّت على جلسة أنيس، والجلسة غير متاحة مؤقتًا. لإضافة رابط خارجي، استخدم «التحويل الدائم إلى الرابط الخارجي» في بطاقة جلسة أنيس.</p>
+      @elseif ($linkable)
         <form method="POST" action="{{ route('staff.bookings.meeting-link', $booking->reference) }}" class="grid gap-2.5" novalidate>
           @csrf
           <label for="meeting_url">{{ $link ? 'استبدال الرابط' : 'إضافة الرابط' }}
@@ -107,6 +112,55 @@
       @else
         <p class="small muted">انتهى الموعد أو أُغلق الحجز، فلا يظهر الرابط للمرشد ولا للمستفيد.</p>
       @endif
+    </section>
+  @endif
+
+  {{--
+    FRONTEND 2.6: the integrated meeting of this booking, read from R11 and acted on through R9 and
+    R10 (resources/js/staff/meeting-card.js). State only: roles, never identities, media or tokens.
+    The staff group's permission and R9 and R10 under lock decide; showing the card decides nothing.
+  --}}
+  @if (in_array($meetingChannel, [\App\ResolvedMeetingChannel::Rtc, \App\ResolvedMeetingChannel::RtcUnavailable], true) || $booking->latestRtcSession !== null)
+    <section class="card grid gap-3" aria-labelledby="rtc-title" id="rtc-meeting"
+      data-rtc-admin
+      data-state-url="{{ route('staff.bookings.rtc', $booking->reference, false) }}"
+      data-end-url="{{ route('staff.bookings.rtc.end', $booking->reference, false) }}"
+      data-switch-url="{{ route('staff.bookings.rtc.switch', $booking->reference, false) }}"
+      data-time-zone="{{ $time->zone()->getName() }}">
+      <div class="sec-h">
+        <h2 id="rtc-title" class="text-[1.15rem]">جلسة أنيس</h2>
+        <span class="tags"><span class="pill wait" data-field="badge">جارٍ التحميل…</span></span>
+      </div>
+      <dl class="kv">
+        <dt>القناة</dt><dd data-field="channel">—</dd>
+        <dt>حالة الاجتماع</dt><dd data-field="status">—</dd>
+        <dt>النهاية الفعلية</dt><dd data-field="ends">—</dd>
+        <dt>التمديد</dt><dd data-field="extension">—</dd>
+        <dt>المتصلون الآن</dt><dd data-field="connected">—</dd>
+        <dt>آخر سبب للإنهاء</dt><dd data-field="reason">—</dd>
+      </dl>
+      <p class="small muted" data-field="message" role="status" aria-live="polite"></p>
+
+      <form class="grid gap-2.5" data-action="end" hidden novalidate>
+        <h3 class="text-[1rem]">إنهاء الجلسة</h3>
+        <label for="rtc-end-reason">سبب الإنهاء
+          <textarea id="rtc-end-reason" name="reason" rows="2" minlength="10" maxlength="500" required></textarea>
+        </label>
+        <button class="btn btn-g btn-s justify-self-start" type="submit">أنهِ الجلسة</button>
+      </form>
+
+      <form class="grid gap-2.5" data-action="switch" hidden novalidate>
+        <h3 class="text-[1rem]">التحويل الدائم إلى الرابط الخارجي</h3>
+        <label for="rtc-switch-reason">سبب التحويل
+          <textarea id="rtc-switch-reason" name="reason" rows="2" minlength="10" maxlength="500" required></textarea>
+        </label>
+        <label class="small flex items-start gap-2" for="rtc-switch-confirm">
+          <input id="rtc-switch-confirm" name="confirm_permanent" type="checkbox" required>
+          <span>التحويل نهائي لهذا الحجز ولا يمكن العودة إلى جلسة أنيس.</span>
+        </label>
+        <button class="btn btn-g btn-s justify-self-start" type="submit">حوّل إلى الرابط الخارجي</button>
+      </form>
+      <noscript><p class="small muted">تتطلب إدارة جلسة أنيس تفعيل JavaScript.</p></noscript>
     </section>
   @endif
 

@@ -16,6 +16,41 @@
     </dl>
   </section>
 
+  {{--
+    FRONTEND 2.7 (N-01, C-01; RTC-07 F4 decision 2): the central default meeting channel, read and
+    changed through R12 (resources/js/staff/meeting-settings.js). R12 checks manage-meeting-channel
+    and RtcChannelSetting checks it again under lock; hiding the card decides nothing. The technical
+    switch is shown only, and no key, secret or server address reaches this page (N-01-C08).
+  --}}
+  @can('manage-meeting-channel')
+    <section class="card grid gap-3" aria-labelledby="meeting-channel-title" data-meeting-settings data-url="{{ route('staff.settings.meetings', [], false) }}" data-time-zone="{{ $timeZone }}">
+      <h2 id="meeting-channel-title" class="text-[1.15rem]">وسيلة الاجتماع</h2>
+      <dl class="kv">
+        <dt>مفتاح التشغيل التقني</dt>
+        <dd><span class="pill wait" data-field="switch">جارٍ التحميل…</span> <span class="small muted">يُدار تقنيًا ولا يمكن تغييره من هنا.</span></dd>
+        <dt>الوسيلة الفعلية للحجوزات الجديدة</dt><dd data-field="effective">—</dd>
+      </dl>
+      <form class="grid gap-2.5" data-field="form" novalidate>
+        <fieldset class="grid gap-1.5" data-field="choices" disabled>
+          <legend>الوسيلة الافتراضية للحجوزات الجديدة</legend>
+          <label class="flex items-center gap-2"><input type="radio" name="default_channel" value="rtc"> جلسة أنيس</label>
+          <label class="flex items-center gap-2"><input type="radio" name="default_channel" value="link"> رابط خارجي</label>
+        </fieldset>
+        <label for="meeting-channel-reason">سبب التغيير
+          <textarea id="meeting-channel-reason" name="reason" rows="2" minlength="10" maxlength="500" required disabled></textarea>
+        </label>
+        <p class="small muted">يسري التغيير على الحجوزات التي تُؤكَّد بعد الحفظ فقط، ولا يغيّر وسيلة أي حجز قائم.</p>
+        <button class="btn btn-p btn-s justify-self-start" type="submit" disabled>احفظ الإعداد</button>
+      </form>
+      <p class="small muted" data-field="message" role="status" aria-live="polite"></p>
+      <section class="grid gap-1.5" aria-labelledby="meeting-channel-history">
+        <h3 id="meeting-channel-history" class="text-[1rem]">سجل التغييرات</h3>
+        <ul class="small m-0 grid gap-1 ps-4.5" data-field="history"></ul>
+      </section>
+      <noscript><p class="small muted">يتطلب تغيير هذا الإعداد تفعيل JavaScript.</p></noscript>
+    </section>
+  @endcan
+
   <p class="note"><b>قبل أي عرض:</b> وضع العرض يفصل الحجوزات ورسائلها، ولا يعزل بيانات النظام كاملة ولا رموز الدخول. يلزم للعرض قاعدة مستقلة ببيانات وهمية وأرقام مصرح بها فقط.</p>
 
   <section class="card grid gap-2.5" aria-labelledby="before-live">
