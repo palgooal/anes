@@ -73,7 +73,10 @@
     <section class="card grid gap-3" aria-labelledby="link-title" id="meeting-link">
       <div class="sec-h">
         <h2 id="link-title" class="text-[1.15rem]">رابط الجلسة</h2>
-        <span class="tags"><span @class(['pill', 'ok' => $linkUrl, 'cx' => $link && ! $linkUrl, 'wait' => ! $link])>{{ $linkUrl ? 'الرابط جاهز' : ($link ? 'تعذّرت قراءة الرابط' : 'دون رابط') }}</span></span>
+        {{-- Owner decision Q6 (RTC-07 F6): no "no link" pill on a booking whose meeting is held in ANIS. --}}
+        @unless (! $link && in_array($meetingChannel, [\App\ResolvedMeetingChannel::Rtc, \App\ResolvedMeetingChannel::RtcUnavailable], true))
+          <span class="tags"><span @class(['pill', 'ok' => $linkUrl, 'cx' => $link && ! $linkUrl, 'wait' => ! $link])>{{ $linkUrl ? 'الرابط جاهز' : ($link ? 'تعذّرت قراءة الرابط' : 'دون رابط') }}</span></span>
+        @endunless
       </div>
       @if ($link)
         <dl class="kv">
@@ -154,10 +157,7 @@
         <label for="rtc-switch-reason">سبب التحويل
           <textarea id="rtc-switch-reason" name="reason" rows="2" minlength="10" maxlength="500" required></textarea>
         </label>
-        <label class="small flex items-start gap-2" for="rtc-switch-confirm">
-          <input id="rtc-switch-confirm" name="confirm_permanent" type="checkbox" required>
-          <span>التحويل نهائي لهذا الحجز ولا يمكن العودة إلى جلسة أنيس.</span>
-        </label>
+        <label class="chk small" for="rtc-switch-confirm"><input id="rtc-switch-confirm" name="confirm_permanent" type="checkbox" required> التحويل نهائي لهذا الحجز ولا يمكن العودة إلى جلسة أنيس.</label>
         <button class="btn btn-g btn-s justify-self-start" type="submit">حوّل إلى الرابط الخارجي</button>
       </form>
       <noscript><p class="small muted">تتطلب إدارة جلسة أنيس تفعيل JavaScript.</p></noscript>

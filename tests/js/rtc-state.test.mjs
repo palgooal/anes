@@ -43,6 +43,24 @@ describe('lobbyView', () => {
         assert.deepEqual(lobbyView(rtcState(), at('2026-12-06T07:00:00Z')), { view: 'ended', message: endMessage('deadline') });
     });
 
+    it('reads none after the end this page showed as the deadline, and nothing else (RTC07-F6-D01)', () => {
+        const none = { ...rtcState(), channel: 'none', meeting: null };
+        const deadline = { view: 'ended', message: endMessage('deadline') };
+        // The page showed 07:00 (the countdown's confirmed end): from that instant, none is the deadline.
+        assert.deepEqual(lobbyView(none, at('2026-12-06T07:00:00Z'), '2026-12-06T07:00:00Z'), deadline);
+        assert.deepEqual(afterDisconnect(none, at('2026-12-06T07:00:01Z'), '2026-12-06T07:00:00Z'), deadline);
+        // A confirmed extension to 07:05 is the end compared with: before it, none is not the deadline.
+        assert.equal(lobbyView(none, at('2026-12-06T07:02:00Z'), '2026-12-06T07:05:00Z').view, 'channel');
+        // Before the end (a cancellation in time) and without a known end (a page opened later): the channel message.
+        assert.equal(lobbyView(none, at('2026-12-06T06:59:59Z'), '2026-12-06T07:00:00Z').view, 'channel');
+        assert.equal(lobbyView(none, at('2026-12-06T08:00:00Z')).view, 'channel');
+        // The switch to the link and an unavailable channel keep their own messages after the end.
+        for (const channel of ['link', 'rtc_unavailable']) {
+            assert.equal(lobbyView({ ...none, channel }, at('2026-12-06T08:00:00Z'), '2026-12-06T07:00:00Z').view, 'channel');
+        }
+        // An ended meeting keeps its reason: R2's status wins over the known end.
+        assert.deepEqual(lobbyView(rtcState({ status: 'ended', end_reason: 'admin' }), at('2026-12-06T08:00:00Z'), '2026-12-06T07:00:00Z'), { view: 'ended', message: endMessage('admin') });
+    });
     it('shows the channel message for link, rtc_unavailable and no meeting', () => {
         for (const channel of ['link', 'rtc_unavailable', 'none']) {
             const view = lobbyView({ ...rtcState(), channel, meeting: null }, at('2026-12-06T06:10:00Z'));

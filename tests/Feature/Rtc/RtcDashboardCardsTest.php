@@ -169,12 +169,15 @@ class RtcDashboardCardsTest extends TestCase
             ->assertSee('data-end-url="'.route('staff.bookings.rtc.end', $meeting->reference, false).'"', false)
             ->assertSee('data-switch-url="'.route('staff.bookings.rtc.switch', $meeting->reference, false).'"', false)
             ->assertSee('التحويل نهائي لهذا الحجز ولا يمكن العودة إلى جلسة أنيس')
-            ->assertSee('الجلسة عبر أنيس — لا حاجة إلى رابط')->assertDontSee('name="meeting_url"', false);
+            ->assertSee('الجلسة عبر أنيس — لا حاجة إلى رابط')->assertDontSee('name="meeting_url"', false)
+            ->assertDontSee('>دون رابط</span>', false);
         $this->assertNothingSecret($response);
 
+        // Owner decision Q6 (RTC-07 F6): no "no link" pill while the booking is held in ANIS, available or not.
         config(['anis_rtc.enabled' => false]);
         $this->actingAs($this->admin)->get(route('staff.bookings.show', $meeting->reference))->assertOk()
-            ->assertSee('data-rtc-admin', false)->assertSee('التحويل الدائم إلى الرابط الخارجي')->assertDontSee('name="meeting_url"', false);
+            ->assertSee('data-rtc-admin', false)->assertSee('التحويل الدائم إلى الرابط الخارجي')->assertDontSee('name="meeting_url"', false)
+            ->assertDontSee('>دون رابط</span>', false);
     }
 
     public function test_a_booking_on_the_external_link_keeps_the_link_form_and_no_meeting_card(): void
@@ -187,7 +190,8 @@ class RtcDashboardCardsTest extends TestCase
         $this->at('05:00:00');
 
         $this->actingAs($this->admin)->get(route('staff.bookings.show', $linked->reference))->assertOk()
-            ->assertSee('name="meeting_url"', false)->assertDontSee('data-rtc-admin', false)->assertDontSee('لا حاجة إلى رابط');
+            ->assertSee('name="meeting_url"', false)->assertDontSee('data-rtc-admin', false)->assertDontSee('لا حاجة إلى رابط')
+            ->assertSee('>دون رابط</span>', false);
     }
 
     /** VER-BE-27 (interface): the card is for the administrator; R12 and RtcChannelSetting decide. */

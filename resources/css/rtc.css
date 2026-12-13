@@ -12,7 +12,16 @@
 @source "../js/rtc";
 
 @layer base {
-  :root { --role: var(--spirit); }
+  /*
+   * RTC07-F6-OBS-02 (owner decision): white text on --spirit (#0f8f78) is 4.02:1, under 4.5:1. The
+   * primary button of the meeting page alone takes the same hue 8% darker in light mode (4.62:1);
+   * dark mode keeps --spirit (10.17:1). --spirit itself is not changed platform-wide.
+   */
+  :root { --role: var(--spirit); --rtc-primary: #0e846e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --rtc-primary: var(--spirit); }
+  }
+  :root[data-theme="dark"] { --rtc-primary: var(--spirit); }
   body { @apply text-[15.5px]/[1.7]; }
   h1, h2, h3 { @apply font-display leading-[1.35] text-balance; }
   :focus-visible { @apply rounded-md outline-3 outline-offset-2 outline-role; }
@@ -26,7 +35,7 @@
   .btn {
     @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 font-display text-[.98rem] font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50;
   }
-  .btn-primary { @apply bg-role text-white shadow-[0_10px_24px_-12px_var(--role)] dark:text-bg; }
+  .btn-primary { @apply bg-(--rtc-primary) text-white shadow-[0_10px_24px_-12px_var(--role)] dark:text-bg; }
   .btn-ghost { @apply text-ink shadow-[inset_0_0_0_1.5px_var(--line)] hover:text-role hover:shadow-[inset_0_0_0_1.5px_var(--role)]; }
   .btn-danger { @apply bg-danger text-white dark:text-bg; }
   .card { @apply rounded-card border border-line bg-bg p-5 sm:p-6; }

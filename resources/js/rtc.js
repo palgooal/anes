@@ -209,7 +209,7 @@ function startMeetingPage(root) {
         // When R2 cannot be read, nothing is concluded and trying again is offered (F5).
         disconnected: async (reason) => {
             const state = await readState();
-            const outcome = afterDisconnect(state, clock.now());
+            const outcome = afterDisconnect(state, clock.now(), confirmedEnd);
             if (outcome.view === 'ended') {
                 showEnded(outcome.message, false);
             } else {
@@ -453,7 +453,7 @@ function startMeetingPage(root) {
 
             return;
         }
-        const view = lobbyView(state, clock.now());
+        const view = lobbyView(state, clock.now(), confirmedEnd);
         if (view.view !== 'lobby') {
             showEnded(view.message, false);
 
@@ -738,7 +738,7 @@ function startMeetingPage(root) {
         leaveDialog.close();
         await session.leave();
         const state = await readState();
-        const view = state === null ? { view: 'lobby' } : lobbyView(state, clock.now());
+        const view = state === null ? { view: 'lobby' } : lobbyView(state, clock.now(), confirmedEnd);
         showEnded(view.view === 'lobby' ? STATUS_TEXT.left : view.message, view.view === 'lobby');
     });
     document.addEventListener('visibilitychange', () => {

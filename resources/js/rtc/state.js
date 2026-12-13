@@ -13,9 +13,19 @@ const FINAL_REFUSALS = ['not_found', 'ended', 'switched_to_link', 'ineligible'];
  *
  * @param {object} state  the R2 body
  * @param {number} nowMs  server-clock milliseconds
+ * @param {string|null} knownEnd  the confirmed end this page already showed for the meeting, or null
  * @returns {{view: 'channel'|'ended'|'lobby', message?: string, canJoin?: boolean, joinableAtMs?: number, deviceCheck?: boolean, chooseMode?: boolean}}
  */
-export function lobbyView(state, nowMs) {
+export function lobbyView(state, nowMs, knownEnd = null) {
+    // RTC07-F6-D01: past its effective end the channel resolves to none and R2 carries no meeting
+    // (ANIS-RTC-005 §6.3). When this page already showed the meeting's confirmed end (the
+    // countdown's, extensions included) and the server clock is past it, that none is the deadline
+    // (FRONTEND §3: "انتهى وقت الجلسة"). Without that end (a page opened later), or before it (a
+    // cancellation in time), none keeps its own message; link and other channels are untouched.
+    const knownEndMs = Date.parse(knownEnd ?? '');
+    if (state?.channel === 'none' && Number.isFinite(knownEndMs) && nowMs >= knownEndMs) {
+        return { view: 'ended', message: endMessage('deadline') };
+    }
     if (state?.channel !== 'rtc' || !state.meeting) {
         return { view: 'channel', message: CHANNEL_MESSAGES[state?.channel] ?? CHANNEL_MESSAGES.none };
     }
@@ -121,13 +131,14 @@ export function singleFlight(action) {
  *
  * @param {object|null} state  the R2 body, or null when R2 could not be read
  * @param {number} nowMs
+ * @param {string|null} knownEnd  the confirmed end the page showed (see lobbyView), or null
  * @returns {{view: 'ended'|'lost', message?: string}}
  */
-export function afterDisconnect(state, nowMs) {
+export function afterDisconnect(state, nowMs, knownEnd = null) {
     if (state === null) {
         return { view: 'lost' };
     }
-    const lobby = lobbyView(state, nowMs);
+    const lobby = lobbyView(state, nowMs, knownEnd);
 
     return lobby.view === 'lobby' ? { view: 'lost' } : { view: 'ended', message: lobby.message };
 }

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Path | `docs/rtc/05-integration/ANIS-RTC-005-VERIFICATION.md` |
-| Version | 0.3.7 |
+| Version | 0.3.9 |
 | Date | 2026-12-11 |
 | Basis | D-06-C08, D-09-C09, D-12-C04/C05/C09, D-14-C10, N-01 to N-06, geographic clarification (2026-12-10); LB-01 to LB-10 (RTC-DEC-23); RTC-04 test matrix (140 tests: 126 PASS, 12 PARTIAL, 2 FAIL); ANIS testing policy (targeted tests first; full MariaDB at major closures; no parallel suites) |
 | Status | **Completed — Owner Accepted (Architecture & Design)** (2026-12-10; registered in DOCUMENT-REGISTER as DR-29, N-07). Accepted content: 0.2.1; 0.2.2 records the acceptance and 0.2.3 adds the open observations of §4B. Nothing in §1 to §4A has changed |
@@ -558,6 +558,53 @@ Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not ac
   - devices, mute and camera after a real Full Reconnect;
   - the OPEN-03 race in practice.
 - No acceptance criterion text changed. Details: [F5 plan](RTC-07-F5-PLAN.md) §11; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4M.
+
+## 4K. RTC-07 F6 evidence (2026-12-13; accepted by the owner: Completed — Accepted with Deferred Verification Items)
+- **Verification method:** risk-based (ANIS-DEV-DEC-011), on a local loopback stack. Disconnections are simulated (test Caddy stopped, browser processes suspended); this is not real network loss.
+- **No acceptance criterion text changed.** Scope is stated per criterion; no general browser or device pass is claimed from a partial check.
+
+| Criterion | Proven (scope) | Not proven | Status |
+|---|---|---|---|
+| VER-FE-01 | Chrome and Edge, synthetic devices (F2); Chrome, real devices; Firefox 162 device check; audio-only by code review (F2) | Safari, Android, iOS | **Partial** |
+| VER-FE-02 | Chrome and Edge (F2); Chrome with a real camera and microphone: join, mute, camera, real camera switch, measured at the far end | two real microphones (DVI-F6-04), real unplug (DVI-F6-05), Firefox in call (DVI-F6-03), mobile, Safari | **Partial** |
+| VER-FE-03 | Chrome integration: countdown from R2 after an extension, a reload and a reconnection (A3); both warnings | other browsers, mobile | **Met on desktop Chrome** |
+| VER-FE-04 | Chrome, two parties: R5 `confirmed`, beneficiary banner only after it (A6) | other browsers, mobile | **Met on desktop Chrome** |
+| VER-FE-05 | Chrome (Edge for the second device), simulated cuts: resume, Full Reconnect (3 of 4 runs; 1 owner run with real devices kept devices, mute and camera), give-up, reload, second tab and device, the OPEN-03 race (2 tries) | real network loss (VER-NET-02, Linux), mobile background, Full Reconnect stability (RTC07-F6-OBS-01) | **Partial** |
+| VER-FE-06 | Chrome: R9, R10 with real LiveKit, cancellation (through the domain service), the end at an extended deadline; no rejoin; cards (F4) | cancellation from the browser form (ENV-F6-01, not PASS), other browsers, mobile | **Met within the proven scenarios only** (desktop Chrome); ENV-F6-01 is not PASS |
+| VER-FE-07 | Chrome: RTL and responsive at 360, 768 and 1280 px (emulated widths), keyboard, reduced motion, contrast after OBS-02; Narrator on the devices dialog | real phone and tablet, VoiceOver, Firefox, Safari | **Partial** |
+| RTC-06 non-regression | Full Suite on SQLite 2091 (1938 passed, 153 skipped, 0 failed); `tests/Feature/Rtc` on the isolated MariaDB 189 (184 passed, 5 skipped: live LiveKit integration, proven in F1); `BookingAdminHttpTest` 18/18, `MeetingLinkHttpTest` 93/93, `SessionResultHttpTest` 7/7 on MariaDB; JS 93/93; build and Pint | — | **Met** |
+
+- **RTC-07 phase criterion (§4): not fully met.** Firefox in call, Safari, Android and iOS are deferred without PASS.
+- **Code changed in F6 (owner-approved):** RTC07-F6-D01 (deadline message only with R2 `none`, a known confirmed end and the server clock past it); R10 checkbox label alignment; RTC07-F6-OBS-02 (`#0e846e`, 4.62:1, in `rtc.css` only); Q6 (no "دون رابط" pill on a booking page whose meeting is held in ANIS). No backend, contract, R4, R7-A1, CSP, Permissions-Policy or 5 s grace change.
+- **To resolve before launch (none deferred without an explicit owner decision):**
+  - DVI-F6-01 (Android);
+  - DVI-F6-02 (iOS);
+  - DVI-F6-03 (Firefox in call, with the unexplained CSP `style-src-elem` blocks);
+  - DVI-F6-07 (Safari; Q2 lets the owner move it to the compatibility matrix by explicit decision);
+  - RTC07-F6-OBS-01 (to be assessed and treated);
+  - ENV-F6-01 (cancellation from the browser form);
+  - DVI-F6-05 (real device removal);
+  - the unchanged launch conditions (OPEN-05, R7-A1 Caddy on Linux, LB-01, SH-01, VER-NET).
+- **Deferrable by owner decision:**
+  - DVI-F6-04;
+  - DVI-F6-06 (RTC07-F2-OBS-01);
+  - RTC07-F1-OPEN-02 (Not Reproduced — Monitored, Q4-A);
+  - the sslip.io SameSite limitation;
+  - the list-page pill.
+- **Open items:**
+  - **RTC07-F6-OBS-01:** open, and required to be assessed and treated before launch. The current behaviour is kept by owner decision; one passing Full Reconnect does not close it.
+  - **RTC07-F6-OBS-02:** resolved.
+  - **RTC07-F1-OPEN-03:** stays closed on the earlier programmatic proof of F5 (unit tests and code review), not on the race failing to reproduce in practice.
+- **Skipped tests (no rerun):**
+  - **MariaDB `tests/Feature/Rtc`:** the 5 skips are IT-01 to IT-05 (`RTC_IT_*` and the live stack), the same exception as RTC-06 (§4F).
+  - **SQLite Full Suite:** 153 against 150 in RTC-06 (§4F). No skip condition was added after `8d7d526`, and the three last RTC-06 tests are MariaDB-only. The difference is consistent with that, but was not listed test by test.
+- **Secret-scan scope:**
+  - **Values:** only the known F6 values (the LiveKit key and secret, five session cookies, the test-database credentials).
+  - **Files:** 915 working-tree files, excluding `vendor`, `node_modules`, `.git` and files over 20 MB.
+  - **History:** `git log -p --all` (the 93 commits reachable from local refs). This is not a scan of the full repository history: unreachable objects, reflog-only commits and remote-only history were not scanned.
+  - **Result:** no hit.
+- **Evidence:** `F:\ANIS-TEST-EVIDENCE\RTC-07\F6` with `MANIFEST.sha256`; secrets, tokens and the owner's name redacted before hashing; no personal media.
+- Details: [F6 plan](RTC-07-F6-PLAN.md) §11; [register](RTC-05-OWNER-DECISION-REGISTER.md) §4N.
 ## 5. Change log
 | Version | Date | Change |
 |---|---|---|
@@ -569,6 +616,8 @@ Neither is PASS. Both stay in this document's open list, and RTC-07 F1 is not ac
 | 0.2.6 | 2026-12-11 | §4E: group 5 evidence (B10, B11): simulated (S) kept apart from real local LiveKit (L); VER-BE-08, F-02 final, VER-DB-11 with the lost-update fix, VER-IT-01 to 04 locally, OBS-03 recovery after a real failed rollback, V02 and V04 still PARTIAL, CT-01-C04 open. No criterion closed by the simulated server |
 | 0.2.7 | 2026-12-11 | §4F: final acceptance preparation. VER-DB-11 deterministic evidence and negative control (PASS); V02 checked against its criterion, with a real deadlock test (proposed PASS); V04-C01 to C12 one by one (V04 open); defect RTC06-FA-01 found by VER-DB-01 and fixed; regression runs; blocking and later-assigned requirements. After the owner's review: the V02 evidence matrix, V04 kept OPEN with a proposal for C03, C07 to C09 and C11 (nothing implemented), CT-01-C04 and media withheld before R4 moved to RTC-07 F1 as open requirements |
 | 0.2.9 | 2026-12-11 | §4F: owner's final acceptance recorded. RTC-06 — Completed — Accepted with Documented Limitations; V02 PASS; V04 closed under V04-A1 (C03 PARTIAL — Accepted Limitation, C07 to C09 N/A for this release); C11 PASS on both engines; C12 met; IT-01 to IT-05 accepted. CT-01-C04 and media withheld before R4 stay open for RTC-07 F1; all other launch requirements unchanged |
+| 0.3.9 | 2026-12-13 | §4K: owner acceptance of F6. VER-FE-06 met within the proven scenarios only; OPEN-03 closure basis stated; OBS-01, ENV-F6-01 and DVI-F6-05 to resolve before launch; skipped-test reasons; secret-scan scope. No criterion text changed |
+| 0.3.8 | 2026-12-13 | §4K: RTC-07 F6 evidence, pending owner acceptance: final status of VER-FE-01 to 07 with scope (four partial, three met on desktop Chrome), non-regression met, the RTC-07 phase criterion not fully met, deferred items classified. No criterion text changed |
 | 0.3.7 | 2026-12-12 | §4J: RTC-07 F5 evidence and owner acceptance (VER-FE-05 programmatic part; OPEN-03 closed by tests and review, not in a browser; practical reconnection checks deferred to F6). No criterion text changed |
 | 0.3.6 | 2026-12-12 | §4I: RTC-07 F4 evidence and owner acceptance (VER-BE-27 interface part; VER-FE-06 at card level, integrated check to F6; OBS-01 closed by the batch resolution; A8 visual check to F6). No criterion text changed |
 | 0.3.5 | 2026-12-12 | §4H: RTC-07 F3 evidence and owner acceptance (VER-FE-03 and 04; A3 and A6 integration deferred to F6; OBS-01 closed by the R2 amendment). No criterion text changed. §4G: restored its lost reference line |
