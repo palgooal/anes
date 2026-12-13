@@ -120,6 +120,11 @@ document.querySelectorAll('form[data-busy]').forEach((form) => {
 /** WhatsApp links: <a data-wa="message"> using the number from <meta name="wa-number">. */
 const waNumber = document.querySelector('meta[name="wa-number"]')?.content || '';
 document.querySelectorAll('[data-wa]').forEach((a) => {
+    // No public number configured yet: no link to a wrong or empty chat.
+    if (!waNumber) {
+        a.hidden = true;
+        return;
+    }
     a.href = `https://wa.me/${waNumber}?text=${encodeURIComponent(a.dataset.wa)}`;
 });
 

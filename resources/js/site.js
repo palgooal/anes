@@ -46,9 +46,10 @@ function wireSocial(){
     });
   });
 }
-function wireWa(){document.querySelectorAll('[data-wa]').forEach(function(a){a.href=waUrl(waText(a.getAttribute('data-wa')));});document.querySelectorAll('.wa-num').forEach(function(x){x.textContent=WA_NUMBER?'+'+WA_NUMBER:'يُضاف لاحقاً';});}
+/* No public number configured yet: the WhatsApp links are hidden rather than pointing at an empty chat. */
+function wireWa(){document.querySelectorAll('[data-wa]').forEach(function(a){if(!WA_NUMBER){a.hidden=true;return;}a.href=waUrl(waText(a.getAttribute('data-wa')));});document.querySelectorAll('.wa-num').forEach(function(x){x.textContent=WA_NUMBER?'+'+WA_NUMBER:'يُضاف لاحقاً';});}
 var BOT_NUMBER=''; /* رقم واتساب البوت الفقهي إن كان مختلفاً عن رقم الخدمة */
-$('bot-ask').href='https://wa.me/'+(BOT_NUMBER||WA_NUMBER)+'?text='+encodeURIComponent('سؤال فقهي:\n');
+if(BOT_NUMBER||WA_NUMBER){$('bot-ask').href='https://wa.me/'+(BOT_NUMBER||WA_NUMBER)+'?text='+encodeURIComponent('سؤال فقهي:\n');}else{$('bot-ask').hidden=true;}
 
 /* ---------- the seven introductory sections (SEC-02-D8) ----------
    They describe the service and lead to WhatsApp. What can be booked comes only from

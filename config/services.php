@@ -35,7 +35,7 @@ return [
     */
     'whatsapp' => [
         'driver' => env('WHATSAPP_DRIVER', 'log'),
-        'number' => env('WHATSAPP_NUMBER', '966539564429'),
+        'number' => env('WHATSAPP_NUMBER') ?: null,
         'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
         'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
         'api_version' => env('WHATSAPP_API_VERSION', 'v23.0'),

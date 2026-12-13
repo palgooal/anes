@@ -1,7 +1,9 @@
 {{-- A beneficiary's own bookings, read-only (SIM-D05). --}}
 <x-staff-layout title="حجوزاتي" subtitle="للعرض فقط. لطلب إلغاء أو تعديل، راسلنا على واتساب." active="bk">
   <x-slot:actions>
-    <a class="btn btn-wa btn-s" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener noreferrer">راسلنا على واتساب</a>
+    @if ($waNumber)
+      <a class="btn btn-wa btn-s" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener noreferrer">راسلنا على واتساب</a>
+    @endif
   </x-slot:actions>
 
   <div class="list">

@@ -24,7 +24,9 @@
         <h1 class="text-[1.5rem] font-bold">الحساب موقوف</h1>
         <p class="text-muted">أوقفت الإدارة هذا الحساب. إن كنت ترى أن ذلك خطأ، تواصل مع إدارة الخدمة.</p>
       </div>
-      <a class="btn btn-wa w-full" data-wa="حسابي في بوابة الفريق موقوف، أرجو المراجعة" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener">تواصل مع الإدارة</a>
+      @if ($waNumber)
+        <a class="btn btn-wa w-full" data-wa="حسابي في بوابة الفريق موقوف، أرجو المراجعة" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener">تواصل مع الإدارة</a>
+      @endif
       <a class="link text-[.92rem]" href="{{ route('staff.login') }}">العودة إلى تسجيل الدخول</a>
     </div>
   @endif

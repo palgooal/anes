@@ -13,7 +13,9 @@
 <x-staff-layout :title="$title" :subtitle="$subtitle" :active="$panel === 'admin' ? 'ov' : 'home'" :pending-count="$pendingCount ?? 0">
   @if ($panel === 'beneficiary')
     <x-slot:actions>
-      <a class="btn btn-wa btn-s" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener noreferrer">اطلب خدمة عبر واتساب</a>
+      @if ($waNumber)
+        <a class="btn btn-wa btn-s" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener noreferrer">اطلب خدمة عبر واتساب</a>
+      @endif
     </x-slot:actions>
   @endif
 

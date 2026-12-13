@@ -12,6 +12,8 @@
       <a class="btn btn-primary w-full" href="{{ route('password.request') }}">استعادة كلمة المرور</a>
     @endif
     <a class="btn btn-ghost w-full" id="lock-retry" href="{{ route($retryRoute) }}">حاول مجدداً</a>
-    <a class="link text-[.92rem]" data-wa="لا أستطيع الدخول إلى حسابي" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener">تحتاج مساعدة؟ راسلنا على واتساب</a>
+    @if ($waNumber)
+      <a class="link text-[.92rem]" data-wa="لا أستطيع الدخول إلى حسابي" href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener">تحتاج مساعدة؟ راسلنا على واتساب</a>
+    @endif
   </div>
 </x-auth-layout>
