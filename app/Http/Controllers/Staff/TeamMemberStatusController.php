@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Staff\UpdateTeamMemberStatusRequest;
 use App\Models\User;
 use App\Notifications\TeamInvitationNotification;
+use App\Services\Auth\AccountAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Password;
 
@@ -27,6 +28,10 @@ class TeamMemberStatusController extends Controller
         $wasPending = $member->status === AccountStatus::Pending;
 
         $member->update(['status' => $newStatus]);
+
+        if ($newStatus === AccountStatus::Suspended) {
+            app(AccountAccess::class)->revoke($member, 'suspended', $request->user());
+        }
 
         if ($wasPending && $newStatus === AccountStatus::Active && ! $member->password) {
             $member->notify(new TeamInvitationNotification(Password::createToken($member)));

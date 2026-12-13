@@ -39,10 +39,14 @@ class BeneficiaryLoginControllerTest extends TestCase
         config(['auth.phone_countries' => ['966']]);
         User::factory()->patient()->create(['phone' => '970599123456']);
 
+        Notification::fake();
+
+        // DEC-AUTH-005: the same code screen as for any number, and nothing sent.
         $this->post(route('login'), ['phone' => '0599123456', 'country' => '970'])
-            ->assertViewIs('auth.beneficiary.unknown');
+            ->assertRedirect(route('login.verify'));
         $this->post(route('login'), ['phone' => '+970599123456'])
             ->assertSessionHasErrors('phone');
+        Notification::assertNothingSent();
     }
 
     public function test_palestinian_number_signs_in_when_the_country_is_enabled(): void
@@ -67,7 +71,8 @@ class BeneficiaryLoginControllerTest extends TestCase
         $saudi = User::factory()->patient()->create(['phone' => '966599123456']);
 
         $this->post(route('login'), ['phone' => '0599123456', 'country' => '970'])
-            ->assertViewIs('auth.beneficiary.unknown');
+            ->assertRedirect(route('login.verify'));
+        Notification::assertNothingSent();
         $this->post(route('login'), ['phone' => '0599123456', 'country' => '966'])
             ->assertRedirect(route('login.verify'));
 
@@ -88,34 +93,38 @@ class BeneficiaryLoginControllerTest extends TestCase
 
         $this->from(route('login'))
             ->post(route('login'), ['phone' => '+'.$patient->phone])
-            ->assertRedirect(route('login'))
-            ->assertSessionHasErrors(['send' => 'تعذّر إرسال الرمز على واتساب الآن. حاول بعد قليل، وإن تكرر ذلك تواصل معنا.']);
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
+        // DEC-AUTH-005: a failed send looks like any other request; it is logged and the code is dead.
+        $this->assertNotNull(OneTimeCode::firstWhere('user_id', $patient->id)->invalidated_at);
 
         // Security review after PH-WA-7: the raw exception, whose message carries Meta's
         // answer, is no longer reported; a fixed line with the HTTP status is logged instead.
         Exceptions::assertNotReported(RequestException::class);
         $this->assertContains(['WhatsApp: the code could not be sent.', ['http_status' => 400, 'meta_code' => null]], $logged);
-        $this->get(route('login.verify'))->assertRedirect(route('login'));
     }
 
-    public function test_unregistered_number_shows_whatsapp_registration_without_sending_a_code(): void
+    public function test_unregistered_number_gets_the_same_code_screen_without_a_code(): void
     {
         Notification::fake();
 
         $this->post(route('login'), ['phone' => '0500000000'])
-            ->assertOk()
-            ->assertViewIs('auth.beneficiary.unknown')
-            ->assertSee('هذا الرقم غير مسجّل لدينا');
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
+        $this->get(route('login.verify'))->assertOk()->assertSee('إن كان الرقم')->assertDontSee('غير مسجّل لدينا');
 
         Notification::assertNothingSent();
+        $this->assertSame(0, OneTimeCode::count());
     }
 
     public function test_staff_number_is_treated_as_unregistered_on_beneficiary_login(): void
     {
+        Notification::fake();
         $guide = User::factory()->create();
 
         $this->post(route('login'), ['phone' => $guide->phone])
-            ->assertViewIs('auth.beneficiary.unknown');
+            ->assertRedirect(route('login.verify'));
+        Notification::assertNothingSent();
     }
 
     public function test_suspended_beneficiary_cannot_request_a_code(): void
@@ -125,7 +134,8 @@ class BeneficiaryLoginControllerTest extends TestCase
 
         $this->from(route('login'))
             ->post(route('login'), ['phone' => $patient->phone])
-            ->assertSessionHasErrors(['phone' => 'هذا الحساب غير مفعّل. تواصل معنا عبر واتساب.']);
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
 
         Notification::assertNothingSent();
     }
@@ -185,19 +195,21 @@ class BeneficiaryLoginControllerTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_five_wrong_codes_lock_the_account_even_for_the_right_code(): void
+    public function test_five_wrong_codes_kill_the_code_even_for_the_right_code(): void
     {
         Notification::fake();
         $patient = User::factory()->patient()->create();
         $this->post(route('login'), ['phone' => $patient->phone]);
         $wrong = $this->wrongCode($patient);
+        $dead = ['code' => 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.'];
 
         for ($i = 0; $i < 4; $i++) {
             $this->post(route('login.verify'), ['code' => $wrong]);
         }
 
-        $this->post(route('login.verify'), ['code' => $wrong])->assertViewIs('auth.locked');
-        $this->post(route('login.verify'), ['code' => $this->sentCode($patient)])->assertViewIs('auth.locked');
+        $this->post(route('login.verify'), ['code' => $wrong])->assertSessionHasErrors($dead);
+        $this->post(route('login.verify'), ['code' => $this->sentCode($patient)])->assertSessionHasErrors($dead);
+        $this->assertSame(OneTimeCode::TOO_MANY_ATTEMPTS, OneTimeCode::firstWhere('user_id', $patient->id)->invalidation_reason);
         $this->assertGuest();
     }
 
@@ -304,7 +316,7 @@ class BeneficiaryLoginControllerTest extends TestCase
         $patient = User::factory()->patient()->create();
         OneTimeCode::factory()->for($patient)->create(['code' => '012345']);
 
-        $this->withSession(['auth.pending' => ['user_id' => $patient->id, 'purpose' => CodePurpose::Login->value, 'remember' => true]])
+        $this->withSession(['auth.pending' => ['user_id' => $patient->id, 'purpose' => CodePurpose::Login->value, 'phone' => $patient->phone]])
             ->post(route('login.verify'), ['code' => str_split('012345')])
             ->assertRedirect(route('portal'));
         $this->assertAuthenticatedAs($patient);

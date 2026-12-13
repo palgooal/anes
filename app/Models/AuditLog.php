@@ -44,6 +44,8 @@ class AuditLog extends Model
         // SR-4: the operational result, the version and the review only. Never a reason,
         // a note or a proposal: those stay encrypted in their own tables.
         'session_result' => ['outcome', 'version', 'review'],
+        // Accounts: never a full number, a name or an email (DEC-AUTH-008 shared limit).
+        'account' => ['role', 'status', 'phone_tail', 'patient_id'],
     ];
 
     /**
@@ -51,7 +53,10 @@ class AuditLog extends Model
      *
      * @var list<AuditAction>
      */
-    public const REASON_REQUIRED = [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed];
+    public const REASON_REQUIRED = [
+        AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed,
+        AuditAction::AccountStatusChanged, AuditAction::PhoneChangeRequested, AuditAction::PhoneChangeApproved, AuditAction::PhoneChangeCancelled, AuditAction::StaffPhoneChanged,
+    ];
 
     /**
      * Get the attributes that should be cast.

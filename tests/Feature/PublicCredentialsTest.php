@@ -78,7 +78,7 @@ class PublicCredentialsTest extends TestCase
 
     public function test_the_html_visitors_and_signed_in_users_receive_is_clean(): void
     {
-        foreach (['home', 'login', 'staff.login', 'staff.join', 'password.request'] as $route) {
+        foreach (['home', 'login', 'staff.login', 'password.request'] as $route) {
             $this->assertClean($this->get(route($route))->assertOk()->getContent());
         }
 

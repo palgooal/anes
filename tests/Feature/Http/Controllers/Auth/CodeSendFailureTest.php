@@ -22,9 +22,9 @@ use Tests\TestCase;
  * PH-WA-2 of docs/ANIS-WHATSAPP-SETTINGS-001.md: fail-safe OTP sending
  * (AC-WA-16, AC-WA-19, AC-WA-20, and AC-WA-17 partially). No request ever reaches Meta.
  *
- * AC-WA-17 is covered on the resend path only (/login/resend, /staff/resend). The first
- * request from /login and /staff/login has no 60-second interval today: that is
- * GAP-AUTH-17 / VER-AUTH-09 in docs/ANIS-AUTH-OTP-001.md, not authorised and not tested here.
+ * A beneficiary sees no send failure (DEC-AUTH-005): the code screen is the same whether
+ * the number is registered, suspended, unknown, or the send failed. The failure is logged
+ * and the code is invalidated. Staff, already past their password, still see the message.
  */
 class CodeSendFailureTest extends TestCase
 {
@@ -90,8 +90,8 @@ class CodeSendFailureTest extends TestCase
 
         $this->from(route('login'))
             ->post(route('login'), ['phone' => $patient->phone])
-            ->assertRedirect(route('login'))
-            ->assertSessionHasErrors(['send' => self::SEND_FAILED]);
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
 
         $this->assertInvalidated($patient, CodePurpose::Login, $status);
         $this->assertGuest();
@@ -104,7 +104,8 @@ class CodeSendFailureTest extends TestCase
 
         $this->from(route('login'))
             ->post(route('login'), ['phone' => $patient->phone])
-            ->assertSessionHasErrors(['send' => self::SEND_FAILED]);
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
 
         $this->assertInvalidated($patient, CodePurpose::Login, WhatsAppSendStatus::Blocked);
         Http::assertNothingSent();
@@ -120,7 +121,7 @@ class CodeSendFailureTest extends TestCase
         $this->meta = $meta;
         $this->post(route('login.resend'))
             ->assertRedirect(route('login.verify'))
-            ->assertSessionHasErrors(['send' => self::SEND_FAILED]);
+            ->assertSessionHasNoErrors();
 
         $this->assertInvalidated($patient, CodePurpose::Login, $status);
 
@@ -163,7 +164,7 @@ class CodeSendFailureTest extends TestCase
 
         $this->travel(61)->seconds();
         $this->meta = 'timeout';
-        $this->post(route('login.resend'))->assertSessionHasErrors('send');
+        $this->post(route('login.resend'))->assertSessionHasNoErrors();
         $this->assertCount(2, $this->sentCodes);
 
         // Right after the failure: no new request reaches Meta, and the screen shows the countdown.

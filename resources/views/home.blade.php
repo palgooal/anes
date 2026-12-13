@@ -508,7 +508,7 @@
     </div>
 
     <div class="mt-12 flex flex-col gap-2 border-t border-line pt-6 text-center text-[.8rem] leading-[1.8] text-muted lg:flex-row lg:items-center lg:justify-between lg:text-start">
-      <span>© ٢٠٢٦ خدمة الدعم والمساندة لمرضى الرعاية التلطيفية. جميع الحقوق محفوظة.</span>
+      <span>© ٢٠٢٦ خدمة الدعم والمساندة لمرضى الرعاية التلطيفية. جميع الحقوق محفوظة. · <a class="link" href="{{ route('privacy') }}">سياسة الخصوصية</a></span>
       <span class="lg:max-w-[60ch] lg:text-end">المحتوى التوعوي لا يغني عن سؤال أهل العلم والطبيب المختص.</span>
     </div>
   </div>

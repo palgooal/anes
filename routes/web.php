@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Auth\BeneficiaryLoginController;
 use App\Http\Controllers\Auth\ConfirmPasswordController;
-use App\Http\Controllers\Auth\JoinRequestController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\StaffLoginController;
@@ -11,6 +10,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MyBookingsController;
 use App\Http\Controllers\Staff\Availability\AvailabilityController;
+use App\Http\Controllers\Staff\BeneficiaryAccountController;
+use App\Http\Controllers\Staff\BeneficiaryPhoneChangeController;
 use App\Http\Controllers\Staff\BookingAdminController;
 use App\Http\Controllers\Staff\Catalog\ServiceController;
 use App\Http\Controllers\Staff\Catalog\ServiceEligibilityController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Staff\Catalog\ServiceStatusController;
 use App\Http\Controllers\Staff\SessionResultAdminController;
 use App\Http\Controllers\Staff\SessionResultController;
 use App\Http\Controllers\Staff\TeamController;
+use App\Http\Controllers\Staff\TeamMemberPhoneController;
 use App\Http\Controllers\Staff\TeamMemberStatusController;
 use App\Http\Controllers\Staff\WhatsAppSettingsController;
 use App\Http\Controllers\WhatsAppWebhookController;
@@ -28,6 +30,8 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+// The association approves and publishes the privacy text; until then the page says so (no text is drafted on its behalf).
+Route::view('/privacy', 'privacy')->name('privacy');
 
 /*
 | The website's booking journey (BKE-FR-23): public, rate limited, and refused by
@@ -77,8 +81,6 @@ Route::prefix('staff')->middleware('guest')->group(function () {
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->name('password.update');
 
-    Route::get('/join', [JoinRequestController::class, 'create'])->name('staff.join');
-    Route::post('/join', [JoinRequestController::class, 'store'])->middleware('throttle:login-codes');
 });
 
 Route::middleware('auth')->group(function () {
@@ -88,6 +90,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/portal/bookings', [MyBookingsController::class, 'store'])->middleware(['role:beneficiary', 'throttle:booking-claim'])->name('portal.bookings.store');
     Route::get('/staff/dashboard', [DashboardController::class, 'show'])->middleware('role:staff')->name('staff.dashboard');
     Route::post('/logout', LogoutController::class)->name('logout');
+    Route::post('/logout/everywhere', [LogoutController::class, 'everywhere'])->name('logout.everywhere');
 });
 
 /*
@@ -98,6 +101,21 @@ Route::prefix('staff')->middleware(['auth', 'role:staff', 'can:manage-team'])->g
     Route::post('/team', [TeamController::class, 'store'])->name('staff.team.store');
     Route::delete('/team/{member}', [TeamController::class, 'destroy'])->name('staff.team.destroy');
     Route::patch('/team/{member}/status', [TeamMemberStatusController::class, 'update'])->name('staff.team.status');
+    Route::patch('/team/{member}/phone', TeamMemberPhoneController::class)->name('staff.team.phone');
+});
+
+/*
+| Administration: beneficiary accounts (DEC-AUTH-006). An active administrator; writes
+| re-check it under lock. A number changes only through a verified, approved request.
+*/
+Route::prefix('staff')->middleware(['auth', 'role:staff', 'can:manage-beneficiaries'])->group(function () {
+    Route::get('/beneficiaries', [BeneficiaryAccountController::class, 'index'])->name('staff.beneficiaries.index');
+    Route::post('/beneficiaries', [BeneficiaryAccountController::class, 'store'])->name('staff.beneficiaries.store');
+    Route::get('/beneficiaries/{beneficiary}', [BeneficiaryAccountController::class, 'show'])->name('staff.beneficiaries.show');
+    Route::patch('/beneficiaries/{beneficiary}/status', [BeneficiaryAccountController::class, 'updateStatus'])->name('staff.beneficiaries.status');
+    Route::post('/beneficiaries/{beneficiary}/phone-change', [BeneficiaryPhoneChangeController::class, 'store'])->name('staff.beneficiaries.phone-change.store');
+    Route::post('/beneficiaries/{beneficiary}/phone-change/approve', [BeneficiaryPhoneChangeController::class, 'approve'])->name('staff.beneficiaries.phone-change.approve');
+    Route::post('/beneficiaries/{beneficiary}/phone-change/cancel', [BeneficiaryPhoneChangeController::class, 'cancel'])->name('staff.beneficiaries.phone-change.cancel');
 });
 
 /*

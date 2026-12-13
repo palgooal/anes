@@ -8,7 +8,11 @@ use App\Models\OneTimeCode;
 use App\Models\User;
 use App\Notifications\LoginCodeNotification;
 use App\Notifications\TwoFactorCodeMail;
-use App\Services\Auth\TwoFactorChannels;
+use App\SecurityEventType;
+use App\Services\Auth\OtpLimiter;
+use App\Services\Auth\OtpReservation;
+use App\Services\Auth\SecurityLog;
+use App\Services\Auth\TrustedDevices;
 use App\Services\WhatsApp\WhatsAppUnavailableException;
 use App\WhatsAppMessagePurpose;
 use App\WhatsAppSendStatus;
@@ -18,14 +22,16 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
+use SensitiveParameter;
 use Throwable;
 
 /**
  * Shared steps of the code flows: who is waiting for a code (kept in the session
- * between the two screens), sending it, checking it and locking the account after
- * too many wrong codes.
+ * between the two screens), the issue limits and the lock (OtpLimiter), sending the
+ * code, checking it, and signing in.
  *
  * Beneficiary login codes always go to WhatsApp. The staff two-factor code goes to
  * WhatsApp when it really reaches Meta, otherwise by email (DEC-AUTH-009). That
@@ -46,60 +52,33 @@ trait HandlesOneTimeCodes
 
     private const SESSION_RESTART = 'انتهت جلسة التحقق. سجّل الدخول من جديد.';
 
-    /**
-     * Remember who is signing in, send them a code and go to the code screen.
-     */
-    protected function sendCodeAndContinue(Request $request, User $user, CodePurpose $purpose, bool $remember, string $verifyRoute): RedirectResponse
-    {
-        $pending = [
-            'user_id' => $user->id,
-            'purpose' => $purpose->value,
-            'remember' => $remember,
-        ];
-        $channel = CodeChannel::WhatsApp;
+    private const TOO_SOON = 'انتظر دقيقة قبل طلب رمز جديد.';
 
-        // DEC-AUTH-009: the staff two-factor channel is chosen here, once, before any code exists.
-        if ($purpose === CodePurpose::TwoFactor) {
-            $channel = app(TwoFactorChannels::class)->choose();
+    private const DAILY_LIMIT = 'تعذّر إرسال رمز جديد الآن. حاول لاحقاً.';
 
-            if ($channel === null) {
-                $request->session()->forget(self::PENDING_KEY);
-                Log::warning('Two-factor code: no channel is available (WhatsApp does not send to Meta and no real mailer is configured).');
-
-                return back()->withInput($request->except('password'))->withErrors(['send' => self::NO_CHANNEL]);
-            }
-
-            $pending['channel'] = $channel->value;
-        }
-
-        $request->session()->put(self::PENDING_KEY, $pending);
-
-        if (! $this->sendCode($user, $purpose, $channel)) {
-            $request->session()->forget(self::PENDING_KEY);
-
-            return back()->withInput($request->except('password'))->withErrors(['send' => $this->sendFailedMessage($channel)]);
-        }
-
-        return redirect()->route($verifyRoute);
-    }
+    private const CODE_DEAD = 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.';
 
     /**
-     * Issue and send a code. Returns false (and reports the error) when WhatsApp could not be reached.
+     * Issue and send a code. Returns false (and reports the error) when it could not be sent.
      *
      * Fail-safe (REQ-WA-27, REQ-WA-28): unless Meta accepted the request, the code is
      * invalidated at once, even if the message might still arrive later. Unexpected
-     * errors invalidate the code too, then keep propagating as before.
+     * errors invalidate the code too, then keep propagating as before. $toPhone sends a
+     * beneficiary's code to an approved new number instead of the stored one.
      */
-    protected function sendCode(User $user, CodePurpose $purpose, CodeChannel $channel = CodeChannel::WhatsApp): bool
+    protected function sendCode(User $user, CodePurpose $purpose, CodeChannel $channel = CodeChannel::WhatsApp, ?string $toPhone = null): bool
     {
         if ($channel === CodeChannel::Mail) {
             return $this->sendCodeByMail($user, $purpose);
         }
 
         [$oneTimeCode, $plain] = OneTimeCode::issue($user, $purpose);
+        $notification = new LoginCodeNotification($plain, $oneTimeCode->id, WhatsAppMessagePurpose::fromCodePurpose($purpose));
 
         try {
-            $user->notify(new LoginCodeNotification($plain, $oneTimeCode->id, WhatsAppMessagePurpose::fromCodePurpose($purpose)));
+            $toPhone === null
+                ? $user->notify($notification)
+                : Notification::route('whatsapp', $toPhone)->notify($notification);
         } catch (Throwable $exception) {
             $oneTimeCode->invalidate(WhatsAppSendStatus::fromException($exception));
 
@@ -178,42 +157,15 @@ trait HandlesOneTimeCodes
     }
 
     /**
-     * Ask for a new code on the code screen, at most once a minute.
+     * The pending code screen of this purpose, if any.
+     *
+     * @return array<string, mixed>|null
      */
-    protected function resendCode(Request $request, CodePurpose $purpose, string $loginRoute, string $verifyRoute): RedirectResponse
+    protected function pending(Request $request, CodePurpose $purpose): ?array
     {
-        $user = $this->pendingUser($request, $purpose);
+        $pending = $request->session()->get(self::PENDING_KEY);
 
-        if (! $user) {
-            return redirect()->route($loginRoute);
-        }
-
-        if ($this->codeScreenData($user, $purpose)['resendIn'] > 0) {
-            return redirect()->route($verifyRoute);
-        }
-
-        $channel = CodeChannel::WhatsApp;
-
-        // DEC-AUTH-009: a staff resend uses the channel kept for this code screen, never another one.
-        if ($purpose === CodePurpose::TwoFactor) {
-            $channel = $this->pendingChannel($request);
-
-            if ($channel === null) {
-                $request->session()->forget(self::PENDING_KEY);
-
-                return redirect()->route($loginRoute)->withErrors(['send' => self::SESSION_RESTART]);
-            }
-
-            if (! app(TwoFactorChannels::class)->isAvailable($channel)) {
-                return redirect()->route($verifyRoute)->withErrors(['send' => self::CHANNEL_UNAVAILABLE]);
-            }
-        }
-
-        if (! $this->sendCode($user, $purpose, $channel)) {
-            return redirect()->route($verifyRoute)->withErrors(['send' => $this->sendFailedMessage($channel)]);
-        }
-
-        return redirect()->route($verifyRoute)->with('status', 'أرسلنا رمزاً جديداً.');
+        return is_array($pending) && ($pending['purpose'] ?? null) === $purpose->value ? $pending : null;
     }
 
     /**
@@ -221,24 +173,66 @@ trait HandlesOneTimeCodes
      */
     protected function pendingUser(Request $request, CodePurpose $purpose): ?User
     {
-        $pending = $request->session()->get(self::PENDING_KEY);
+        $userId = $this->pending($request, $purpose)['user_id'] ?? null;
 
-        if (! is_array($pending) || ($pending['purpose'] ?? null) !== $purpose->value) {
-            return null;
-        }
-
-        return User::find($pending['user_id'] ?? null);
+        return $userId === null ? null : User::find($userId);
     }
 
-    protected function codeThrottleKey(User $user): string
+    protected function limiter(): OtpLimiter
     {
-        return 'one-time-code:'.$user->id;
+        return app(OtpLimiter::class);
+    }
+
+    protected function securityLog(): SecurityLog
+    {
+        return app(SecurityLog::class);
     }
 
     /**
-     * Seconds the user is still locked out for after too many wrong codes (0 = not locked).
+     * Reserve one code issue, and log a refusal. Returns null when the code may be issued,
+     * otherwise the refusal.
      */
-    protected function lockedSeconds(string $throttleKey): int
+    protected function reserveIssue(string $subject, CodePurpose $purpose, ?User $user, #[SensitiveParameter] ?string $phone): ?OtpReservation
+    {
+        $reservation = $this->limiter()->reserve($subject);
+
+        if ($reservation->allowed) {
+            $this->securityLog()->record(SecurityEventType::CodeIssued, $user, $phone, ['purpose' => $purpose->value], subject: $phone === null ? $subject : null);
+
+            return null;
+        }
+
+        $this->securityLog()->record(SecurityEventType::CodeRefused, $user, $phone, ['purpose' => $purpose->value, 'reason' => $reservation->refusal], subject: $phone === null ? $subject : null);
+
+        return $reservation;
+    }
+
+    /**
+     * The answer to a refused issue: the lock screen, or a neutral message that says
+     * nothing about the account (REQ-AUTH-27, PND-AUTH-02).
+     */
+    protected function refusedIssue(OtpReservation $reservation, string $retryRoute, string $variant, string $errorKey, ?string $redirectTo = null): RedirectResponse|View
+    {
+        if ($reservation->refusal === OtpReservation::LOCKED) {
+            return $this->lockedView($reservation->seconds, $retryRoute, $variant);
+        }
+
+        // A resend within the minute just shows the code screen again, with its countdown.
+        if ($reservation->refusal === OtpReservation::TOO_SOON && $redirectTo !== null) {
+            return redirect()->route($redirectTo);
+        }
+
+        $message = $reservation->refusal === OtpReservation::TOO_SOON ? self::TOO_SOON : self::DAILY_LIMIT;
+
+        return ($redirectTo === null ? back()->withInput(request()->except('password')) : redirect()->route($redirectTo))
+            ->withErrors([$errorKey => $message]);
+    }
+
+    /**
+     * Seconds the staff password check is still locked for, after five wrong passwords
+     * (0 = not locked).
+     */
+    protected function passwordLockedSeconds(string $throttleKey): int
     {
         return RateLimiter::tooManyAttempts($throttleKey, (int) config('auth.one_time_codes.max_attempts'))
             ? RateLimiter::availableIn($throttleKey)
@@ -255,13 +249,13 @@ trait HandlesOneTimeCodes
     }
 
     /**
-     * Check the submitted code. Returns null on success, otherwise the response to send back.
+     * Check a submitted code against the user's latest code. Returns null on success,
+     * otherwise the response to send back. Five wrong tries kill the code; a killed code
+     * is a strike towards the escalating lock (PND-AUTH-01).
      */
-    protected function checkCode(User $user, CodePurpose $purpose, string $code, string $retryRoute, string $variant): RedirectResponse|View|null
+    protected function checkCode(User $user, CodePurpose $purpose, string $subject, #[SensitiveParameter] string $code, string $retryRoute, string $variant, #[SensitiveParameter] ?string $phone = null): RedirectResponse|View|null
     {
-        $throttleKey = $this->codeThrottleKey($user);
-
-        if ($seconds = $this->lockedSeconds($throttleKey)) {
+        if ($seconds = $this->limiter()->lockedSeconds($subject)) {
             return $this->lockedView($seconds, $retryRoute, $variant);
         }
 
@@ -271,66 +265,78 @@ trait HandlesOneTimeCodes
             // Using the code is one conditional write (PH-WA-8.5): it is refused when the
             // code was invalidated, used or expired since it was read.
             if ($oneTimeCode->consumeIfUsable()) {
-                RateLimiter::clear($throttleKey);
+                $this->limiter()->succeeded($subject);
 
                 return null;
             }
 
-            // No usable code was left: the failure path below answers as it does then.
             $oneTimeCode = null;
         }
 
-        RateLimiter::hit($throttleKey, (int) config('auth.one_time_codes.lockout_seconds'));
+        if ($oneTimeCode === null || $oneTimeCode->isExpired()) {
+            $this->limiter()->wrongAttempt($subject);
 
-        if ($seconds = $this->lockedSeconds($throttleKey)) {
-            return $this->lockedView($seconds, $retryRoute, $variant);
+            return back()->withErrors(['code' => self::CODE_DEAD]);
         }
 
-        $left = RateLimiter::remaining($throttleKey, (int) config('auth.one_time_codes.max_attempts'));
-        $failedSend = ! $oneTimeCode && OneTimeCode::latestIssuedFor($user, $purpose)?->isInvalidated();
-        $message = $failedSend || $oneTimeCode?->isExpired()
-            ? 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.'
-            : 'الرمز غير صحيح. بقي لك '.self::arabicCount($left).'.';
+        $failure = $oneTimeCode->registerFailure();
 
-        return back()->withErrors(['code' => $message]);
+        return $this->wrongCodeAnswer($failure['left'], $failure['killed'], $failure['usable'], $subject, $purpose, $user, $phone, $retryRoute, $variant);
     }
 
     /**
-     * Sign the user in and send them to their own page.
+     * The answer to a wrong code, the same for a real code and for the screen of a number
+     * that receives none (REQ-AUTH-24).
      */
-    protected function completeLogin(Request $request, User $user): RedirectResponse
+    protected function wrongCodeAnswer(int $left, bool $killed, bool $usable, string $subject, CodePurpose $purpose, ?User $user, #[SensitiveParameter] ?string $phone, string $retryRoute, string $variant): RedirectResponse|View
     {
-        $remember = (bool) data_get($request->session()->get(self::PENDING_KEY), 'remember', false);
+        $this->limiter()->wrongAttempt($subject);
 
-        Auth::login($user, $remember);
+        if ($killed) {
+            $this->securityLog()->record(SecurityEventType::CodeKilled, $user, $phone, ['purpose' => $purpose->value], subject: $phone === null ? $subject : null);
+
+            if ($seconds = $this->limiter()->strike($subject)) {
+                $this->securityLog()->record(SecurityEventType::CodeLocked, $user, $phone, ['purpose' => $purpose->value], subject: $phone === null ? $subject : null);
+
+                return $this->lockedView($seconds, $retryRoute, $variant);
+            }
+        }
+
+        if (! $usable) {
+            return back()->withErrors(['code' => self::CODE_DEAD]);
+        }
+
+        return back()->withErrors(['code' => 'الرمز غير صحيح. بقي لك '.self::arabicCount($left).'.']);
+    }
+
+    /**
+     * Sign the user in and send them to their own page. Never a "remember me" cookie
+     * (GAP-AUTH-06 and 07): a staff device may be trusted instead (TrustedDevices).
+     */
+    protected function completeLogin(Request $request, User $user, bool $trustDevice = false): RedirectResponse
+    {
+        Auth::login($user);
         $request->session()->forget(self::PENDING_KEY);
         $request->session()->regenerate();
+
+        if ($user->role->isBeneficiary()) {
+            $this->securityLog()->record(SecurityEventType::BeneficiarySignedIn, $user);
+        } else {
+            $this->securityLog()->record(SecurityEventType::StaffSignedIn, $user, context: ['channel' => $trustDevice === true ? 'code_trust' : 'code']);
+
+            if ($trustDevice) {
+                app(TrustedDevices::class)->grant($user);
+                $this->securityLog()->record(SecurityEventType::TrustGranted, $user);
+            }
+        }
 
         return redirect()->intended(route($user->role->isBeneficiary() ? 'portal' : 'staff.dashboard'));
     }
 
     /**
-     * Data for the code screen: where the code went and when a new one may be requested.
-     * By email, the address is shown masked; on WhatsApp, the last digits of the phone.
-     *
-     * @return array{phone: string, resendIn: int, channel: string, destination: string}
-     */
-    protected function codeScreenData(User $user, CodePurpose $purpose, ?CodeChannel $channel = null): array
-    {
-        $channel ??= CodeChannel::WhatsApp;
-
-        return [
-            'phone' => (string) $user->phone,
-            'resendIn' => OneTimeCode::latestIssuedFor($user, $purpose)?->secondsUntilResend() ?? 0,
-            'channel' => $channel->value,
-            'destination' => $channel === CodeChannel::Mail ? self::maskEmail((string) $user->email) : '',
-        ];
-    }
-
-    /**
      * "h•••@example.com": the first character of the name and the domain only.
      */
-    private static function maskEmail(string $email): string
+    protected static function maskEmail(string $email): string
     {
         $at = strrpos($email, '@');
 
@@ -344,7 +350,7 @@ trait HandlesOneTimeCodes
     /**
      * "محاولة واحدة" / "محاولتان" / "٣ محاولات".
      */
-    private static function arabicCount(int $count): string
+    protected static function arabicCount(int $count): string
     {
         $digits = strtr((string) $count, ['0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤', '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩']);
 

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Hash;
 /**
  * A short numeric code sent on WhatsApp. Only its hash is stored.
  */
-#[Fillable(['user_id', 'purpose', 'code', 'expires_at', 'consumed_at', 'invalidated_at', 'invalidation_reason'])]
+#[Fillable(['user_id', 'purpose', 'code', 'expires_at', 'consumed_at', 'failed_attempts', 'invalidated_at', 'invalidation_reason'])]
 #[Hidden(['code'])]
 class OneTimeCode extends Model
 {
@@ -24,6 +24,9 @@ class OneTimeCode extends Model
 
     /** invalidation_reason when the staff two-factor email could not be sent (DEC-AUTH-009). */
     public const MAIL_FAILED = 'mail_failed';
+
+    /** invalidation_reason after five wrong tries (REQ-AUTH-07). */
+    public const TOO_MANY_ATTEMPTS = 'too_many_attempts';
 
     /**
      * Get the attributes that should be cast.
@@ -143,6 +146,33 @@ class OneTimeCode extends Model
         $availableAt = $this->created_at->addSeconds((int) config('auth.one_time_codes.resend_after_seconds'));
 
         return max(0, (int) ceil(now()->diffInSeconds($availableAt, false)));
+    }
+
+    /**
+     * Count one wrong try against this code (REQ-AUTH-07), in conditional UPDATEs that
+     * parallel requests cannot both pass: the fifth wrong try kills the code, and only
+     * the request whose write killed it is told so (it then counts the strike).
+     *
+     * @return array{left: int, killed: bool, usable: bool}
+     */
+    public function registerFailure(): array
+    {
+        $max = (int) config('auth.one_time_codes.max_attempts');
+        $usable = fn () => static::query()->whereKey($this->getKey())->whereNull('consumed_at')->whereNull('invalidated_at');
+
+        $usable()->where('failed_attempts', '<', $max)->increment('failed_attempts');
+
+        $attempts = (int) static::query()->whereKey($this->getKey())->value('failed_attempts');
+        $killed = $attempts >= $max
+            && $usable()->update(['invalidated_at' => now(), 'invalidation_reason' => self::TOO_MANY_ATTEMPTS, 'updated_at' => now()]) === 1;
+
+        $this->refresh();
+
+        return [
+            'left' => max(0, $max - $attempts),
+            'killed' => $killed,
+            'usable' => $this->invalidated_at === null && $this->consumed_at === null && ! $this->isExpired(),
+        ];
     }
 
     /**

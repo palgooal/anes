@@ -41,4 +41,13 @@ enum AuditAction: string
     case SessionCorrectionApproved = 'session_result.correction_approved';
     case SessionReviewRejected = 'session_result.review_rejected';
     case SessionResultViewed = 'session_result.viewed';
+    // Accounts (DEC-AUTH-006, beneficiary accounts screen). A number is recorded by its
+    // last two digits only.
+    case AccountCreated = 'account.created';
+    case AccountStatusChanged = 'account.status_changed';
+    case PhoneChangeRequested = 'account.phone_change_requested';
+    case PhoneChangeApproved = 'account.phone_change_approved';
+    case PhoneChangeCancelled = 'account.phone_change_cancelled';
+    case PhoneChangeCompleted = 'account.phone_change_completed';
+    case StaffPhoneChanged = 'account.staff_phone_changed';
 }

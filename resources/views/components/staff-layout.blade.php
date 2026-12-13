@@ -20,6 +20,11 @@
         array_splice($tabs, 1, 0, [['key' => 'bk', 'label' => 'الحجوزات', 'url' => route('staff.bookings.index')]]);
     }
 
+    // DEC-AUTH-006: beneficiary accounts, only for whoever manages them.
+    if ($user->can('manage-beneficiaries')) {
+        $tabs[] = ['key' => 'ben', 'label' => 'حسابات المستفيدين', 'url' => route('staff.beneficiaries.index')];
+    }
+
     // REQ-WA-43: only for whoever holds the WhatsApp settings permission.
     if ($user->can('manage-whatsapp')) {
         $tabs[] = ['key' => 'whatsapp', 'label' => 'إعدادات واتساب', 'url' => route('staff.whatsapp')];
@@ -66,6 +71,10 @@
     <form method="POST" action="{{ route('logout') }}">
       @csrf
       <button class="btn btn-g btn-s" type="submit">خروج</button>
+    </form>
+    <form method="POST" action="{{ route('logout.everywhere') }}" data-confirm="سيُسجَّل خروجك من جميع الأجهزة، ويُلغى أي جهاز موثوق. متابعة؟">
+      @csrf
+      <button class="btn btn-g btn-s" type="submit">خروج من كل الأجهزة</button>
     </form>
   </div>
 </div></header>

@@ -55,6 +55,8 @@
       @isset($footer)
         <div class="mt-8 grid gap-4">{{ $footer }}</div>
       @endisset
+
+      <p class="mt-8 text-center text-[.8rem] text-muted"><a class="link" href="{{ route('privacy') }}">سياسة الخصوصية</a></p>
     </div>
   </main>
 

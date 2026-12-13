@@ -18,7 +18,7 @@ class StaffLoginRequest extends FormRequest
         return [
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
-            'remember' => ['nullable', 'boolean'],
+            'trust_device' => ['nullable', 'boolean'],
         ];
     }
 

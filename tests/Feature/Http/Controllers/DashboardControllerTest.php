@@ -108,8 +108,8 @@ class DashboardControllerTest extends TestCase
                 'غيّر كلمة المرور', 'ابدأ الجلسة', 'انضم إلى الجلسة', 'أسئلتي', 'data-a=', 'app-config', '<textarea', 'type="password"'] as $removed) {
                 $this->assertStringNotContainsString($removed, $html, $role->value.': '.$removed);
             }
-            // The only form is signing out.
-            $this->assertSame(1, substr_count($html, '<form'), $role->value);
+            // The only forms are signing out, here and on every device (DEC-AUTH-004).
+            $this->assertSame(2, substr_count($html, '<form'), $role->value);
             $this->assertStringNotContainsString('dashboard.js', $html);
         }
     }

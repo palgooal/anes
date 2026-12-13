@@ -116,6 +116,9 @@ class AppServiceProvider extends ServiceProvider
         /** Session results of one's own sessions (SR-3): an active provider; SessionResults checks the booking under lock. */
         Gate::define('record-session-results', fn (User $user): bool => $user->isActive() && $user->role->canProvideServices());
 
+        /** Beneficiary accounts, their status and number changes (DEC-AUTH-006): an active administrator; writes re-check it under lock. */
+        Gate::define('manage-beneficiaries', fn (User $user): bool => $user->role === UserRole::Admin && $user->isActive());
+
         View::share('waNumber', config('services.whatsapp.number'));
     }
 }

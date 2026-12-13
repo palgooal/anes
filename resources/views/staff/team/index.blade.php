@@ -76,6 +76,17 @@
                       <input type="hidden" name="status" value="suspended">
                       <button class="btn btn-g btn-s" type="submit">إيقاف</button>
                     </form>
+                    <details class="w-full">
+                      <summary class="link small">تغيير الرقم</summary>
+                      <form method="POST" action="{{ route('staff.team.phone', $member) }}" class="mt-2 grid gap-2" novalidate>
+                        @csrf @method('PATCH')
+                        <input type="hidden" name="country" value="{{ $countries[0] }}">
+                        <input name="phone" dir="ltr" inputmode="tel" placeholder="الرقم الجديد 05XXXXXXXX" autocomplete="off" required aria-label="الرقم الجديد">
+                        <input name="reason" placeholder="السبب وكيف تحققت من الهوية" required aria-label="السبب وطريقة التحقق">
+                        <label class="flex items-start gap-2 small"><input type="checkbox" name="identity_verified" value="1"> تحققت من هوية العضو تحققاً موثوقاً.</label>
+                        <button class="btn btn-g btn-s justify-self-start" type="submit">غيّر الرقم وأنهِ جلساته</button>
+                      </form>
+                    </details>
                     @break
                   @case(\App\AccountStatus::Suspended)
                     <form method="POST" action="{{ route('staff.team.status', $member) }}">

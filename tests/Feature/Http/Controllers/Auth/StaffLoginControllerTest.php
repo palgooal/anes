@@ -79,11 +79,12 @@ class StaffLoginControllerTest extends TestCase
         $admin = User::factory()->admin()->create();
         $this->post(route('staff.login'), ['email' => $admin->email, 'password' => 'password', 'remember' => '1']);
 
+        // GAP-AUTH-06: no "remember me" cookie, whatever the form sends.
         $this->post(route('staff.verify'), ['code' => $this->sentCode($admin)])
-            ->assertRedirect(route('staff.dashboard'));
+            ->assertRedirect(route('staff.dashboard'))
+            ->assertCookieMissing(Auth::guard()->getRecallerName());
 
         $this->assertAuthenticatedAs($admin);
-        $this->assertNotNull(Auth::user()->getRememberToken());
     }
 
     public function test_wrong_two_factor_code_keeps_the_user_signed_out(): void

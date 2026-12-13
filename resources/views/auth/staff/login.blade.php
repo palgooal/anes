@@ -33,11 +33,10 @@
       <span class="err" role="alert">@error('password'){{ $message }}@enderror</span>
     </div>
     <label class="flex cursor-pointer items-center gap-2.5 text-[.9rem]">
-      <input type="checkbox" name="remember" value="1" class="size-[18px] accent-role" @checked(old('remember'))>
-      تذكّرني على هذا الجهاز
+      <input type="checkbox" name="trust_device" value="1" class="size-[18px] accent-role" @checked(old('trust_device'))>
+      ثق بهذا الجهاز ٣٠ يوماً (يُطلب رمز التحقق مرة واحدة، وكلمة المرور دائماً)
     </label>
     <button class="btn btn-primary w-full" type="submit">دخول</button>
-    <p class="text-center text-[.88rem] text-muted">مرشد أو مستشار جديد؟ <a class="link" href="{{ route('staff.join') }}">اطلب الانضمام إلى الفريق</a></p>
   </form>
 
   <x-slot:footer>

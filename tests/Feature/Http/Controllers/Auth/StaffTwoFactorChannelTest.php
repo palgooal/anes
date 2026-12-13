@@ -369,19 +369,20 @@ class StaffTwoFactorChannelTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_five_wrong_mailed_codes_lock_the_account(): void
+    public function test_five_wrong_mailed_codes_kill_the_code(): void
     {
         Notification::fake();
         $guide = User::factory()->create();
         $this->signIn($guide);
         $wrong = $this->mailedCode($guide) === '000000' ? '111111' : '000000';
+        $dead = ['code' => 'انتهت صلاحية الرمز. اطلب رمزاً جديداً.'];
 
         for ($i = 0; $i < 4; $i++) {
             $this->post(route('staff.verify'), ['code' => $wrong])->assertSessionHasErrors('code');
         }
 
-        $this->post(route('staff.verify'), ['code' => $wrong])->assertViewIs('auth.locked');
-        $this->post(route('staff.verify'), ['code' => $this->mailedCode($guide)])->assertViewIs('auth.locked');
+        $this->post(route('staff.verify'), ['code' => $wrong])->assertSessionHasErrors($dead);
+        $this->post(route('staff.verify'), ['code' => $this->mailedCode($guide)])->assertSessionHasErrors($dead);
         $this->assertGuest();
     }
 
@@ -452,8 +453,10 @@ class StaffTwoFactorChannelTest extends TestCase
         Mail::fake();
         $patient = User::factory()->patient()->create();
 
+        // DEC-AUTH-005: the beneficiary sees the same code screen; the failure is logged only.
         $this->from(route('login'))->post(route('login'), ['phone' => $patient->phone])
-            ->assertSessionHasErrors(['send' => self::WHATSAPP_FAILED]);
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
 
         Mail::assertNothingOutgoing();
         $this->assertSame(WhatsAppSendStatus::Blocked->value, OneTimeCode::sole()->invalidation_reason);

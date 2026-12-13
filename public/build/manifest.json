@@ -1,6 +1,6 @@
 {
   "resources/css/auth.css": {
-    "file": "assets/auth-B9ogO0CT.css",
+    "file": "assets/auth-D5tmv9H4.css",
     "name": "auth",
     "names": [
       "auth.css"
@@ -9,7 +9,7 @@
     "isEntry": true
   },
   "resources/css/dashboard.css": {
-    "file": "assets/dashboard-B1Zyr6Fv.css",
+    "file": "assets/dashboard-B8MyEu-T.css",
     "name": "dashboard",
     "names": [
       "dashboard.css"
@@ -27,13 +27,13 @@
     "isEntry": true
   },
   "resources/js/auth.js": {
-    "file": "assets/auth-B2BV8fYw.js",
+    "file": "assets/auth-DoBxqNDh.js",
     "name": "auth",
     "src": "resources/js/auth.js",
     "isEntry": true
   },
   "resources/js/site.js": {
-    "file": "assets/site-BjzCudTX.js",
+    "file": "assets/site-DqiiNPTA.js",
     "name": "site",
     "src": "resources/js/site.js",
     "isEntry": true

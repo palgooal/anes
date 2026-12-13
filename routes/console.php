@@ -13,6 +13,9 @@ Artisan::command('inspire', function () {
 // scheduler on the server (EXT-WA-06) and a shared cache store with locks.
 Schedule::command('whatsapp:check-tokens')->dailyAt('03:17')->withoutOverlapping(30)->onOneServer();
 
+// DEC-AUTH-008: the security log is kept 90 days (reviewable); expired sign-in data goes too.
+Schedule::command('security-events:prune')->dailyAt('03:41')->withoutOverlapping(30)->onOneServer();
+
 // Registered for the local fallback demonstration only: a task that runs within the
 // minute would keep the production cron busy.
 if (app(DemoCodeFile::class)->isEnabled()) {

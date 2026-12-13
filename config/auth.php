@@ -132,12 +132,48 @@ return [
     */
     'phone_countries' => explode(',', (string) env('AUTH_PHONE_COUNTRIES', '966')),
 
+    /*
+    | Codes (DEC-AUTH-002, DEC-AUTH-003, PND-AUTH-01): five wrong tries kill a code;
+    | ten codes per number (or staff account) and purpose in 24 rolling hours, one a
+    | minute at most; three killed codes within 24 hours lock 15 minutes, then one hour,
+    | then 24 hours. A sign-in, or 24 hours without a failure, starts over.
+    | `lockout_seconds` is the staff password lock (five wrong passwords).
+    */
     'one_time_codes' => [
         'length' => 6,
         'expires_minutes' => 5,
         'resend_after_seconds' => 60,
         'max_attempts' => 5,
         'lockout_seconds' => 900,
+        'daily_limit' => 10,
+        'window_hours' => 24,
+        'strikes_to_lock' => 3,
+        'lock_minutes' => [15, 60, 1440],
+    ],
+
+    /*
+    | A staff device trusted after a full sign-in: 30 days from the grant, never
+    | renewed, and it spares the two-factor code only (DEC-AUTH-004, PND-AUTH-06).
+    */
+    'trusted_devices' => [
+        'days' => 30,
+        'cookie' => 'anis_trusted_device',
+    ],
+
+    /*
+    | The minimal security log (DEC-AUTH-008): 90 days for now, to be reviewed against
+    | the association's approved retention policy.
+    */
+    'security_events' => [
+        'retention_days' => 90,
+    ],
+
+    /*
+    | An approved number change waits this long for the beneficiary to confirm the new
+    | number with a code (DEC-AUTH-006).
+    */
+    'phone_changes' => [
+        'approval_hours' => 72,
     ],
 
 ];
