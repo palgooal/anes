@@ -107,7 +107,11 @@ class AuditLogRecordTest extends TestCase
         $admin = User::factory()->admin()->create();
 
         foreach (AuditAction::cases() as $action) {
-            $needsReason = in_array($action, [AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed], true);
+            // The launch hardening added the account and phone actions (PND-AUTH-09 to 11).
+            $needsReason = in_array($action, [
+                AuditAction::ServiceDeactivated, AuditAction::EligibilityRevoked, AuditAction::BookingCancelled, AuditAction::BookingException24h, AuditAction::SessionResultViewed,
+                AuditAction::AccountStatusChanged, AuditAction::PhoneChangeRequested, AuditAction::PhoneChangeApproved, AuditAction::PhoneChangeCancelled, AuditAction::StaffPhoneChanged,
+            ], true);
 
             foreach ([null, 'سبب تشغيلي عام للاختبار.'] as $reason) {
                 $valid = $needsReason === ($reason !== null);

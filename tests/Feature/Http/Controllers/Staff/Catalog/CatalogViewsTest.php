@@ -73,14 +73,14 @@ class CatalogViewsTest extends TestCase
     {
         $page = $this->actingAs($this->admin)->get(route('staff.team'))->assertOk();
 
-        foreach (['staff.dashboard', 'staff.bookings.index', 'staff.team', 'staff.services.index', 'staff.whatsapp'] as $route) {
+        foreach (['staff.dashboard', 'staff.bookings.index', 'staff.team', 'staff.services.index', 'staff.beneficiaries.index', 'staff.whatsapp'] as $route) {
             $page->assertSee('href="'.route($route).'"', false);
         }
 
-        $page->assertSeeInOrder(['نظرة عامة', 'الحجوزات', 'الفريق', 'الخدمات ومقدمو الخدمة', 'إعدادات واتساب']);
+        $page->assertSeeInOrder(['نظرة عامة', 'الحجوزات', 'الفريق', 'الخدمات ومقدمو الخدمة', 'حسابات المستفيدين', 'إعدادات واتساب']);
         $tabs = substr($page->getContent(), strpos($page->getContent(), '<nav class="tabs"'));
         $tabs = substr($tabs, 0, strpos($tabs, '</nav>'));
-        $this->assertSame(5, substr_count($tabs, '<a '));
+        $this->assertSame(6, substr_count($tabs, '<a '));
     }
 
     // --- Service list ----------------------------------------------------------------------

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\WhatsApp;
 
+use App\CodePurpose;
+use App\Models\OneTimeCode;
 use App\Models\User;
 use App\Models\WhatsAppSetting;
 use App\Notifications\LoginCodeNotification;
@@ -248,18 +250,20 @@ class WhatsAppSettingsTest extends TestCase
         User::factory()->patient()->create()->notify(new LoginCodeNotification('123456'));
     }
 
-    public function test_blocked_sending_shows_the_existing_failure_message_on_login(): void
+    public function test_blocked_sending_sends_nothing_and_shows_the_usual_code_screen_on_login(): void
     {
         WhatsAppSetting::factory()->mode(WhatsAppMode::Disabled)->create();
         $patient = User::factory()->patient()->create();
 
+        // The failure stays silent on screen (REQ-AUTH-24): the number is not revealed.
         $this->from(route('login'))
             ->post(route('login'), ['phone' => $patient->phone])
-            ->assertRedirect(route('login'))
-            ->assertSessionHasErrors('send');
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
 
         Http::assertNothingSent();
         $this->assertGuest();
+        $this->assertNull(OneTimeCode::latestFor($patient, CodePurpose::Login));
     }
 
     public function test_channel_and_command_do_not_read_the_whatsapp_config_directly(): void

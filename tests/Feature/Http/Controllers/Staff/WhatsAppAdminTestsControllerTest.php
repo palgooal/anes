@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http\Controllers\Staff;
 
+use App\CodePurpose;
 use App\Models\OneTimeCode;
 use App\Models\User;
 use App\Models\WhatsAppMessageLog;
@@ -606,8 +607,10 @@ class WhatsAppAdminTestsControllerTest extends TestCase
         auth()->logout();
 
         $patient = User::factory()->patient()->create();
-        $this->post(route('login'), ['phone' => $patient->phone])->assertSessionHasErrors('send');
+        // Blocked like any send, silently on screen (REQ-AUTH-24), and the code is unusable.
+        $this->post(route('login'), ['phone' => $patient->phone])->assertRedirect(route('login.verify'))->assertSessionHasNoErrors();
 
+        $this->assertNull(OneTimeCode::latestFor($patient, CodePurpose::Login));
         $this->assertCount(1, $this->messageRequests);
         $this->assertSame(WhatsAppMode::Disabled, WhatsAppSetting::sole()->mode);
     }

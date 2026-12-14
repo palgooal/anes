@@ -357,7 +357,7 @@ class MeetingLinkTest extends TestCase
         $this->link($this->booking());
 
         try {
-            Artisan::call('migrate:rollback', ['--step' => 1, '--force' => true]);
+            Artisan::call('migrate:rollback', $this->rollbackOnly('2026_12_03_214840_create_booking_meeting_links_table'));
             $this->fail('The rollback must be refused.');
         } catch (RuntimeException $refused) {
             $this->assertStringContainsString('Rollback refused', $refused->getMessage());

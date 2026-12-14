@@ -375,6 +375,19 @@ class WebhookStatusTest extends TestCase
         $this->assertFalse($code->fresh()->consumeIfUsable());
     }
 
+    public function test_a_pending_session_without_the_number_is_refused_and_leaves_the_code_unused(): void
+    {
+        $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
+        [$code, $plain] = OneTimeCode::issue($patient, CodePurpose::Login);
+        // The shape from before the unified sign-in: no number kept in the session.
+        $this->withSession(['auth.pending' => ['user_id' => $patient->id, 'purpose' => CodePurpose::Login->value]]);
+
+        $this->post(route('login.verify'), ['code' => $plain])->assertRedirect(route('login'));
+
+        $this->assertGuest();
+        $this->assertNull($code->fresh()->consumed_at);
+    }
+
     public function test_a_refused_use_counts_as_a_failed_attempt(): void
     {
         [$patient, $plain, $code] = $this->beneficiaryOnCodeScreen();
@@ -427,7 +440,8 @@ class WebhookStatusTest extends TestCase
     {
         $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
         [$code, $plain] = OneTimeCode::issue($patient, CodePurpose::Login);
-        $this->withSession(['auth.pending' => ['user_id' => $patient->id, 'purpose' => CodePurpose::Login->value]]);
+        // The pending code screen as the unified sign-in keeps it: the number and the account.
+        $this->withSession(['auth.pending' => ['purpose' => CodePurpose::Login->value, 'phone' => $patient->phone, 'user_id' => $patient->id]]);
 
         return [$patient, $plain, $code];
     }

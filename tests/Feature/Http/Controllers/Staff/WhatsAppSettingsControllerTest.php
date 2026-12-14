@@ -769,7 +769,9 @@ class WhatsAppSettingsControllerTest extends TestCase
 
         $this->assertSame(1, WhatsAppSettingsAudit::count());
         $this->assertSame(365, config('whatsapp.retention.settings_audit_days'));
-        $this->assertFalse(collect(app(Schedule::class)->events())->contains(fn ($event) => str_contains((string) $event->command, 'prune')));
+        // No scheduled command prunes the WhatsApp tables: only the security log is pruned (DEC-AUTH-008).
+        $this->assertSame([], collect(app(Schedule::class)->events())->map(fn ($event) => (string) $event->command)
+            ->filter(fn (string $command) => str_contains($command, 'prune') && ! str_ends_with($command, 'security-events:prune'))->values()->all());
     }
 
     private function asConfirmedAdmin(?User $admin = null): static

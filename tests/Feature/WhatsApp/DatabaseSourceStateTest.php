@@ -5,6 +5,7 @@ namespace Tests\Feature\WhatsApp;
 use App\Models\User;
 use App\Models\WhatsAppSetting;
 use App\Models\WhatsAppSettingsAudit;
+use App\Services\Auth\EarlyResponse;
 use App\Services\WhatsApp\AdminTestCodes;
 use App\Services\WhatsApp\WhatsAppConfig;
 use App\Services\WhatsApp\WhatsAppSettings;
@@ -160,6 +161,7 @@ class DatabaseSourceStateTest extends TestCase
     {
         $this->app->detectEnvironment(fn () => $environment);
         $this->withoutMiddleware(PreventRequestForgery::class);
+        $this->serverFinishesResponsesEarly();
 
         $this->sendLoginCode();
 
@@ -183,6 +185,7 @@ class DatabaseSourceStateTest extends TestCase
     {
         $this->app->detectEnvironment(fn () => $environment);
         $this->withoutMiddleware(PreventRequestForgery::class);
+        $this->serverFinishesResponsesEarly();
         $admin = User::factory()->admin()->create();
         $this->asConfirmedAdmin($admin)->post(route('staff.whatsapp.take-over'), ['confirm' => '1']);
         $this->assertOtpStillOnEnv(1);
@@ -293,5 +296,15 @@ class DatabaseSourceStateTest extends TestCase
     {
         return $this->actingAs($admin ?? User::factory()->admin()->create())
             ->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+    }
+
+    /**
+     * The web server closes the response before the code is sent (LIM-AUTH-01), as the
+     * production hosting must; the command line cannot, so it is simulated here. What
+     * happens without it is tested in DeferredCodeDeliveryTest.
+     */
+    private function serverFinishesResponsesEarly(): void
+    {
+        $this->partialMock(EarlyResponse::class, fn ($mock) => $mock->shouldReceive('isSupported')->andReturnTrue());
     }
 }

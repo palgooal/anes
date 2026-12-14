@@ -35,6 +35,22 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * Options for migrate:rollback that roll back this one migration and nothing else:
+     * enough steps to reach it, and only its file. Migrations added after it are left
+     * as they are, so the test checks the migration it names whatever comes later.
+     *
+     * @return array{'--step': int, '--path': string, '--force': true}
+     */
+    protected function rollbackOnly(string $migration): array
+    {
+        return [
+            '--step' => DB::table('migrations')->where('migration', '>=', $migration)->count(),
+            '--path' => 'database/migrations/'.$migration.'.php',
+            '--force' => true,
+        ];
+    }
+
+    /**
      * Run the lazy database refresh now, in the environment the suite runs in.
      *
      * LazilyRefreshDatabase migrates on the first query. A test that switches the

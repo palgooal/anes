@@ -19,6 +19,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -95,7 +96,8 @@ class MessageLogTest extends TestCase
         $this->meta = 'reject';
         $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
 
-        $this->post(route('login'), ['phone' => $patient->phone])->assertSessionHasErrors('send');
+        $this->assertSameAnswerAsASentCode($this->post(route('login'), ['phone' => $patient->phone]));
+        $this->assertCodeInvalidated($patient);
 
         $log = WhatsAppMessageLog::sole();
         $this->assertSame(WhatsAppSendStatus::Rejected, $log->send_status);
@@ -110,7 +112,8 @@ class MessageLogTest extends TestCase
         $this->meta = 'server-error';
         $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
 
-        $this->post(route('login'), ['phone' => $patient->phone])->assertSessionHasErrors('send');
+        $this->assertSameAnswerAsASentCode($this->post(route('login'), ['phone' => $patient->phone]));
+        $this->assertCodeInvalidated($patient);
 
         $log = WhatsAppMessageLog::sole();
         $this->assertSame(WhatsAppSendStatus::Uncertain, $log->send_status);
@@ -123,7 +126,8 @@ class MessageLogTest extends TestCase
         $this->meta = 'timeout';
         $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
 
-        $this->post(route('login'), ['phone' => $patient->phone])->assertSessionHasErrors('send');
+        $this->assertSameAnswerAsASentCode($this->post(route('login'), ['phone' => $patient->phone]));
+        $this->assertCodeInvalidated($patient);
 
         $log = WhatsAppMessageLog::sole();
         $this->assertSame(WhatsAppSendStatus::Uncertain, $log->send_status);
@@ -138,7 +142,8 @@ class MessageLogTest extends TestCase
         WhatsAppSetting::sole()->update(['mode' => WhatsAppMode::Disabled]);
         $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
 
-        $this->post(route('login'), ['phone' => $patient->phone])->assertSessionHasErrors('send');
+        $this->assertSameAnswerAsASentCode($this->post(route('login'), ['phone' => $patient->phone]));
+        $this->assertCodeInvalidated($patient);
 
         $log = WhatsAppMessageLog::sole();
         $this->assertSame(WhatsAppSendStatus::Blocked, $log->send_status);
@@ -213,6 +218,8 @@ class MessageLogTest extends TestCase
             $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
             $this->post(route('login'), ['phone' => $patient->phone]);
             $patient->forceDelete();
+            // The resend interval is per number (PND-AUTH-01): each outcome is a minute apart.
+            $this->travel(61)->seconds();
         }
 
         $stored = json_encode(DB::table('whatsapp_message_logs')->get());
@@ -249,9 +256,8 @@ class MessageLogTest extends TestCase
         $this->meta = 'reject';
         $patient = User::factory()->patient()->create(['phone' => self::RECIPIENT]);
 
-        $this->from(route('login'))
-            ->post(route('login'), ['phone' => $patient->phone])
-            ->assertSessionHasErrors(['send' => 'تعذّر إرسال الرمز على واتساب الآن. حاول بعد قليل، وإن تكرر ذلك تواصل معنا.']);
+        // The failure stays silent on screen (REQ-AUTH-24) whether or not the log works.
+        $this->assertSameAnswerAsASentCode($this->from(route('login'))->post(route('login'), ['phone' => $patient->phone]));
 
         $this->assertSame(WhatsAppSendStatus::Rejected->value, OneTimeCode::latestIssuedFor($patient, CodePurpose::Login)->invalidation_reason);
     }
@@ -322,7 +328,31 @@ class MessageLogTest extends TestCase
     {
         $commands = collect(app(Schedule::class)->events())->map(fn ($event) => (string) $event->command);
 
-        $this->assertFalse($commands->contains(fn (string $command) => str_contains($command, 'prune')));
+        // The only scheduled pruning is the security log's (DEC-AUTH-008, 90 days), which
+        // touches no WhatsApp table; model:prune, which would reach this log, is not scheduled.
+        $pruning = $commands->filter(fn (string $command) => str_contains($command, 'prune'))->values();
+        $this->assertCount(1, $pruning);
+        $this->assertStringEndsWith("'artisan' security-events:prune", str_replace('"', "'", $pruning[0]));
+    }
+
+    /**
+     * A failed send answers like a sent code: the code screen, no error, so the screen
+     * never tells whether the number is registered (REQ-AUTH-24, DEC-AUTH-005).
+     */
+    private function assertSameAnswerAsASentCode(TestResponse $response): void
+    {
+        $response->assertRedirect(route('login.verify'))->assertSessionHasNoErrors();
+    }
+
+    /**
+     * The code of a failed send can never be used (REQ-WA-27).
+     */
+    private function assertCodeInvalidated(User $patient): void
+    {
+        $code = OneTimeCode::latestIssuedFor($patient, CodePurpose::Login);
+
+        $this->assertNotNull($code->invalidated_at);
+        $this->assertNull(OneTimeCode::latestFor($patient, CodePurpose::Login));
     }
 
     /**

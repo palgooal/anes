@@ -27,8 +27,9 @@ use Tests\TestCase;
  * Security review after PH-WA-7: a failed WhatsApp send never writes Meta's answer,
  * the request URL, a phone number, a code or a token to the application log, even
  * when Meta echoes them back. Only the HTTP status and Meta's numeric error code are
- * kept. What the user sees, the number of requests and the invalidation of the code
- * do not change. Every value here is a placeholder.
+ * kept. The number of requests and the invalidation of the code do not change; the
+ * screen is the code screen, as for a sent code (REQ-AUTH-24). Every value here is a
+ * placeholder.
  */
 class SendFailureLoggingTest extends TestCase
 {
@@ -39,8 +40,6 @@ class SendFailureLoggingTest extends TestCase
     private const TOKEN_LIKE = 'EAAGm0PX4ZCpsBAKZCZBfakefakefake0000';
 
     private const PHONE_NUMBER_ID = '1122334455';
-
-    private const SEND_FAILED = 'تعذّر إرسال الرمز على واتساب الآن. حاول بعد قليل، وإن تكرر ذلك تواصل معنا.';
 
     private string $logFile;
 
@@ -99,8 +98,8 @@ class SendFailureLoggingTest extends TestCase
 
         $this->from(route('login'))
             ->post(route('login'), ['phone' => '+'.self::PHONE])
-            ->assertRedirect(route('login'))
-            ->assertSessionHasErrors(['send' => self::SEND_FAILED]);
+            ->assertRedirect(route('login.verify'))
+            ->assertSessionHasNoErrors();
 
         $this->assertCount(1, $this->codes);
         $this->assertContains(['WhatsApp: the code could not be sent.', ['http_status' => 400, 'meta_code' => 131030]], $this->logged);
@@ -115,9 +114,10 @@ class SendFailureLoggingTest extends TestCase
         $this->answer = fn () => Http::response('<html>bad gateway '.self::PHONE.'</html>', 502);
         User::factory()->patient()->create(['phone' => self::PHONE]);
 
-        $this->post(route('login'), ['phone' => '+'.self::PHONE])->assertSessionHasErrors(['send' => self::SEND_FAILED]);
+        $this->post(route('login'), ['phone' => '+'.self::PHONE])->assertRedirect(route('login.verify'))->assertSessionHasNoErrors();
 
         $this->assertContains(['WhatsApp: the code could not be sent.', ['http_status' => 502, 'meta_code' => null]], $this->logged);
+        $this->assertNull(OneTimeCode::latestFor(User::firstWhere('phone', self::PHONE), CodePurpose::Login));
         $this->assertNothingSensitiveLogged($this->codes[0]);
     }
 
@@ -126,7 +126,7 @@ class SendFailureLoggingTest extends TestCase
         $this->answer = fn () => throw new ConnectionException('cURL error 28: timed out for https://graph.facebook.com/v23.0/'.self::PHONE_NUMBER_ID.'/messages (code '.end($this->codes).')');
         $patient = User::factory()->patient()->create(['phone' => self::PHONE]);
 
-        $this->post(route('login'), ['phone' => '+'.self::PHONE])->assertSessionHasErrors(['send' => self::SEND_FAILED]);
+        $this->post(route('login'), ['phone' => '+'.self::PHONE])->assertRedirect(route('login.verify'))->assertSessionHasNoErrors();
 
         $this->assertCount(1, $this->codes);
         $this->assertContains(['WhatsApp: the code could not be sent.', ['error' => 'connection_error']], $this->logged);
@@ -141,9 +141,10 @@ class SendFailureLoggingTest extends TestCase
         WhatsAppSetting::factory()->mode(WhatsAppMode::Disabled)->create(['database_source_activated_at' => '2026-11-19 09:00:00']);
         User::factory()->patient()->create(['phone' => self::PHONE]);
 
-        $this->post(route('login'), ['phone' => '+'.self::PHONE])->assertSessionHasErrors(['send' => self::SEND_FAILED]);
+        $this->post(route('login'), ['phone' => '+'.self::PHONE])->assertRedirect(route('login.verify'))->assertSessionHasNoErrors();
 
         $this->assertSame([], $this->codes);
+        $this->assertNull(OneTimeCode::latestFor(User::firstWhere('phone', self::PHONE), CodePurpose::Login));
         $this->assertStringContainsString('WhatsApp sending is blocked (disabled)', (string) file_get_contents($this->logFile));
         $this->assertNothingSensitiveLogged(null);
     }
