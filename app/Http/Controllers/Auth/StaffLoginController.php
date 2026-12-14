@@ -152,8 +152,8 @@ class StaffLoginController extends Controller
             return redirect()->route('staff.verify')->withErrors(['send' => self::CHANNEL_UNAVAILABLE]);
         }
 
-        if ($refusal = $this->reserveIssue($this->subject($user), CodePurpose::TwoFactor, $user, null)) {
-            return $this->refusedIssue($refusal, 'staff.login', 'staff', 'send', 'staff.verify');
+        if (! ($reservation = $this->reserveIssue($this->subject($user), CodePurpose::TwoFactor, $user, null))->allowed) {
+            return $this->refusedIssue($reservation, 'staff.login', 'staff', 'send', 'staff.verify');
         }
 
         if (! $this->sendCode($user, CodePurpose::TwoFactor, $channel)) {
@@ -201,8 +201,8 @@ class StaffLoginController extends Controller
             return redirect()->route('staff.verify');
         }
 
-        if ($refusal = $this->reserveIssue($subject, CodePurpose::TwoFactor, $user, null)) {
-            return $this->refusedIssue($refusal, 'staff.login', 'staff', 'credentials');
+        if (! ($reservation = $this->reserveIssue($subject, CodePurpose::TwoFactor, $user, null))->allowed) {
+            return $this->refusedIssue($reservation, 'staff.login', 'staff', 'credentials');
         }
 
         $request->session()->put(self::PENDING_KEY, [

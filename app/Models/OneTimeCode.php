@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Hash;
+use SensitiveParameter;
 
 /**
  * A short numeric code sent on WhatsApp. Only its hash is stored.
@@ -24,6 +25,15 @@ class OneTimeCode extends Model
 
     /** invalidation_reason when the staff two-factor email could not be sent (DEC-AUTH-009). */
     public const MAIL_FAILED = 'mail_failed';
+
+    /**
+     * A bcrypt hash of a random value at the default cost (12, BCRYPT_ROUNDS in
+     * .env.example), checked by rehearseWrongCode(). It matches no code.
+     */
+    /** @var array<int, string> */
+    private static array $rehearsalHashes = [];
+
+    private const REHEARSAL_HASH = '$2y$12$nyPU9nu.crY/w..50RtMRON9tWED/pYDd06aYL2m3pKPy4K8Z6Smi';
 
     /** invalidation_reason after five wrong tries (REQ-AUTH-07). */
     public const TOO_MANY_ATTEMPTS = 'too_many_attempts';
@@ -173,6 +183,39 @@ class OneTimeCode extends Model
             'killed' => $killed,
             'usable' => $this->invalidated_at === null && $this->consumed_at === null && ! $this->isExpired(),
         ];
+    }
+
+    /**
+     * The work of checking a wrong code against a stored one, on no row (LIM-AUTH-01):
+     * the same lookup, the same hash check and the same writes as latestFor(), matches()
+     * and registerFailure(). The code screen of a number that was sent nothing runs it,
+     * so a wrong code takes as long there as for a registered number. It accepts
+     * nothing and changes nothing.
+     */
+    public static function rehearseWrongCode(#[SensitiveParameter] string $plain): void
+    {
+        $none = fn () => static::query()->whereKey(0);
+
+        $none()->where('purpose', CodePurpose::Login)->whereNull('consumed_at')->whereNull('invalidated_at')->latest('id')->first();
+        Hash::check($plain, self::rehearsalHash());
+        $none()->whereNull('consumed_at')->whereNull('invalidated_at')->where('failed_attempts', '<', (int) config('auth.one_time_codes.max_attempts'))->increment('failed_attempts');
+        $none()->value('failed_attempts');
+        $none()->first();
+    }
+
+    /**
+     * A hash at the cost the stored codes are made with: the constant at the default
+     * cost, otherwise one made once per process for the configured cost.
+     */
+    private static function rehearsalHash(): string
+    {
+        $rounds = (int) config('hashing.bcrypt.rounds', 12);
+
+        if ($rounds === 12) {
+            return self::REHEARSAL_HASH;
+        }
+
+        return self::$rehearsalHashes[$rounds] ??= Hash::make(bin2hex(random_bytes(24)));
     }
 
     /**

@@ -7,14 +7,20 @@ use App\Http\Controllers\Auth\Concerns\HandlesOneTimeCodes;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\PhoneLoginRequest;
 use App\Http\Requests\Auth\VerifyCodeRequest;
+use App\Models\OneTimeCode;
 use App\Models\PhoneChange;
 use App\Models\User;
+use App\SecurityEventType;
+use App\Services\Auth\EarlyResponse;
+use App\Services\Auth\OtpReservation;
 use App\Services\Auth\PhoneChanges;
 use App\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Patients and companions: phone number → WhatsApp code → their page.
@@ -27,6 +33,11 @@ use SensitiveParameter;
  *
  * A number whose change an administrator approved (DEC-AUTH-006) also gets a code; a
  * correct code completes the change before signing in.
+ *
+ * LIM-AUTH-01: the request only reserves the code under the limits and answers; the
+ * code is issued and sent after the response (defer), once the eligibility has been
+ * checked again. A registered number therefore answers as fast as an unknown one. In
+ * production this needs a server that really closes the response early (EarlyResponse).
  */
 class BeneficiaryLoginController extends Controller
 {
@@ -39,6 +50,10 @@ class BeneficiaryLoginController extends Controller
 
     public function store(PhoneLoginRequest $request): RedirectResponse|View
     {
+        if ($closed = $this->closedWithoutEarlyResponse('login')) {
+            return $closed;
+        }
+
         $phone = (string) $request->validated('phone');
         $pending = $this->loginPending($request);
 
@@ -75,10 +90,11 @@ class BeneficiaryLoginController extends Controller
         $phone = (string) $pending['phone'];
         $subject = $this->subject($phone);
         $code = (string) $request->validated('code');
-        $user = isset($pending['user_id']) ? User::find($pending['user_id']) : null;
+        // Looked up for every number, so the screen of an unsent code does the same work.
+        $user = User::find((int) ($pending['user_id'] ?? 0));
 
         if (! $user) {
-            return $this->checkUnsentCode($request, $pending, $subject, $phone);
+            return $this->checkUnsentCode($request, $pending, $subject, $phone, $code);
         }
 
         if ($answer = $this->checkCode($user, CodePurpose::Login, $subject, $code, 'login', 'beneficiary', $phone)) {
@@ -104,6 +120,10 @@ class BeneficiaryLoginController extends Controller
 
     public function resend(Request $request): RedirectResponse|View
     {
+        if ($closed = $this->closedWithoutEarlyResponse('login')) {
+            return $closed;
+        }
+
         $pending = $this->loginPending($request);
 
         if (! $pending) {
@@ -122,8 +142,10 @@ class BeneficiaryLoginController extends Controller
         $subject = $this->subject($phone);
         [$user, $change] = $this->recipient($phone);
 
-        if ($refusal = $this->reserveIssue($subject, CodePurpose::Login, $user, $phone)) {
-            return $this->refusedIssue($refusal, 'login', 'beneficiary', $resend ? 'send' : 'phone', $resend ? 'login.verify' : null);
+        $reservation = $this->reserveIssue($subject, CodePurpose::Login, $user, $phone);
+
+        if (! $reservation->allowed) {
+            return $this->refusedIssue($reservation, 'login', 'beneficiary', $resend ? 'send' : 'phone', $resend ? 'login.verify' : null);
         }
 
         $pending = ['purpose' => CodePurpose::Login->value, 'phone' => $phone, 'user_id' => $user?->id];
@@ -138,10 +160,12 @@ class BeneficiaryLoginController extends Controller
 
         $request->session()->put(self::PENDING_KEY, $pending);
 
-        // A failed send changes nothing on screen (REQ-AUTH-24): the code was invalidated,
-        // the failure is logged, and the screen invites a new request after a minute.
+        // LIM-AUTH-01: issued and sent after the response. A failed send changes nothing
+        // on screen (REQ-AUTH-24): the code is invalidated and the failure logged.
         if ($user) {
-            $this->sendCode($user, CodePurpose::Login, toPhone: $change ? $phone : null);
+            $userId = $user->id;
+            $changeId = $change?->id;
+            defer(fn () => $this->deliver($subject, $reservation, $phone, $userId, $changeId));
         }
 
         return redirect()->route('login.verify')->with('status', $resend ? 'إن كان الرقم مسجّلاً ومفعّلاً لدينا، سيصلك رمز جديد.' : null);
@@ -156,13 +180,13 @@ class BeneficiaryLoginController extends Controller
      */
     private function recipient(#[SensitiveParameter] string $phone): array
     {
+        // Both lookups run for every number, so the answer takes the same work (LIM-AUTH-01).
         $user = User::where('phone', $phone)->first();
+        $change = PhoneChange::open()->where('new_phone', $phone)->with('user')->latest('id')->first();
 
         if ($user) {
             return [$user->role->isBeneficiary() && $user->isActive() ? $user : null, null];
         }
-
-        $change = PhoneChange::open()->where('new_phone', $phone)->latest('id')->first();
 
         if ($change && $change->isUsable() && $change->user?->isActive() && in_array($change->user->role, UserRole::beneficiaries(), true)) {
             return [$change->user, $change];
@@ -177,7 +201,7 @@ class BeneficiaryLoginController extends Controller
      *
      * @param  array<string, mixed>  $pending
      */
-    private function checkUnsentCode(Request $request, array $pending, string $subject, #[SensitiveParameter] string $phone): RedirectResponse|View
+    private function checkUnsentCode(Request $request, array $pending, string $subject, #[SensitiveParameter] string $phone, #[SensitiveParameter] string $code): RedirectResponse|View
     {
         if ($seconds = $this->limiter()->lockedSeconds($subject)) {
             return $this->lockedView($seconds, 'login', 'beneficiary');
@@ -194,6 +218,8 @@ class BeneficiaryLoginController extends Controller
             return back()->withErrors(['code' => self::CODE_DEAD]);
         }
 
+        // The same lookup, hash check and writes as a wrong code for a registered number.
+        OneTimeCode::rehearseWrongCode((string) $code);
         $attempts++;
         $request->session()->put(self::PENDING_KEY.'.unsent.attempts', $attempts);
 
@@ -211,6 +237,51 @@ class BeneficiaryLoginController extends Controller
         $pending = $this->pending($request, CodePurpose::Login);
 
         return is_string($pending['phone'] ?? null) ? $pending : null;
+    }
+
+    /**
+     * Issue and send the code after the response (LIM-AUTH-01). Nothing goes out when a
+     * newer request replaced this one or it waited too long, or when the number no
+     * longer leads to the same eligible account: suspended, number changed, change
+     * cancelled or expired. One reservation gives at most one code.
+     */
+    private function deliver(string $subject, OtpReservation $reservation, #[SensitiveParameter] string $phone, int $userId, ?int $changeId): void
+    {
+        try {
+            [$user, $change] = $this->recipient($phone);
+
+            if (! $this->limiter()->isCurrent($subject, $reservation)) {
+                $this->securityLog()->record(SecurityEventType::CodeRefused, $user, $phone, ['purpose' => CodePurpose::Login->value, 'reason' => 'stale']);
+
+                return;
+            }
+
+            if (! $user || $user->id !== $userId || $change?->id !== $changeId) {
+                $this->securityLog()->record(SecurityEventType::CodeRefused, null, $phone, ['purpose' => CodePurpose::Login->value, 'reason' => 'not_eligible']);
+
+                return;
+            }
+
+            $this->sendCode($user, CodePurpose::Login, toPhone: $change ? $phone : null);
+        } catch (Throwable $exception) {
+            // After the response: nothing to show. sendCode() already invalidated the code.
+            report($exception);
+        }
+    }
+
+    /**
+     * Production without an early response keeps the beneficiary sign-in closed, for
+     * every number alike (owner decision, 2026-12-14). Opening it needs a separate decision.
+     */
+    private function closedWithoutEarlyResponse(string $route): ?RedirectResponse
+    {
+        if (app(EarlyResponse::class)->allowsBeneficiarySignIn()) {
+            return null;
+        }
+
+        Log::warning('Beneficiary sign-in is closed: the server cannot send the response before the code (LIM-AUTH-01).');
+
+        return redirect()->route($route)->withErrors(['phone' => 'الدخول برقم الجوال غير متاح الآن. حاول لاحقاً.']);
     }
 
     private function subject(#[SensitiveParameter] string $phone): string

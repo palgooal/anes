@@ -149,6 +149,9 @@ return [
         'window_hours' => 24,
         'strikes_to_lock' => 3,
         'lock_minutes' => [15, 60, 1440],
+        // LIM-AUTH-01: a beneficiary code is issued and sent after the response; a send
+        // that has not started within this many seconds of its reservation is dropped.
+        'deferred_send_max_seconds' => 30,
     ],
 
     /*

@@ -17,11 +17,15 @@ final readonly class OtpReservation
         public bool $allowed,
         public ?string $refusal = null,
         public int $seconds = 0,
+        public ?int $eventId = null,
     ) {}
 
-    public static function allowed(): self
+    /**
+     * @param  int  $eventId  The issue event that counts this code against the limits.
+     */
+    public static function allowed(int $eventId): self
     {
-        return new self(true);
+        return new self(true, eventId: $eventId);
     }
 
     public static function refused(string $refusal, int $seconds): self

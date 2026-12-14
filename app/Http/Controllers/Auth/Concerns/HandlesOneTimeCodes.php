@@ -189,17 +189,16 @@ trait HandlesOneTimeCodes
     }
 
     /**
-     * Reserve one code issue, and log a refusal. Returns null when the code may be issued,
-     * otherwise the refusal.
+     * Reserve one code issue under the limits, and log it. Check `allowed` on the result.
      */
-    protected function reserveIssue(string $subject, CodePurpose $purpose, ?User $user, #[SensitiveParameter] ?string $phone): ?OtpReservation
+    protected function reserveIssue(string $subject, CodePurpose $purpose, ?User $user, #[SensitiveParameter] ?string $phone): OtpReservation
     {
         $reservation = $this->limiter()->reserve($subject);
 
         if ($reservation->allowed) {
             $this->securityLog()->record(SecurityEventType::CodeIssued, $user, $phone, ['purpose' => $purpose->value], subject: $phone === null ? $subject : null);
 
-            return null;
+            return $reservation;
         }
 
         $this->securityLog()->record(SecurityEventType::CodeRefused, $user, $phone, ['purpose' => $purpose->value, 'reason' => $reservation->refusal], subject: $phone === null ? $subject : null);

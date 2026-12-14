@@ -141,7 +141,8 @@ class CodeSendFailureTest extends TestCase
         $this->meta = 'crash';
         $patient = User::factory()->patient()->create();
 
-        $this->post(route('login'), ['phone' => $patient->phone])->assertServerError();
+        // LIM-AUTH-01: the send runs after the response, so the screen is the usual one.
+        $this->post(route('login'), ['phone' => $patient->phone])->assertRedirect(route('login.verify'));
 
         $this->assertInvalidated($patient, CodePurpose::Login, WhatsAppSendStatus::Uncertain);
     }

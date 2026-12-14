@@ -66,10 +66,28 @@ class OtpLimiter
                 return OtpReservation::refused(OtpReservation::DAILY_LIMIT, (int) ceil($now->diffInSeconds($oldest->addHours((int) config('auth.one_time_codes.window_hours')))));
             }
 
-            $this->addEvent($guard, self::ISSUE, $now);
-
-            return OtpReservation::allowed();
+            return OtpReservation::allowed($this->addEvent($guard, self::ISSUE, $now));
         });
+    }
+
+    /**
+     * Whether this reservation is still the subject's latest one and young enough to be
+     * sent (LIM-AUTH-01): a send deferred after the response never goes out for a
+     * request that a newer one replaced, or that waited too long.
+     */
+    public function isCurrent(string $subject, OtpReservation $reservation): bool
+    {
+        $guard = OtpGuard::where('subject', $subject)->first();
+
+        if (! $guard || $reservation->eventId === null) {
+            return false;
+        }
+
+        $latest = $this->events($guard, self::ISSUE)->orderByDesc('id')->first(['id', 'created_at']);
+
+        return $latest !== null
+            && (int) $latest->id === $reservation->eventId
+            && CarbonImmutable::parse($latest->created_at)->diffInSeconds(now()) <= (int) config('auth.one_time_codes.deferred_send_max_seconds');
     }
 
     /**
@@ -219,9 +237,9 @@ class OtpLimiter
         return DB::table('otp_guard_events')->where('otp_guard_id', $guard->getKey())->where('kind', $kind);
     }
 
-    private function addEvent(OtpGuard $guard, string $kind, CarbonImmutable $now): void
+    private function addEvent(OtpGuard $guard, string $kind, CarbonImmutable $now): int
     {
-        DB::table('otp_guard_events')->insert([
+        return DB::table('otp_guard_events')->insertGetId([
             'otp_guard_id' => $guard->getKey(),
             'kind' => $kind,
             'created_at' => $now,
