@@ -3,7 +3,7 @@
 | البند | القيمة |
 |---|---|
 | المعرّف | ANIS-AVAILABILITY-001 |
-| الإصدار | 1.0.1 |
+| الإصدار | 1.0.2 |
 | التاريخ | 2026-11-30 |
 | الحالة | Approved (Internal — Owner, for Development) — Pending Association Approval |
 | تاريخ الاعتماد الداخلي | 2026-11-30، لأغراض التطوير فقط |
@@ -106,7 +106,7 @@
 | AVL-FUT-02 | **مفتوح** (DLV-C04) |
 | AVL-FUT-04 و05 | **غير محسومين** (DLV-D01 و03) |
 | AVL-FR-08 و09 و11 و14a و22 | معدّلة شكلًا بـSIM-D02 وD03 |
-| MariaDB 11.4 (AVL-AC-43) | **لم يُنفّذ** (SIM-D07) |
+| MariaDB 11.4 (AVL-AC-43) | **نُفّذ ونجح** (SIM-D07، Full Suite على MariaDB 11.4.14 المعزولة، الالتزام `5ccddf3`، 2026-12-14) |
 
 ---
 
@@ -437,3 +437,4 @@
 | 0.4.0 | 2026-11-30 | Final Draft — Pending Owner Approval | إضافة القسم 2.1: أثر قرارات التسليم المضغوط على التنفيذ دون تغيير أي متطلب، وتأجيل واجهة مقدم الخدمة ومعاييرها، والمعالجة المبسّطة للشرط (3) |
 | 1.0.0 | 2026-11-30 | Approved (Internal — Owner, for Development) — Pending Association Approval | الاعتماد الداخلي لحزمة التصميم. لا تغيير في المحتوى |
 | 1.0.1 | 2026-12-01 | Draft update — Pending Owner Review | E6: القسم 2.2، حالة التنفيذ فقط. لا تغيير في المتطلبات |
+| 1.0.2 | 2026-12-14 | Draft update — Pending Owner Review | القسم 2.2، حالة التنفيذ فقط: AVL-AC-43 نُفّذ ونجح على MariaDB 11.4.14 (SIM-D07، `5ccddf3`). لا تغيير في المتطلبات |
